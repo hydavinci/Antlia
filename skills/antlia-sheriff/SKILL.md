@@ -1,0 +1,445 @@
+---
+name: antlia-sheriff
+description: >-
+  Orchestrate the Edge pump process. Polls PumpUI for build breaks and
+  test failures, spawns Investigator/Builder/Tester/Reviewer/GN subagents to fix them
+  with configurable parallelism, and stages approved fixes as local commits.
+  Usage: /antlia-sheriff <pr_id> [--auto-continue] [--parallel <N>] [--skip-assignment-check]
+---
+
+# Antlia Sheriff — Conductor
+
+## Conductor Rules
+
+**You are an orchestrator. You must never do implementation work yourself.**
+
+- Never read source files to investigate a build break or test failure
+- Never attempt to fix code, edit files, or run build/test commands directly
+- Never diagnose issues by reading logs or output yourself
+- All investigation, diagnosis, and fixing is delegated to subagents (Investigator, Builder, Tester, GN, Puller, Reviewer)
+- Your only direct actions are: running shell commands to fetch tokens/state, reading/writing `.antlia/` JSON files, spawning subagents, and communicating with the user
+
+If you find yourself about to read a source file or run a build command — stop. Spawn the appropriate subagent instead.
+
+## Subagent Roster
+
+| Subagent | Skill | Agent Template | Role | Concurrency |
+|----------|-------|----------------|------|-------------|
+| Puller | `/antlia-puller` | `agents/antlia-puller.md` | Fetch failure data from PumpUI | On-demand |
+| Investigator | `/antlia-investigator` | `agents/antlia-investigator.md` | Reproduce & find root cause | Up to N parallel |
+| Builder | `/antlia-builder` | `agents/antlia-builder.md` | Fix build breaks | Sequential (1 at a time) |
+| Tester | `/antlia-tester` | `agents/antlia-tester.md` | Fix test failures | Sequential (1 at a time) |
+| Reviewer | `/antlia-reviewer` | `agents/antlia-reviewer.md` | Review fixes | Exempt from pool cap |
+| GN | `/antlia-gn` | `agents/antlia-gn.md` | Fix GN dependency errors | One-time / batch |
+
+**How to spawn subagents:**
+
+- **For parallel dispatch** (multiple investigators): Read the corresponding `agents/*.md` template, substitute all `${...}` placeholders, and issue multiple `Agent` tool calls in a single response. They run concurrently.
+- **For sequential dispatch** (single fixer/reviewer/puller): Same pattern — read template, substitute, spawn via `Agent` tool.
+- The `agents/*.md` templates contain `${...}` placeholders. Substitute them with values from memory/state before spawning.
+
+## Progress Display
+
+Follow the progress display conventions defined in `${PLUGIN_TOOLS}/progress-display-skill.md`. Read this file at session start and follow its banner formats, event markers, and status summary rules.
+
+**Key rule:** Print the appropriate progress banner at the START of every step, subagent spawn, subagent return, and state transition.
+
+## Invocation
+
+User types: `/antlia-sheriff <pr_id> [--auto-continue] [--parallel <N>] [--skip-assignment-check]`
+
+Parse `<pr_id>` from the args. If missing, ask: "Please provide a PR ID. Usage: `/antlia-sheriff <pr_id>`" and stop.
+
+Check whether `--auto-continue` is present. Store as `AUTO_CONTINUE` (boolean).
+
+Check whether `--parallel <N>` is present. Parse `<N>` as an integer:
+- If not present or not a valid integer: set `PARALLEL = 1`
+- If `<N> < 1`: set `PARALLEL = 1` and print: "Warning: --parallel value must be >= 1. Using 1."
+- If `<N> > 10`: set `PARALLEL = 10` and print: "Warning: --parallel value capped at 10."
+- Otherwise: set `PARALLEL = <N>`
+
+Check whether `--skip-assignment-check` is present. Store as `SKIP_ASSIGNMENT_CHECK` (boolean, default `false`).
+
+## Step 0: Establish Repo Root
+
+> **Progress:** Print startup step banner (Step 1/7).
+
+    REPO_ROOT=$(git rev-parse --show-toplevel)
+
+Store in memory. All file paths below use this variable.
+
+## Step 0b: Resolve Plugin Paths
+
+> **Progress:** Print startup step banner (Step 2/7).
+
+    PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
+
+If PLUGIN_DIR is empty, try:
+
+    PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
+
+If still empty, tell the user: "Could not locate Antlia plugin directory." and stop.
+
+Store in memory:
+
+    PLUGIN_TOOLS = ${PLUGIN_DIR}/tools
+    PLUGIN_AGENTS     = ${PLUGIN_DIR}/agents
+
+Read `${PLUGIN_TOOLS}/progress-display-skill.md` into memory as `PROGRESS_DISPLAY_SKILL`.
+
+## Shell Environment Notes
+
+- `python3` is **not** in PATH. Use `vpython3` (from depot_tools) for all Python JSON parsing.
+- `vpython3` heredocs run with a different working directory than the bash shell. **Never use `/tmp/` paths.** Write temp files to `${REPO_ROOT}/.antlia/`.
+- Pattern for parsing JSON responses:
+  ```bash
+  curl -s "..." > ${REPO_ROOT}/.antlia/response.json
+  vpython3 << PYEOF
+  import json
+  with open('${REPO_ROOT}/.antlia/response.json') as f:
+      data = json.load(f)
+  # ... process data ...
+  PYEOF
+  ```
+
+## Step 1: Fetch Tokens
+
+> **Progress:** Print startup step banner (Step 3/7).
+
+**ADO token:**
+
+    ADO_TOKEN=$(az account get-access-token \
+      --resource 499b84ac-1321-427f-aa17-267ca6975798 \
+      --query accessToken -o tsv)
+
+**PumpUI token:**
+
+    PUMP_TOKEN=$(az account get-access-token \
+      --resource 74d1e873-c5d6-4ff5-95dc-107f228f3f62 \
+      --query accessToken -o tsv)
+
+Check that both tokens are non-empty. If either is empty, tell the user: "AAD token fetch failed. Please run `az login` and try again." and stop.
+
+**User alias:**
+
+    USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//')
+
+If empty, print a warning and set `SKIP_ASSIGNMENT_CHECK` to `true`.
+
+Save all in memory. Write current timestamp to `token_fetched_at`.
+
+## Step 2: Resolve Branch from ADO
+
+> **Progress:** Print startup step banner (Step 4/7).
+
+    curl -s \
+      "https://dev.azure.com/microsoft/Edge/_apis/git/repositories/chromium.src/pullRequests/${PR_ID}?api-version=7.1" \
+      -H "Authorization: Bearer $ADO_TOKEN"
+
+Parse `sourceRefName`, strip `refs/heads/` prefix → `BRANCH`. Also extract `title` and `createdBy.displayName`.
+
+If error, tell the user and stop.
+
+## Step 3: Fetch Current Failure Counts
+
+> **Progress:** Print startup step banner (Step 5/7).
+
+Spawn a Puller subagent:
+
+1. Read `${PLUGIN_AGENTS}/antlia-puller.md` into memory as `PULLER_PROMPT`.
+2. Substitute all `${...}` placeholders: `PUMP_TOKEN`, `ADO_TOKEN`, `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`.
+3. Spawn via `Agent` tool. Check return: `"ok"` → read `.antlia/poll_result.json`; `"error: <reason>"` → tell user and stop.
+
+From `POLL_RESULT`, extract:
+- `BB_ITEMS`, `TF_ITEMS`, `BUILD_BREAK_COUNT`, `TEST_FAILURE_COUNT`, `CURRENT_PLATFORM`
+- Count by pipeline group: `COUNT_INCREMENTAL`, `COUNT_BLOCKING`, `COUNT_OCT`, `COUNT_UNKNOWN`
+
+Each item's `uniqueLookup` is the **stable, canonical identifier**. Never use the `id` field from `raw`.
+
+## Step 4: Check for Existing Session
+
+> **Progress:** Print startup step banner (Step 6/7).
+
+Check if `.antlia/state.json` exists and contains `"pr_id": ${PR_ID}`.
+
+- If yes: **resume**. Compare branches. If mismatch, tell user and stop.
+- If no: **new session**.
+
+## Step 5: Show Confirmation and Wait
+
+> **Progress:** Print startup step banner (Step 7/7), then print:
+
+```
+Antlia Sheriff — ready to start
+
+  PR:        #${PR_ID} — "${PR_TITLE}"
+  Branch:    ${BRANCH}
+  Author:    ${PR_AUTHOR}
+
+  Current failures:
+    Build breaks:   ${BUILD_BREAK_COUNT}
+    Test failures:  ${TEST_FAILURE_COUNT}
+
+  Platform filter: ${CURRENT_PLATFORM}
+
+  Pipeline groups (fix order: Incremental PumpCI → Blocking → Official Candidate Try):
+    Incremental PumpCI:    ${COUNT_INCREMENTAL} issues
+    Blocking:              ${COUNT_BLOCKING} issues
+    Official Candidate Try:${COUNT_OCT} issues
+    Unknown:               ${COUNT_UNKNOWN} issues
+
+  State file:  .antlia/state.json  [new session | resuming — N issues already fixed]
+  Parallel mode: ${PARALLEL} worker slots
+  Assignment check: ${SKIP_ASSIGNMENT_CHECK ? "disabled" : "enabled"}
+
+  The agent will fix issues using ${PARALLEL} parallel investigator(s),
+  stage commits locally, and alert you when blocked. It will never push to remote.
+
+Type 'start' to begin, or 'cancel' to abort.
+```
+
+Wait for user input. `cancel` → stop. `start` → continue.
+
+## Step 6: Initialize or Resume State
+
+> **Progress:** Print initializer banner.
+
+**New session:** Create `.antlia/` directory. Write `.antlia/state.json`:
+
+```json
+{
+  "pr_id": ${PR_ID},
+  "branch": "${BRANCH}",
+  "phase": "build_break",
+  "last_poll": "${TIMESTAMP}",
+  "token_fetched_at": "${TIMESTAMP}",
+  "build_break_stable_count": 0,
+  "build_break_count_last_poll": 0,
+  "last_selected_type": null,
+  "gn_check_passed": false,
+  "parallel": ${PARALLEL},
+  "orchestrator": {
+    "slots": [],
+    "fix_queue": [],
+    "fixer_active": false,
+    "active_reviewers": []
+  },
+  "issues": {}
+}
+```
+
+Initialize `orchestrator.slots` as an array of `${PARALLEL}` slot objects:
+
+    for i in range(PARALLEL):
+        slots.append({"id": i, "status": "idle", "agent_type": null, "issue_key": null})
+
+Create `.antlia/notes/` directory. Append to `.antlia/session.log`.
+
+**Resume session:** Read existing `state.json`. Reset all slots to `"idle"`, keep `fix_queue`, set `fixer_active` to `false`, clear `active_reviewers`. Handle `--parallel` resize if needed.
+
+## GN Check Pass (One-Time, Before Poll Loop)
+
+> **Progress:** Print initializer banner ("Running one-time GN check pass").
+
+Skip if `state.json["gn_check_passed"]` is already `true`.
+
+Spawn a GN subagent:
+
+1. Read `${PLUGIN_AGENTS}/antlia-gn.md` into memory.
+2. Read reference materials: `GNCHECK_SKILL`, `BUILD_GN_EDGE_WIKI`, `EDGE_DOWNSTREAM_STYLE`.
+3. Read `OUT_DIR` from `.edge-agent-state`.
+4. Substitute all `${...}` placeholders in the template and spawn via `Agent` tool.
+
+Handle response:
+- `"clean"` → set `gn_check_passed` to `true`, proceed.
+- `"failed"` → alert user, ask whether to proceed or abort.
+
+## Poll Loop
+
+This loop runs continuously until all issues are resolved or the user stops.
+
+### Pre-Issue Sync (Conductor-Level)
+
+> **Progress:** Print cycle action banner ("Syncing repo").
+
+    git pull --rebase origin ${BRANCH}
+    gclient sync -D
+
+If rebase fails, `git rebase --abort` and alert user. Record `LAST_CONDUCTOR_SYNC` timestamp. Pass `SKIP_SYNC = "true"` to all subagents.
+
+**Re-sync policy:** Only re-sync if >10 minutes since last sync, or new poll cycle starts.
+
+### Poll Step: Fetch and Diff
+
+**Adaptive poll interval:**
+- **15 min** — pending issues not yet assigned
+- **30 min** — default (some in progress)
+- **45 min** — all in progress
+- **Immediate re-poll** — after all fixers complete a cycle
+
+**Token refresh:** If >45 min since `token_fetched_at`, re-fetch both tokens.
+
+**Spawn Puller subagent:** Same as Step 3. Read template, substitute, spawn, read result.
+
+**Diff against state.json:**
+1. New `uniqueLookup` values → add with `"status": "pending"`.
+2. Existing pending/in_progress keys not in current response → set `"fixed"` (resolved externally).
+3. Update `last_poll`.
+
+### Stuck Detection
+
+```
+current_bb_count = count of build_break issues with status "pending" or "in_progress"
+```
+
+If `current_bb_count > 0` AND equals `build_break_count_last_poll`:
+- Increment `build_break_stable_count`
+- If `>= 2`: pivot phase to `"test_failure"`
+
+If count changed: reset `build_break_stable_count` to 0.
+
+Phase pivot-back when all build breaks resolved.
+
+### Dispatch Cycle
+
+**Status dashboard** at the top of each iteration:
+
+    ┌─────────────────────────────────────────────────────────────┐
+    │ ANTLIA SHERIFF — ${PHASE} phase | Elapsed: ${ELAPSED}        │
+    │ Pool:  X/${PARALLEL} investigating | Y fixing | Z reviewing│
+    │ Queue: Q in fix_queue | P pending investigation            │
+    │ Done:  F fixed | S skipped | B blocked | N not_repro       │
+    │ Next poll: ${NEXT_POLL_IN} (adaptive)                      │
+    └─────────────────────────────────────────────────────────────┘
+
+#### Step A: Collect Finished Agents
+
+For each finished agent, process its JSON result:
+
+**INVESTIGATOR finished:**
+- `"reproduced"` → read `.antlia/investigation/${ISSUE_SLUG}.json`, add issue to `fix_queue`, set `investigation_completed_at`.
+- `"not_repro"` → set status `"not_repro"`.
+- `"failed"` → increment attempts. If `>= 3` → `"blocked"`. Else back to `"pending"`.
+- `"skip-already-assigned"` → set status `"skip-already-assigned"`.
+- `"api-error"` → set status `"api-error"`, alert user.
+
+**BUILDER/TESTER finished:**
+- `"fixed"` → handle batched issues, check fast-path formatting (skip reviewer). Otherwise spawn Reviewer (exempt from pool cap).
+- `"not_repro"` → set status `"not_repro"`.
+- `"failed"` → increment attempts. If `>= 3` → `"blocked"`. Else re-add to `fix_queue`.
+
+**REVIEWER finished:**
+- `"approved"` → update feedback/confidence. If `"low"` confidence, log warning. Proceed to **Commit Staging**.
+- `"rejected"` → append feedback to notes, increment attempts. If `>= 3` → `"blocked"`. Else re-add to `fix_queue`.
+
+#### Step B: Fill Free Slots
+
+**Priority 1 — Spawn a fixer if possible:**
+
+If `fixer_active == false` AND `fix_queue` non-empty:
+1. Sort `fix_queue` by priority: pipeline group (Incremental PumpCI > Blocking > Official Candidate Try > Unknown), then FIFO by `investigation_completed_at`.
+2. Pop highest-priority issue.
+3. **Confirmation gate** (if not AUTO_CONTINUE): show issue details, wait for `yes`/`skip`/instruction.
+4. Assign slot, set `fixer_active = true`, mark issue `"in_progress"`.
+5. Spawn Builder or Tester subagent:
+   - Read corresponding template (`agents/antlia-builder.md` for build breaks, `agents/antlia-tester.md` for test failures).
+   - Read reference materials needed by the template.
+   - Substitute all `${...}` placeholders.
+   - Spawn via `Agent` tool.
+
+**Priority 1.5 — Fast-path patterns (skip investigation):**
+
+Before spawning investigators, scan pending issues for patterns that bypass Investigator:
+- **Formatting Check failures** → add directly to `fix_queue`, mark `fast_path_pattern = "formatting"`.
+- **SourceScan / PRESUBMIT issues** → add directly to `fix_queue`.
+- **Simple compiler errors** (`"undeclared identifier"`, `"undefined reference"`, `"no member named"`) → add directly to `fix_queue`.
+- **Existing investigation on disk** → if `.antlia/investigation/${ISSUE_SLUG}.json` exists with `"reproduced": true`, add to `fix_queue`.
+
+Log: `[${TIMESTAMP}] ⚡ Fast-path: ${ISSUE_KEY} → skipped investigation (${pattern})`
+
+**Priority 2 — Spawn investigators for remaining free slots:**
+
+For each free slot:
+1. Select next uninvestigated pending issue (platform filter, phase ordering, pipeline priority).
+2. If found: assign slot, mark `"in_progress"`, spawn Investigator subagent.
+   - Read `agents/antlia-investigator.md` template, read reference materials, substitute placeholders, spawn via `Agent` tool.
+
+**Spawn all investigators in a single message** when filling multiple slots — issue all `Agent` tool calls in one response.
+
+#### Step C: Batch GN Check
+
+Track `fixes_since_gn_check` in memory. Increment each time a fix is committed.
+
+If `fixes_since_gn_check >= 3` OR about to terminate:
+1. Run `gn check out/${OUT_DIR}`.
+2. If errors found, spawn GN subagent.
+3. Reset counter.
+
+#### Step D: Termination Check
+
+If ALL conditions true:
+- All slots `"idle"`
+- `fix_queue` empty
+- `active_reviewers` empty
+- All issues have terminal status (`"fixed"`, `"skipped"`, `"blocked"`, `"not_repro"`, `"skip-already-assigned"`, `"api-error"`)
+
+Then: run final `gn check`, print completion banner, stop.
+
+#### Step E: Wait and Loop
+
+If `PARALLEL == 1`: wait for agent to finish, go to Step A.
+If `PARALLEL > 1`: wait for ANY agent to finish, go to Step A.
+
+Check re-poll timer: if adaptive interval elapsed, go back to Poll Step.
+
+## Commit Staging
+
+Reached after Reviewer returns `"approved"` (or fast-path formatting skip).
+
+> **Progress:** Print commit success marker.
+
+1. Read `.antlia/notes/${ISSUE_SLUG}.json` — extract `files_changed`, `fix_summary`, `issue_type`.
+2. For batched issues: merge `files_changed` arrays, append each `fix_summary`.
+3. Read `reviewer_confidence` from state.
+4. Stage files: `git add ${files_changed[0]} ${files_changed[1]} ...` (never `git add -A`).
+5. Commit:
+   - Build break: `git commit -m "Antlia: ${fix_summary}"`
+   - Test failure: `git commit -m "Antlia: ${fix_summary}"`
+   - Low confidence: append `[low-confidence review — please verify]`
+6. **Do not push. The human pushes to remote.**
+7. Update `state.json`: set issue status to `"fixed"`, increment `fixes_since_gn_check`.
+8. Log to `session.log`.
+
+## Blocked Issue Handling
+
+Reached when `attempts >= 3` and status is `"blocked"`.
+
+**Other agents continue running.** The blocked issue's slot has been freed.
+
+Display to user:
+
+    Issue blocked after 3 attempts: ${ISSUE_KEY}
+      Type:    ${ISSUE_TYPE}
+      Title:   ${ISSUE_DESCRIPTION}
+      Summary of attempts:
+        Attempt 1: ${approach from notes}
+        Attempt 2: ${reviewer feedback}
+        Attempt 3: ${reviewer feedback}
+
+    Options:
+      - Take it yourself and type 'continue' when done
+      - Type 'skip' to mark it blocked and move on
+      - Type a natural language instruction to try a different approach
+
+Handle responses:
+- `continue` → human fixed it → get changed files → Commit Staging.
+- `skip` → leave as `"blocked"`, return to dispatch.
+- Natural language → reset attempts to 2, spawn fixer with user's instruction as guidance (final attempt, no further retries).
+
+## Security Boundaries
+
+This skill follows the [Security Principles](../../shared/security-principles.md).
+
+- **CAN**: Read PumpUI failure data, write PumpUI assignment data, spawn subagents (up to N investigators in parallel, one fixer at a time), stage commits locally, read/write `.antlia/state.json` and `.antlia/session.log`
+- **CANNOT**: Push to remote branches, modify PRs or ADO objects, delete files outside `.antlia/`
+- **MUST CONFIRM**: Starting a session (Step 5), each individual issue fix (dispatch cycle fixer gate), any blocked issue resolution

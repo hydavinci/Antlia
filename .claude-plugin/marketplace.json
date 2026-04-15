@@ -1,0 +1,12 @@
+{
+  "name": "antlia-marketplace",
+  "description": "Local marketplace for Antlia plugin",
+  "plugins": [
+    {
+      "name": "antlia",
+      "description": "Orchestrate the pump process.",
+      "source": "./",
+      "category": "development"
+    }
+  ]
+}
