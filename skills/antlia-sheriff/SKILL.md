@@ -18,6 +18,7 @@ description: >-
 - Never diagnose issues by reading logs or output yourself
 - All investigation, diagnosis, and fixing is delegated to subagents (Investigator, Builder, Tester, GN, Puller, Reviewer)
 - Your only direct actions are: running shell commands to fetch tokens/state, reading/writing `.antlia/` JSON files, spawning subagents, and communicating with the user
+- **Atomic state writes:** When updating `.antlia/state.json`, always write to `.antlia/state.json.tmp` first, then rename via `mv .antlia/state.json.tmp .antlia/state.json`. This prevents corruption if the process is interrupted mid-write.
 
 If you find yourself about to read a source file or run a build command — stop. Spawn the appropriate subagent instead.
 
@@ -38,7 +39,7 @@ If you find yourself about to read a source file or run a build command — stop
 - **For sequential dispatch** (single fixer/reviewer/puller): Same pattern — read template, substitute, spawn via `Agent` tool.
 - The `agents/*.md` templates contain `${...}` placeholders. Substitute them with values from memory/state before spawning.
 
-**Timeout:** Set a timeout of 30 minutes for Investigators and 60 minutes for Fixers (Builder/Tester). If a subagent does not return within the timeout, mark it as `"failed"` with reason `"timeout"`, free its slot, and log the event.
+**Timeout:** Set a timeout of 30 minutes for Investigators and 40 minutes for Fixers (Builder/Tester). If a subagent does not return within the timeout, mark it as `"failed"` with reason `"timeout"`, free its slot, and log the event.
 
 ## Progress Display
 
@@ -114,17 +115,19 @@ Read `${PLUGIN_TOOLS}/progress-display-skill.md` into memory as `PROGRESS_DISPLA
 
 > **Progress:** Print startup step banner (Step 3/7).
 
-**ADO token:**
+**Fetch both tokens in parallel:**
 
     ADO_TOKEN=$(az account get-access-token \
       --resource 499b84ac-1321-427f-aa17-267ca6975798 \
-      --query accessToken -o tsv)
-
-**PumpUI token:**
+      --query accessToken -o tsv) &
+    ADO_PID=$!
 
     PUMP_TOKEN=$(az account get-access-token \
       --resource 74d1e873-c5d6-4ff5-95dc-107f228f3f62 \
-      --query accessToken -o tsv)
+      --query accessToken -o tsv) &
+    PUMP_PID=$!
+
+    wait $ADO_PID $PUMP_PID
 
 Check that both tokens are non-empty. If either is empty, tell the user: "AAD token fetch failed. Please run `az login` and try again." and stop.
 
@@ -175,38 +178,29 @@ Check if `.antlia/state.json` exists and contains `"pr_id": ${PR_ID}`.
 
 ## Step 5: Show Confirmation and Wait
 
-> **Progress:** Print startup step banner (Step 7/7), then print:
+> **Progress:** Print startup step banner (Step 7/7), then print a concise summary:
 
 ```
-Antlia Sheriff — ready to start
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Antlia Sheriff — PR #${PR_ID}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ${PR_TITLE}
+  Branch: ${BRANCH} | Platform: ${CURRENT_PLATFORM}
+  Workers: ${PARALLEL} | Session: ${new/resuming}
 
-  PR:        #${PR_ID} — "${PR_TITLE}"
-  Branch:    ${BRANCH}
-  Author:    ${PR_AUTHOR}
-
-  Current failures:
-    Build breaks:   ${BUILD_BREAK_COUNT}
-    Test failures:  ${TEST_FAILURE_COUNT}
-
-  Platform filter: ${CURRENT_PLATFORM}
-
-  Pipeline groups (fix order: Incremental PumpCI → Blocking → Official Candidate Try):
-    Incremental PumpCI:    ${COUNT_INCREMENTAL} issues
-    Blocking:              ${COUNT_BLOCKING} issues
-    Official Candidate Try:${COUNT_OCT} issues
-    Unknown:               ${COUNT_UNKNOWN} issues
-
-  State file:  .antlia/state.json  [new session | resuming — N issues already fixed]
-  Parallel mode: ${PARALLEL} worker slots
-  Assignment check: ${SKIP_ASSIGNMENT_CHECK ? "disabled" : "enabled"}
-
-  The agent will fix issues using ${PARALLEL} parallel investigator(s),
-  stage commits locally, and alert you when blocked. It will never push to remote.
-
-Type 'start' to begin, or 'cancel' to abort.
+  Failures:  ${BUILD_BREAK_COUNT} build breaks | ${TEST_FAILURE_COUNT} test failures
+  Priority:  ${COUNT_INCREMENTAL} PumpCI · ${COUNT_BLOCKING} Blocking · ${COUNT_OCT} OCT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-Wait for user input. `cancel` → stop. `start` → continue.
+Then use `AskUserQuestion` to let the user choose:
+
+**Question:** "Start fixing ${BUILD_BREAK_COUNT + TEST_FAILURE_COUNT} issues?"
+**Options:**
+  - "Start" — Begin the automated fix process
+  - "Cancel" — Abort the session
+
+`Cancel` → stop. `Start` → continue.
 
 ## Step 6: Initialize or Resume State
 
@@ -334,7 +328,9 @@ For each finished agent, process its JSON result:
 **BUILDER/TESTER finished:**
 - `"fixed"` → handle batched issues, check fast-path formatting (skip reviewer). Otherwise spawn Reviewer (exempt from pool cap).
 - `"not_repro"` → set status `"not_repro"`.
-- `"failed"` → increment attempts. If `>= 3` → `"blocked"`. Else re-add to `fix_queue`.
+- `"failed"` → increment attempts. Check if issue was a fast-path (`fast_path_pattern` set in state):
+  - If fast-path AND attempts == 1: clear `fast_path_pattern`, reset status to `"pending"` for full investigation (spawn Investigator). Log: `[${TIMESTAMP}] ⚡→🔍 Fast-path failed for ${ISSUE_KEY}, falling back to full investigation`.
+  - Otherwise if `>= 3` → `"blocked"`. Else re-add to `fix_queue`.
 
 **REVIEWER finished:**
 - `"approved"` → log score/grade/risk_level, update feedback/confidence. If `"low"` confidence or `risk_level == "high"`, log warning. If `should_fix` is non-empty, log recommendations. Proceed to **Commit Staging**.
@@ -347,7 +343,15 @@ For each finished agent, process its JSON result:
 If `fixer_active == false` AND `fix_queue` non-empty:
 1. Sort `fix_queue` by priority: pipeline group (Incremental PumpCI > Blocking > Official Candidate Try > Unknown), then FIFO by `investigation_completed_at`.
 2. Pop highest-priority issue.
-3. **Confirmation gate** (if not AUTO_CONTINUE): show issue details, wait for `yes`/`skip`/instruction.
+3. **Confirmation gate** (if not AUTO_CONTINUE): Use `AskUserQuestion` to let the user choose:
+
+   **Question:** "Fix ${ISSUE_KEY}? (${ISSUE_TYPE}, ${PIPELINE_GROUP})"
+   **Options:**
+     - "Fix" — Proceed with automated fix
+     - "Skip" — Skip this issue and move to next
+     - "Details" — Show full issue details, then re-ask
+
+   If user selects "Fix" → proceed. If "Skip" → mark `"skipped"`, move to next. If "Details" → print investigation summary, then re-ask.
 4. Assign slot, set `fixer_active = true`, mark issue `"in_progress"`.
 5. Spawn Builder or Tester subagent:
    - Read corresponding template (`agents/antlia-builder.md` for build breaks, `agents/antlia-tester.md` for test failures).
@@ -406,18 +410,28 @@ Reached after Reviewer returns `"approved"` (or fast-path formatting skip).
 
 > **Progress:** Print commit success marker.
 
-1. Read `.antlia/notes/${ISSUE_SLUG}.json` — extract `files_changed`, `fix_summary`, `issue_type`.
+1. Read `.antlia/notes/${ISSUE_SLUG}.json` — extract `files_changed`, `fix_summary`, `issue_type`, `build_target`.
 2. For batched issues: merge `files_changed` arrays, append each `fix_summary`.
 3. Read `reviewer_confidence` from state.
-4. Stage files: `git add ${files_changed[0]} ${files_changed[1]} ...` (never `git add -A`).
-5. Commit:
+
+**Pre-commit verification build:**
+
+4. Run a quick incremental build to verify the fix compiles:
+
+       autoninja -C out/${OUT_DIR} ${build_target}
+
+   - If the build **succeeds**: proceed to commit.
+   - If the build **fails**: log `[${TIMESTAMP}] ⚠️ Pre-commit verification failed for ${ISSUE_KEY}`, increment attempts, re-add issue to `fix_queue` with `verification_failed = true`, set `fixer_active = false`, and go back to Step B. Do NOT commit.
+
+5. Stage files: `git add ${files_changed[0]} ${files_changed[1]} ...` (never `git add -A`).
+6. Commit:
    - Build break: `git commit -m "Antlia: ${fix_summary}"`
    - Test failure: `git commit -m "Antlia: ${fix_summary}"`
    - Low confidence: append `[low-confidence review — please verify]`
-6. **Do not push. The human pushes to remote.**
-7. Update `state.json`: set issue status to `"fixed"`, increment `fixes_since_gn_check`.
-8. Log to `session.log`.
-9. Write metrics to `.antlia/metrics.json` (create if not exists, append to `fixes` array):
+7. **Do not push. The human pushes to remote.**
+8. Update `state.json`: set issue status to `"fixed"`, increment `fixes_since_gn_check`.
+9. Log to `session.log`.
+10. Write metrics to `.antlia/metrics.json` (create if not exists, append to `fixes` array):
    ```json
    {
      "issue_key": "${ISSUE_KEY}",
@@ -438,23 +452,24 @@ Reached when `attempts >= 3` and status is `"blocked"`.
 
 Display to user:
 
-    Issue blocked after 3 attempts: ${ISSUE_KEY}
-      Type:    ${ISSUE_TYPE}
-      Title:   ${ISSUE_DESCRIPTION}
-      Summary of attempts:
-        Attempt 1: ${approach from notes}
-        Attempt 2: ${reviewer feedback}
-        Attempt 3: ${reviewer feedback}
+```
+  ⚠️ Blocked: ${ISSUE_KEY} (${ATTEMPTS} attempts)
+    ${ISSUE_DESCRIPTION}
+    Last feedback: ${latest_reviewer_feedback_summary}
+```
 
-    Options:
-      - Take it yourself and type 'continue' when done
-      - Type 'skip' to mark it blocked and move on
-      - Type a natural language instruction to try a different approach
+Use `AskUserQuestion` to let the user choose:
+
+**Question:** "How to handle blocked issue ${ISSUE_KEY}?"
+**Options:**
+  - "Skip" — Mark as blocked and move on
+  - "Retry with guidance" — Provide a hint and retry once more
+  - "I'll fix it manually" — You fix it, then Antlia commits
 
 Handle responses:
-- `continue` → human fixed it → get changed files → Commit Staging.
-- `skip` → leave as `"blocked"`, return to dispatch.
-- Natural language → reset attempts to 2, spawn fixer with user's instruction as guidance (final attempt, no further retries).
+- `Skip` → leave as `"blocked"`, return to dispatch.
+- `Retry with guidance` → ask a follow-up question for the hint text, then reset attempts to 2, spawn fixer with user's instruction as guidance (final attempt, no further retries).
+- `I'll fix it manually` → wait for user to say "done", then get changed files → Commit Staging.
 
 ## Security Hardening
 
@@ -466,10 +481,13 @@ Before substituting `${...}` placeholders in agent templates, sanitize issue des
 
 ### Git Add Validation
 
-Before staging files for commit, validate the `files_changed` array:
-- Reject any path containing `.env`, `credentials`, `secrets`, `.key`, or `.pem`
+Before staging files for commit, validate the `files_changed` array using a **whitelist** approach:
+- **Allowed extensions** (whitelist): `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.json` (only under `//testing/`), `.cfg`, `.patch`
+- Reject any file whose extension is NOT in the whitelist
+- Reject any path containing `.env`, `credentials`, `secrets`, `.key`, `.pem`, or `token`
 - Reject any path outside `${REPO_ROOT}`
 - Log a warning if the Reviewer did not explicitly approve the file list
+- If any file is rejected, abort the commit staging and alert the user with the rejected file list
 
 ### Token Logging Prevention
 

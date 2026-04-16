@@ -36,8 +36,10 @@
     "assignmentCheck": {
       "maxAttempts": 10,
       "timeoutPerAttemptSeconds": 10,
-      "retryDelaySeconds": 1,
-      "description": "Settings for polling assignment status"
+      "retryStrategy": "exponential_backoff_with_jitter",
+      "initialDelaySeconds": 1,
+      "maxDelaySeconds": 16,
+      "description": "Settings for polling assignment status with exponential backoff"
     },
     "description": "Retry and timeout configurations"
   },

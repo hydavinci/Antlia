@@ -19,7 +19,7 @@ You are the Antlia Puller. Your job is to fetch the current build breaks and tes
 mkdir -p ${REPO_ROOT}/.antlia
 ```
 
-## Step 2: Fetch failure lists
+## Step 2: Fetch failure lists (in parallel)
 
 ```bash
 curl -s \
@@ -27,14 +27,18 @@ curl -s \
   -H "Authorization: Bearer ${PUMP_TOKEN}" \
   -H "x-sheriffui-enable-related-active-issues: Disabled" \
   -H "x-sheriffui-enable-min-confidence-inspect: Enabled" \
-  > ${REPO_ROOT}/.antlia/bb_items.json
+  > ${REPO_ROOT}/.antlia/bb_items.json &
+BB_PID=$!
 
 curl -s \
   "https://pumpui.azurewebsites.net/api/issues/active-test-failure-items?pullRequestId=${PR_ID}" \
   -H "Authorization: Bearer ${PUMP_TOKEN}" \
   -H "x-sheriffui-enable-related-active-issues: Disabled" \
   -H "x-sheriffui-enable-min-confidence-inspect: Enabled" \
-  > ${REPO_ROOT}/.antlia/tf_items.json
+  > ${REPO_ROOT}/.antlia/tf_items.json &
+TF_PID=$!
+
+wait $BB_PID $TF_PID
 ```
 
 ## Step 3: Classify and write poll_result.json
@@ -80,6 +84,18 @@ if 'items' not in tf_raw:
 
 bb_items = bb_raw['items']
 tf_items = tf_raw['items']
+
+# Validate critical fields in each item
+def validate_item(item, item_type):
+    if not item.get('uniqueLookup'):
+        return False
+    return True
+
+bb_items = [i for i in bb_items if validate_item(i, 'build_break')]
+tf_items = [i for i in tf_items if validate_item(i, 'test_failure')]
+skipped = (len(bb_raw['items']) - len(bb_items)) + (len(tf_raw['items']) - len(tf_items))
+if skipped > 0:
+    print(f'warning: skipped {skipped} items missing uniqueLookup', file=sys.stderr)
 
 # Load pipeline definition map
 try:

@@ -82,9 +82,10 @@ Follow the coding standards in EDGE_DOWNSTREAM_STYLE and investigation methodolo
 If `SKIP_ASSIGNMENT_CHECK` is `true`: skip this entire step, go to Step 3.
 
 a. Check current assignment:
-   Run a curl GET request with retry (max 10 attempts, 10 seconds timeout each):
+   Run a curl GET request with exponential backoff and jitter (max 10 attempts, 10 seconds timeout each):
 
      ATTEMPT=0
+     DELAY=1
      while [ $ATTEMPT -lt 10 ]; do
        RESPONSE=$(curl -s --max-time 10 \
          "https://pumpui.azurewebsites.net/api/editable/assignment?issueTypes=${ISSUE_TYPE}&pullRequestId=${PR_ID}" \
@@ -94,7 +95,10 @@ a. Check current assignment:
          break
        fi
        ATTEMPT=$((ATTEMPT + 1))
-       sleep 1
+       JITTER=$(( RANDOM % (DELAY / 2 + 1) ))
+       sleep $((DELAY + JITTER))
+       DELAY=$((DELAY * 2))
+       if [ $DELAY -gt 16 ]; then DELAY=16; fi
      done
 
    If all 10 attempts fail (RESPONSE is empty or all curl calls exited non-zero):
@@ -134,9 +138,10 @@ c. Handle the result:
      Do NOT call the set API. Proceed to Step 3.
 
    - If output is `UNASSIGNED`:
-     Self-assign via POST with retry (max 10 attempts, 10 seconds timeout each):
+     Self-assign via POST with exponential backoff and jitter (max 10 attempts, 10 seconds timeout each):
 
        ATTEMPT=0
+       DELAY=1
        while [ $ATTEMPT -lt 10 ]; do
          ASSIGN_RESPONSE=$(curl -s --max-time 10 -X POST \
            "https://pumpui.azurewebsites.net/api/editable/set?type=assignment&issueType=${ISSUE_TYPE}&pullRequestId=${PR_ID}&key=${ISSUE_KEY}&value=${USER_ALIAS}" \
@@ -146,7 +151,10 @@ c. Handle the result:
            break
          fi
          ATTEMPT=$((ATTEMPT + 1))
-         sleep 1
+         JITTER=$(( RANDOM % (DELAY / 2 + 1) ))
+         sleep $((DELAY + JITTER))
+         DELAY=$((DELAY * 2))
+         if [ $DELAY -gt 16 ]; then DELAY=16; fi
        done
 
      If all 10 attempts fail:

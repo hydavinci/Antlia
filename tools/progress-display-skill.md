@@ -9,6 +9,8 @@ All agents in the Antlia system **must** follow these conventions when printing 
 - Progress output must be **concise** — no verbose explanations
 - Use consistent visual markers so the user can scan quickly
 - Print progress **before** starting each action, not after
+- **Prefer selection over typing** — use `AskUserQuestion` with predefined options whenever the user must decide
+- Keep banners to **3 lines or fewer** when possible — avoid repeating information already visible in the dashboard
 
 ## Banner Types
 
@@ -105,21 +107,13 @@ All counts come from `state.json["issues"]`. If state.json does not yet exist (e
 
 ## Dispatch Dashboard
 
-Print at the top of each dispatch cycle iteration. This is a multi-line status block.
+Print at the top of each dispatch cycle iteration. Keep it compact.
 
 Format:
 ```
-━━━ [Cycle C | HH:MM:SS elapsed] Dispatch Cycle ━━━
-
-  Workers:  X/${PARALLEL} investigating | Y fixing | Z reviewing
-  Queue:    Q awaiting fix | P pending investigation
-  📊 Issues: N total | F fixed | S skipped | B blocked | R pending | I in-progress
-
-  Active agents:
-    Slot 0: [investigating] Issue_Key_1
-    Slot 1: [idle]
-    Fixer:  [fixing] Issue_Key_2
-    Review: [reviewing] Issue_Key_3
+━━━ [Cycle C | HH:MM:SS] ${PHASE} ━━━
+  🔧 ${X}/${PARALLEL} inv | ${Y} fix | ${Z} rev | Queue: ${Q} fix ${P} inv
+  📊 ${N} total | ${F}✔ | ${S}⏭ | ${B}⚠ | ${R}❓ | ${I}⏳
 ```
 
 - `X` = count of slots with agent_type "investigator"
@@ -127,7 +121,8 @@ Format:
 - `Z` = count of active_reviewers
 - `Q` = length of fix_queue
 - `P` = count of issues with status "pending" and no `investigation_completed_at`
-- Active agents: list each slot's current state; only show non-idle slots in detail
+
+Only expand individual slot details when `PARALLEL >= 3`:
 
 ## Completion Banner
 
@@ -136,20 +131,10 @@ Print when all issues are resolved and the session is done.
 Format:
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-✅ All issues resolved! Session complete.
+✅ Done! ${F} fixed | ${S} skipped | ${B} blocked | ${R} not repro
+   ${HH:MM:SS} elapsed | ${C} cycles
+   Commits staged locally — push when ready.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-  Total time:     HH:MM:SS
-  Poll cycles:    C
-
-  Results:
-    Fixed:              F
-    Skipped (manual):   S1
-    Skipped (off-platform): S2
-    Blocked:            B
-    Not repro:          R
-
-  Commits are staged locally. Push to remote when ready.
 ```
 
 ## When to Print What
@@ -167,3 +152,13 @@ Format:
 | Startup step or dispatch iteration ends | `📊` Status Summary Line |
 | Dispatch cycle starts | Dispatch Dashboard |
 | All issues resolved | Completion Banner |
+
+## User Interaction Rules
+
+All user-facing decisions **must** use `AskUserQuestion` with predefined options. Never ask the user to type free-form text unless they choose an option that explicitly requires follow-up input (e.g., "Retry with guidance").
+
+**Principles:**
+- **Select over type** — always present clickable options
+- **Show, don't tell** — keep context in banners, keep questions short
+- **One question at a time** — never combine multiple decisions
+- **No redundancy** — don't repeat information already visible in the latest banner
