@@ -298,19 +298,29 @@ For each finished agent, process its JSON result:
 
 #### Step B: Fill Free Slots
 
-**Priority 1 — Spawn a fixer if possible:**
+**Priority 1 — Spawn a fixer if possible (obj-level batching for build breaks):**
+
+For build breaks, the fix unit is one **obj target**, not one issue. All errors within the same obj are batched into a single fixer invocation.
 
 If `fixer_active == false` AND `fix_queue` non-empty:
-1. Sort `fix_queue` by priority: pipeline group (Incremental PumpCI > Blocking > Official Candidate Try > Unknown), then FIFO by `investigation_completed_at`.
-2. Pop highest-priority issue.
-3. **Dry-run check:** If `DRY_RUN` is true, print `[DRY RUN] Would fix: ${ISSUE_KEY} (${ISSUE_TYPE}, ${PIPELINE_GROUP})` and skip to next issue. Do NOT spawn fixer.
-4. Assign slot, set `fixer_active = true`, mark issue `"in_progress"`.
-   Print: `  ▶ Builder: ${ISSUE_KEY}`
-5. Spawn Builder or Tester subagent:
-   - Read corresponding template (`agents/antlia-builder.md` for build breaks, `agents/antlia-tester.md` for test failures).
-   - Read reference materials needed by the template.
-   - Substitute all `${...}` placeholders.
-   - Spawn via `Agent` tool.
+1. Group `fix_queue` by obj target (from `build_target_hint.target`).
+2. Pick the highest-priority obj group (by pipeline group, then by count descending).
+3. **Dry-run check:** If `DRY_RUN` is true, print `[DRY RUN] Would fix: ${OBJ_NAME} (${ERROR_COUNT} errors)` and skip. Do NOT spawn fixer.
+4. Batch all issues for that obj into a single fixer dispatch:
+   - Set `fixer_active = true`
+   - Mark all issues in this obj batch as `"in_progress"`
+   - Print: `  ▶ Builder: ${OBJ_NAME} (${ERROR_COUNT} errors)`
+5. Spawn Builder subagent with all batched issues:
+   - Pass `BATCHED_ISSUES` = list of all issue keys + descriptions for this obj
+   - The Builder fixes all errors, then the conductor runs a **verification build** for that obj:
+
+         autoninja -C out/${OUT_DIR} ${OBJ_BUILD_TARGET}
+
+   - **Build succeeds** → all issues in batch marked ready for review → spawn Reviewer
+   - **Build fails** → log remaining errors, increment attempts for unresolved issues, re-add to `fix_queue`
+   - Set `fixer_active = false`
+
+For test failures, the fix unit remains one issue at a time (unchanged).
 
 **Priority 1.5 — Fast-path patterns (skip investigation):**
 
@@ -369,14 +379,15 @@ Reached after Reviewer returns `"approved"` (or fast-path formatting skip).
 2. For batched issues: merge `files_changed` arrays, append each `fix_summary`.
 3. Read `reviewer_confidence` from state.
 
-**Pre-commit verification build:**
+**Pre-commit verification build (test failures only):**
 
-4. Run a quick incremental build to verify the fix compiles:
+For test failures, run a verification build before committing:
 
-       autoninja -C out/${OUT_DIR} ${build_target}
-
+4. Run: `autoninja -C out/${OUT_DIR} ${build_target}`
    - If the build **succeeds**: proceed to commit.
    - If the build **fails**: log `[${TIMESTAMP}] ⚠️ Pre-commit verification failed for ${ISSUE_KEY}`, increment attempts, re-add issue to `fix_queue` with `verification_failed = true`, set `fixer_active = false`, and go back to Step B. Do NOT commit.
+
+For build breaks, verification is already done at the obj level in Step B — skip this step.
 
 5. Stage files: `git add ${files_changed[0]} ${files_changed[1]} ...` (never `git add -A`).
 6. Commit:
