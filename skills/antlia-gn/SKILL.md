@@ -18,27 +18,11 @@ No required arguments — all context can be auto-detected.
 
 ## Step 0: Resolve Context
 
-> **Shared reference:** Follow the patterns in `${PLUGIN_TOOLS}/antlia-common-init.md` for all initialization steps below.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
-Establish the repo root:
+If `--branch` was provided, use it. Otherwise detect: `BRANCH=$(git branch --show-current)`
 
-    REPO_ROOT=$(git rev-parse --show-toplevel)
-
-Resolve plugin paths:
-
-    PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
-    if [ -z "$PLUGIN_DIR" ]; then
-      PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
-    fi
-    PLUGIN_TOOLS=${PLUGIN_DIR}/tools
-
-If `--branch` was provided, use it. Otherwise detect from current branch:
-
-    BRANCH=$(git branch --show-current)
-
-If `--out-dir` was provided, use it. Otherwise read from `.edge-agent-state`:
-
-    OUT_DIR = value of "out_dir" key in ${REPO_ROOT}/.github/.edge-agent-state (empty string if file doesn't exist)
+If `--out-dir` was provided, use it. Otherwise resolve OUT_DIR per common-init.
 
 ## Step 1: Load Reference Materials
 
@@ -49,12 +33,6 @@ Read the following files and store in memory:
     BUILD_GN_EDGE_WIKI    = contents of ${PLUGIN_TOOLS}/build-gn-edge-wiki.md
 
 Follow the coding standards in EDGE_DOWNSTREAM_STYLE, GN error fixing methodology in GNCHECK_SKILL, and BUILD.gn overlay patterns in BUILD_GN_EDGE_WIKI.
-
-## Shell Environment Notes
-
-- `python3` is **not** in PATH. Use `vpython3` (from depot_tools) for all Python JSON parsing.
-- Write temp files to `${REPO_ROOT}/.antlia/`, never `/tmp/`.
-- Each Bash tool call runs in a fresh shell. autoninja, gn, and other depot_tools commands are available directly.
 
 ## Step 2: Branch Check
 

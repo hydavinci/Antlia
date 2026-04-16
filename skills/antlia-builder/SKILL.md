@@ -18,34 +18,13 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
-> **Shared reference:** Follow the patterns in `${PLUGIN_TOOLS}/antlia-common-init.md` for all initialization steps below.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Branch Check & Sync, OUT_DIR resolution, Shell Environment.
 
-Establish the repo root:
+Parse `--pr-id`, `--branch` from args or read from `.antlia/state.json`. Parse `--attempt` as `ATTEMPT_NUMBER` (default 1).
 
-    REPO_ROOT=$(git rev-parse --show-toplevel)
+Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init rules.
 
-Resolve plugin paths:
-
-    PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
-    if [ -z "$PLUGIN_DIR" ]; then
-      PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
-    fi
-    PLUGIN_TOOLS=${PLUGIN_DIR}/tools
-
-If `--pr-id` and `--branch` were provided, use them. Otherwise read from `.antlia/state.json`:
-
-    PR_ID = state.json["pr_id"]
-    BRANCH = state.json["branch"]
-
-Derive `ISSUE_SLUG` from `ISSUE_KEY`: replace `/`, `(`, `)`, and spaces with `_`.
-
-If `--attempt` was provided, use it as `ATTEMPT_NUMBER`. Otherwise default to 1.
-
-Read the current out dir:
-
-    OUT_DIR = value of "out_dir" key in ${REPO_ROOT}/.github/.edge-agent-state (empty string if file doesn't exist)
-
-Look up the issue details from `.antlia/poll_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store the full item JSON as `ISSUE_JSON` and `description` as `ISSUE_DESCRIPTION`.
+Look up the issue details from `.antlia/poll_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store as `ISSUE_JSON` and `ISSUE_DESCRIPTION`.
 
 Read investigation findings if available:
 
@@ -83,36 +62,9 @@ Wiki files are optional runtime knowledge bases placed by the user. They are not
 
 Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
-## Shell Environment Notes
-
-- `python3` is **not** in PATH. Use `vpython3` (from depot_tools) for all Python JSON parsing.
-- Write temp files to `${REPO_ROOT}/.antlia/`, never `/tmp/`.
-- Each Bash tool call runs in a fresh shell. autoninja, gn, and other depot_tools commands are available directly.
-
 ## Step 2: Branch Check and Sync
 
-a. Confirm branch:
-
-     git branch --show-current
-
-   If not on "${BRANCH}", run: `git checkout ${BRANCH}`
-
-b. Pull and rebase to sync with remote:
-
-     git pull --rebase origin ${BRANCH}
-
-   If rebase conflicts occur, run `git rebase --abort` and return `{"status": "failed", "reason": "rebase_conflict"}`.
-
-c. Sync dependencies:
-   Check if `.antlia/state.json` exists and the Conductor has recently synced (presence of state.json implies Conductor context). If so, skip `gclient sync -D`.
-   Otherwise run:
-
-     gclient sync -D
-
-   Wait for full completion before proceeding.
-
-d. Resolve out dir:
-   If OUT_DIR is empty, run `autogn --list`, then pick a config and run `autogn <config>`.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** — Branch Check and Sync section.
 
 ## Step 3: Reproduce
 
@@ -167,7 +119,7 @@ Before returning, always write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json`:
   "files_changed": ["path/to/file.cc", "path/to/other.h"],
   "approach": "brief description of diagnosis and the approach taken",
   "reviewer_feedback": [],
-  "attempt": 1
+  "attempt": ${ATTEMPT_NUMBER}
 }
 ```
 

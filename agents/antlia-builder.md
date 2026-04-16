@@ -54,11 +54,8 @@ ${INVESTIGATION_BLOCK}
 
 === WORKFLOW ===
 
-**IMPORTANT — shell environment:** Each Bash tool call runs in a fresh shell.
-autoninja, gn, and other depot_tools commands are available directly in the
-shell — no bootstrapping or environment setup is needed.
-
 For the complete workflow, follow the steps in the corresponding SKILL.md (/antlia-builder).
+Shell environment: each Bash call is a fresh shell; autoninja, gn, depot_tools are available directly.
 
 **If INVESTIGATION FINDINGS is non-empty:** Skip reproduction step, use findings to guide the fix.
 

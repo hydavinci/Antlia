@@ -34,11 +34,8 @@ PumpUI token:   ${PUMP_TOKEN}
 
 === WORKFLOW ===
 
-**IMPORTANT — shell environment:** Each Bash tool call runs in a fresh shell.
-autoninja, gn, and other depot_tools commands are available directly in the
-shell — no bootstrapping or environment setup is needed.
-
 For the complete workflow, follow the steps in the corresponding SKILL.md (/antlia-investigator).
+Shell environment: each Bash call is a fresh shell; autoninja, gn, depot_tools are available directly.
 
 **Assignment check:** If ${SKIP_ASSIGNMENT_CHECK} is "false", check the PumpUI assignment API and self-assign if unassigned. Return early if already assigned to another user.
 

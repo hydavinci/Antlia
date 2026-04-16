@@ -28,7 +28,7 @@ PLUGIN_TOOLS=${PLUGIN_DIR}/tools
 PLUGIN_AGENTS=${PLUGIN_DIR}/agents
 ```
 
-**Important:** `PLUGIN_TOOLS` always points to the `tools/` subdirectory. Never use `references/`.
+**Important:** `PLUGIN_TOOLS` always points to the `tools/` subdirectory.
 
 ## Configuration Loading
 
@@ -113,3 +113,60 @@ gn check out/${OUT_DIR}
 ```
 
 If gn check reports errors, fix them and re-run. Maximum 5 iterations — if not clean after 5 attempts, return `{"status": "failed", "reason": "gn_check_failed"}`.
+
+## Issue Lifecycle (State Machine)
+
+```
+pending → in_progress → fixed
+                      → not_repro
+                      → blocked (after 3 failed attempts)
+                      → skipped (user chose to skip)
+       → skip-already-assigned (another user owns it)
+       → api-error (PumpUI unreachable)
+```
+
+**Terminal states:** `fixed`, `not_repro`, `blocked`, `skipped`, `skip-already-assigned`, `api-error`
+
+**Phase transitions:** `build_break` → `test_failure` (when build breaks stable for 2 polls)
+
+## Fast-Path Patterns
+
+Issues matching these patterns bypass investigation and go directly to fix_queue:
+
+| Pattern | Match Criteria | Fix Strategy |
+|---------|---------------|-------------|
+| Formatting Check | Issue title contains "Formatting Checks" | `git ms format --upstream=origin/main` |
+| SourceScan / PRESUBMIT | Issue title contains "SourceScan" or "PRESUBMIT" | Follow PRESUBMIT error guidance |
+| Undeclared identifier | Error contains `"undeclared identifier"` | Add missing `#include` or forward declaration |
+| Undefined reference | Error contains `"undefined reference"` | Add missing dep to BUILD.gn/BUILD_edge.gni |
+| No member named | Error contains `"no member named"` | Update API call to match upstream rename |
+| Existing investigation | `.antlia/investigation/${SLUG}.json` exists with `reproduced: true` | Reuse prior findings |
+
+If a fast-path fix fails on first attempt, fall back to full investigation.
+
+## Failure Reason Codes
+
+| Code | Source | Meaning |
+|------|--------|---------|
+| `rebase_conflict` | Branch sync | `git pull --rebase` had conflicts |
+| `gclient_sync_failed` | Dependency sync | `gclient sync -D` failed after retry |
+| `gn_check_failed` | GN validation | GN errors persist after 5 iterations |
+| `timeout` | Sheriff | Subagent exceeded time limit |
+| `api-error` | PumpUI API | Assignment API unreachable after retries |
+| `verification_failed` | Pre-commit build | Fix doesn't compile after reviewer approval |
+
+## Subagent Return Status Codes
+
+| Status | Used By | Meaning |
+|--------|---------|---------|
+| `reproduced` | Investigator | Issue confirmed and root cause found |
+| `not_repro` | Investigator, Builder, Tester | Issue could not be reproduced |
+| `fixed` | Builder, Tester | Fix applied successfully |
+| `failed` | All | Unexpected error during execution |
+| `approved` | Reviewer | Fix passes review |
+| `rejected` | Reviewer | Fix has must-fix issues |
+| `clean` | GN | No GN dependency errors |
+| `skip-already-assigned` | Investigator | Another user owns this issue |
+| `api-error` | Investigator | PumpUI API unreachable |
+| `ok` | Puller | Data fetched successfully |
+| `error: <reason>` | Puller | Data fetch failed |

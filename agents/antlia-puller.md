@@ -67,20 +67,20 @@ try:
         bb_raw = json.load(f)
 except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
     print('error: failed to parse bb_items.json (curl may have failed): ' + str(e))
-    sys.exit(0)
+    sys.exit(1)
 try:
     with open(repo_root + '/.antlia/tf_items.json') as f:
         tf_raw = json.load(f)
 except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
     print('error: failed to parse tf_items.json (curl may have failed): ' + str(e))
-    sys.exit(0)
+    sys.exit(1)
 
 if 'items' not in bb_raw:
     print('error: build-break response missing items key: ' + str(bb_raw)[:200])
-    sys.exit(0)
+    sys.exit(1)
 if 'items' not in tf_raw:
     print('error: test-failure response missing items key: ' + str(tf_raw)[:200])
-    sys.exit(0)
+    sys.exit(1)
 
 bb_items = bb_raw['items']
 tf_items = tf_raw['items']
@@ -119,7 +119,7 @@ if unique_build_ids:
            + ids_param + '&api-version=7.1')
     req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + ado_token})
     try:
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             batch_data = json.loads(resp.read())
         for build in batch_data.get('value', []):
             bid = str(build.get('id', ''))

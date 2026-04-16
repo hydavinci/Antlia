@@ -18,40 +18,14 @@ Parse `<pr_id>` from the args. If missing, ask: "Please provide a PR ID. Usage: 
 
 ## Step 0: Resolve Context
 
-> **Shared reference:** Follow the patterns in `${PLUGIN_TOOLS}/antlia-common-init.md` for all initialization steps below.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
-Establish the repo root:
-
-    REPO_ROOT=$(git rev-parse --show-toplevel)
-
-Resolve plugin paths:
-
-    PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
-    if [ -z "$PLUGIN_DIR" ]; then
-      PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
-    fi
-    PLUGIN_TOOLS=${PLUGIN_DIR}/tools
-
-If `--pump-token` was provided, use it. Otherwise fetch automatically:
-
-    PUMP_TOKEN=$(az account get-access-token \
-      --resource 74d1e873-c5d6-4ff5-95dc-107f228f3f62 \
-      --query accessToken -o tsv)
-
-If `--ado-token` was provided, use it. Otherwise fetch automatically:
-
-    ADO_TOKEN=$(az account get-access-token \
-      --resource 499b84ac-1321-427f-aa17-267ca6975798 \
-      --query accessToken -o tsv)
+If `--pump-token` was provided, use it. Otherwise fetch per common-init Token Acquisition (PumpUI resource ID from `antlia-config.json`).
+If `--ado-token` was provided, use it. Otherwise fetch per common-init Token Acquisition (ADO resource ID from `antlia-config.json`).
 
 If either token is empty, tell the user: "Token fetch failed. Please run `az login` or pass tokens via `--pump-token` / `--ado-token`." and stop.
 
 Store `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMP_TOKEN`, `ADO_TOKEN` in memory.
-
-## Shell Environment Notes
-
-- `python3` is **not** in PATH. Use `vpython3` (from depot_tools) for all Python JSON parsing.
-- Write temp files to `${REPO_ROOT}/.antlia/`, never `/tmp/`.
 
 ## Step 1: Ensure output directory exists
 

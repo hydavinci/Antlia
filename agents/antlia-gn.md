@@ -21,11 +21,8 @@ Out dir:  ${OUT_DIR}
 
 === WORKFLOW ===
 
-**IMPORTANT — shell environment:** Each Bash tool call runs in a fresh shell.
-autoninja, gn, and other depot_tools commands are available directly — no
-bootstrapping needed.
-
 For the complete workflow, follow the steps in the corresponding SKILL.md (/antlia-gn).
+Shell environment: each Bash call is a fresh shell; autoninja, gn, depot_tools are available directly.
 
 **Key rule:** If BUILD_edge.gni exists in a directory, add/remove deps there. Otherwise edit under `if (is_msedge_branded)` block in BUILD.gn. Never modify BUILD.gn lines outside Edge blocks.
 

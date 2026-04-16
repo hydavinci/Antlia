@@ -16,13 +16,52 @@
     "parallel": { "type": "integer", "minimum": 1, "maximum": 10 },
     "orchestrator": {
       "type": "object",
+      "required": ["slots", "fix_queue", "fixer_active", "active_reviewers"],
       "properties": {
-        "slots": { "type": "array" },
-        "fix_queue": { "type": "array" },
+        "slots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "status"],
+            "properties": {
+              "id": { "type": "integer", "minimum": 0 },
+              "status": { "type": "string", "enum": ["idle", "busy"] },
+              "agent_type": { "type": ["string", "null"], "enum": ["investigator", "builder", "tester", "gn", null] },
+              "issue_key": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "fix_queue": {
+          "type": "array",
+          "items": { "type": "string", "description": "Issue keys (uniqueLookup) awaiting fix" }
+        },
         "fixer_active": { "type": "boolean" },
-        "active_reviewers": { "type": "array" }
+        "active_reviewers": {
+          "type": "array",
+          "items": { "type": "string", "description": "Issue keys currently being reviewed" }
+        }
       }
     },
-    "issues": { "type": "object", "additionalProperties": { "type": "object" } }
+    "issues": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["pending", "in_progress", "fixed", "not_repro", "blocked", "skipped", "skip-already-assigned", "api-error"],
+            "description": "Lifecycle: pending → in_progress → fixed|not_repro|blocked|skipped"
+          },
+          "issue_type": { "type": "string", "enum": ["build_break", "test_failure"] },
+          "pipeline_group": { "type": "string", "enum": ["Incremental PumpCI", "Blocking", "Official Candidate Try", "Unknown"] },
+          "attempts": { "type": "integer", "minimum": 0 },
+          "investigation_completed_at": { "type": ["string", "null"], "format": "date-time" },
+          "fast_path_pattern": { "type": ["string", "null"], "description": "Set when issue bypassed investigation" },
+          "reviewer_confidence": { "type": ["string", "null"], "enum": ["high", "medium", "low", null] },
+          "verification_failed": { "type": "boolean", "description": "Set when pre-commit build verification failed" }
+        }
+      }
+    }
   }
 }
