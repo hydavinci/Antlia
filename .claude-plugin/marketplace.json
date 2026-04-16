@@ -1,6 +1,10 @@
 {
   "name": "antlia-marketplace",
   "description": "Local marketplace for Antlia plugin",
+  "owner": {
+    "name": "yhe_microsoft",
+    "url": "https://github.com/yhe_microsoft"
+  },
   "plugins": [
     {
       "name": "antlia",
