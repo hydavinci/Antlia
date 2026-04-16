@@ -136,7 +136,7 @@ The main entry point. Polls PumpUI for failures and dispatches sub-agents in a c
 /antlia-puller <pr_id> [--pump-token <token>] [--ado-token <token>]
 ```
 
-Fetches current build breaks and test failures from PumpUI, classifies by pipeline group and platform, writes results to `.antlia/poll_result.json`.
+Fetches current build breaks and test failures from PumpUI, classifies by pipeline group and platform, writes results to `.antlia/pull_result.json`.
 
 ### `/antlia-investigator` — Root Cause Analyzer
 
@@ -281,7 +281,7 @@ All sub-agents communicate via files in the `.antlia/` directory:
 | File | Writer | Reader | Purpose |
 |---|---|---|---|
 | `.antlia/state.json` | Conductor | All (read context) | Session state, slots, queue |
-| `.antlia/poll_result.json` | Puller | Conductor, Investigator | Current failure list |
+| `.antlia/pull_result.json` | Puller | Conductor, Investigator | Current failure list |
 | `.antlia/investigation/<slug>.json` | Investigator | Builder, Tester | Root cause findings |
 | `.antlia/notes/<slug>.json` | Builder, Tester | Reviewer, Conductor | Fix details & feedback |
 | `.antlia/session.log` | Conductor | Human | Timestamped event log |

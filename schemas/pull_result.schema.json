@@ -16,6 +16,13 @@
           "buildId": { "type": "string" },
           "pipeline_group": { "type": "string" },
           "platform_match": { "type": "boolean" },
+          "build_target_hint": {
+            "type": "object",
+            "properties": {
+              "target": { "type": "string", "description": "Path-like target from uniqueLookup" },
+              "error": { "type": "string", "description": "Short error category from description" }
+            }
+          },
           "raw": { "type": "object" }
         }
       }

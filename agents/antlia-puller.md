@@ -41,7 +41,7 @@ TF_PID=$!
 wait $BB_PID $TF_PID
 ```
 
-## Step 3: Classify and write poll_result.json
+## Step 3: Classify and write pull_result.json
 
 Run the following vpython3 script (use unquoted PYEOF so the shell expands `${REPO_ROOT}` and `${PLUGIN_TOOLS}` before the heredoc):
 
@@ -150,17 +150,39 @@ def classify_platform(item, current_platform):
                 break
     return current_platform in canonical
 
+# Extract build target hint from uniqueLookup and description
+def extract_target_hint(item):
+    """Best-effort extraction of build target from PumpUI fields."""
+    lookup = item.get('uniqueLookup', '')
+    desc = item.get('description', '')
+    # uniqueLookup often contains path-like target info
+    # description often contains error type (e.g., "undeclared identifier", "undefined reference")
+    # Extract a short error category from description
+    error_hint = ''
+    for pattern in ['undeclared identifier', 'undefined reference', 'no member named',
+                     'missing include', 'link error', 'Formatting Checks',
+                     'SourceScan', 'PRESUBMIT', 'cannot convert', 'redefinition']:
+        if pattern.lower() in desc.lower():
+            error_hint = pattern
+            break
+    if not error_hint:
+        # Take first ~60 chars of description as fallback
+        error_hint = desc[:60].strip()
+    return {'target': lookup, 'error': error_hint}
+
 # Build output lists
 def classify_item(item):
     bid = item.get('buildId', '')
     def_id = build_id_to_def.get(bid, '')
     pipeline_group = def_map.get(def_id, 'Unknown')
+    hint = extract_target_hint(item)
     return {
         'uniqueLookup': item.get('uniqueLookup', ''),
         'description': item.get('description', ''),
         'buildId': bid,
         'pipeline_group': pipeline_group,
         'platform_match': classify_platform(item, platform),
+        'build_target_hint': hint,
         'raw': item,
     }
 
@@ -170,7 +192,7 @@ result = {
     'test_failures': [classify_item(i) for i in tf_items],
 }
 
-out_path = repo_root + '/.antlia/poll_result.json'
+out_path = repo_root + '/.antlia/pull_result.json'
 with open(out_path, 'w') as f:
     json.dump(result, f, indent=2)
 

@@ -23,9 +23,9 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init rules.
 
-If `--issue-type` was provided, use it. Otherwise, look up from `.antlia/notes/${ISSUE_SLUG}.json` field `issue_type`, or from `.antlia/poll_result.json`.
+If `--issue-type` was provided, use it. Otherwise, look up from `.antlia/notes/${ISSUE_SLUG}.json` field `issue_type`, or from `.antlia/pull_result.json`.
 
-Look up the issue details from `.antlia/poll_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store as `ISSUE_JSON` and `ISSUE_DESCRIPTION`.
+Look up the issue details from `.antlia/pull_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store as `ISSUE_JSON` and `ISSUE_DESCRIPTION`.
 
 ## Step 1: Load Materials for Review
 

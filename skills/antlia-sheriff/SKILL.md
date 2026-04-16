@@ -123,7 +123,7 @@ Spawn a Puller subagent:
 
 1. Read `${PLUGIN_AGENTS}/antlia-puller.md` into memory as `PULLER_PROMPT`.
 2. Substitute all `${...}` placeholders: `PUMP_TOKEN`, `ADO_TOKEN`, `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`.
-3. Spawn via `Agent` tool. Check return: `"ok"` → read `.antlia/poll_result.json`; `"error: <reason>"` → tell user and stop.
+3. Spawn via `Agent` tool. Check return: `"ok"` → read `.antlia/pull_result.json`; `"error: <reason>"` → tell user and stop.
 
 From `POLL_RESULT`, extract:
 - `BB_ITEMS`, `TF_ITEMS`, `BUILD_BREAK_COUNT`, `TEST_FAILURE_COUNT`, `CURRENT_PLATFORM`
@@ -210,6 +210,31 @@ If rebase fails, `git rebase --abort` and alert user. Record `LAST_CONDUCTOR_SYN
 2. Existing pending/in_progress keys not in current response → set `"fixed"` (resolved externally).
 3. Update `last_poll`.
 
+### Issue Selection (if not AUTO_CONTINUE)
+
+After each poll that introduces new pending issues, present them to the user for selection before dispatching.
+
+For each new pending issue, read `build_target_hint` from `pull_result.json` to build a readable label:
+- Label format: `"${build_target_hint.target} — ${build_target_hint.error} (${pipeline_group})"`
+
+**If new pending build breaks exist**, use `AskUserQuestion` (multiSelect: true):
+
+**Question:** "Select build breaks to fix this round:"
+**Options:** One per pending build break, label = target + error + pipeline group. Sorted by pipeline priority. Add a final option "Skip all remaining" — if selected alone, mark all remaining as `"skipped"`.
+
+**If new pending test failures exist**, use a second `AskUserQuestion` (multiSelect: true):
+
+**Question:** "Select test failures to fix this round:"
+**Options:** Same format as above, including "Skip all remaining".
+
+**Handling:**
+- Selected issues → add to `fix_queue`, proceed to investigation/fix
+- Unselected issues → keep `"pending"` (will be offered again in next selection round)
+
+After all selected issues in the current batch are resolved (fixed, blocked, or not_repro), re-present remaining pending issues for the next selection round. Repeat until no pending issues remain or user explicitly skips all.
+
+If AUTO_CONTINUE, skip selection — all issues proceed automatically.
+
 ### Stuck Detection
 
 ```
@@ -266,16 +291,8 @@ If `fixer_active == false` AND `fix_queue` non-empty:
 1. Sort `fix_queue` by priority: pipeline group (Incremental PumpCI > Blocking > Official Candidate Try > Unknown), then FIFO by `investigation_completed_at`.
 2. Pop highest-priority issue.
 3. **Dry-run check:** If `DRY_RUN` is true, print `[DRY RUN] Would fix: ${ISSUE_KEY} (${ISSUE_TYPE}, ${PIPELINE_GROUP})` and skip to next issue. Do NOT spawn fixer.
-4. **Confirmation gate** (if not AUTO_CONTINUE): Use `AskUserQuestion` to let the user choose:
-
-   **Question:** "Fix ${ISSUE_KEY}? (${ISSUE_TYPE}, ${PIPELINE_GROUP})"
-   **Options:**
-     - "Fix" — Proceed with automated fix
-     - "Skip" — Skip this issue and move to next
-     - "Details" — Show full issue details, then re-ask
-
-   If user selects "Fix" → proceed. If "Skip" → mark `"skipped"`, move to next. If "Details" → print investigation summary, then re-ask.
 4. Assign slot, set `fixer_active = true`, mark issue `"in_progress"`.
+   Print: `  ▶ Builder: ${ISSUE_KEY}`
 5. Spawn Builder or Tester subagent:
    - Read corresponding template (`agents/antlia-builder.md` for build breaks, `agents/antlia-tester.md` for test failures).
    - Read reference materials needed by the template.

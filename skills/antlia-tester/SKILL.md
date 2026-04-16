@@ -24,7 +24,7 @@ Parse `--pr-id`, `--branch` from args or read from `.antlia/state.json`. Parse `
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init rules.
 
-Look up the issue details from `.antlia/poll_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store as `ISSUE_JSON`, `ISSUE_DESCRIPTION`, and extract `TEST_NAME`.
+Look up the issue details from `.antlia/pull_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store as `ISSUE_JSON`, `ISSUE_DESCRIPTION`, and extract `TEST_NAME`.
 
 Read investigation findings if available:
 

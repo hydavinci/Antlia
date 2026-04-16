@@ -3,7 +3,7 @@ name: antlia-puller
 description: >-
   Fetch current build breaks and test failures for a PR from PumpUI.
   Classifies each item by pipeline group and platform, writes results to
-  .antlia/poll_result.json. Usage: /antlia-puller <pr_id> [--pump-token <token>] [--ado-token <token>]
+  .antlia/pull_result.json. Usage: /antlia-puller <pr_id> [--pump-token <token>] [--ado-token <token>]
 ---
 
 # Antlia Puller â€” Failure Data Fetcher
@@ -51,7 +51,7 @@ curl -s \
   > ${REPO_ROOT}/.antlia/tf_items.json
 ```
 
-## Step 3: Classify and write poll_result.json
+## Step 3: Classify and write pull_result.json
 
 Run the following vpython3 script (use unquoted PYEOF so the shell expands `${REPO_ROOT}` and `${PLUGIN_TOOLS}` before the heredoc):
 
@@ -147,17 +147,34 @@ def classify_platform(item, current_platform):
                 break
     return current_platform in canonical
 
+# Extract build target hint from uniqueLookup and description
+def extract_target_hint(item):
+    lookup = item.get('uniqueLookup', '')
+    desc = item.get('description', '')
+    error_hint = ''
+    for pattern in ['undeclared identifier', 'undefined reference', 'no member named',
+                     'missing include', 'link error', 'Formatting Checks',
+                     'SourceScan', 'PRESUBMIT', 'cannot convert', 'redefinition']:
+        if pattern.lower() in desc.lower():
+            error_hint = pattern
+            break
+    if not error_hint:
+        error_hint = desc[:60].strip()
+    return {'target': lookup, 'error': error_hint}
+
 # Build output lists
 def classify_item(item):
     bid = item.get('buildId', '')
     def_id = build_id_to_def.get(bid, '')
     pipeline_group = def_map.get(def_id, 'Unknown')
+    hint = extract_target_hint(item)
     return {
         'uniqueLookup': item.get('uniqueLookup', ''),
         'description': item.get('description', ''),
         'buildId': bid,
         'pipeline_group': pipeline_group,
         'platform_match': classify_platform(item, platform),
+        'build_target_hint': hint,
         'raw': item,
     }
 
@@ -167,7 +184,7 @@ result = {
     'test_failures': [classify_item(i) for i in tf_items],
 }
 
-out_path = repo_root + '/.antlia/poll_result.json'
+out_path = repo_root + '/.antlia/pull_result.json'
 with open(out_path, 'w') as f:
     json.dump(result, f, indent=2)
 
@@ -177,7 +194,7 @@ PYEOF
 
 ## Step 4: Return
 
-If the vpython3 script printed `ok`, read `.antlia/poll_result.json` and print:
+If the vpython3 script printed `ok`, read `.antlia/pull_result.json` and print:
 
 ```
 Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${PLATFORM}
@@ -189,5 +206,5 @@ When called by Conductor via Agent tool, print only `ok` or `error: <reason>` â€
 
 ## Security Boundaries
 
-- **CAN**: Read PumpUI failure data (GET only), read ADO build data (GET only), write `.antlia/poll_result.json`
+- **CAN**: Read PumpUI failure data (GET only), read ADO build data (GET only), write `.antlia/pull_result.json`
 - **CANNOT**: Modify any source files, push to remote, modify PumpUI state, edit state.json
