@@ -175,23 +175,17 @@ print('ok')
 PYEOF
 ```
 
-## Step 4: Print Summary and Return
+## Step 4: Return
 
-If the vpython3 script printed `ok`, read `.antlia/poll_result.json` and print a human-readable summary:
+If the vpython3 script printed `ok`, read `.antlia/poll_result.json` and print:
 
 ```
-Antlia Puller — PR #${PR_ID}
-
-  Platform:       ${PLATFORM}
-  Build breaks:   ${BB_COUNT}
-  Test failures:  ${TF_COUNT}
-
-  Results written to: ${REPO_ROOT}/.antlia/poll_result.json
+Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${PLATFORM}
 ```
 
-If it printed `error: <reason>`, display the error to the user.
+If it printed `error: <reason>`, display the error.
 
-When called by the Conductor (antlia-sheriff) via Agent tool, print only `ok` or `error: <reason>` as the final output — no summary.
+When called by Conductor via Agent tool, print only `ok` or `error: <reason>` — no summary.
 
 ## Security Boundaries
 

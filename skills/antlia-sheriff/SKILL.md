@@ -71,7 +71,7 @@ Check whether `--dry-run` is present. Store as `DRY_RUN` (boolean, default `fals
 
 ## Step 0: Initialize
 
-> **Progress:** Print startup step banners (Steps 1-3/7) as each sub-step completes.
+> **Progress:** Print startup step banners (`[1/5]` through `[3/5]`) as each sub-step completes.
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
@@ -101,7 +101,7 @@ Save all in memory. Write current timestamp to `token_fetched_at`.
 
 ## Step 2: Resolve Branch from ADO
 
-> **Progress:** Print startup step banner (Step 4/7).
+> **Progress:** `[3/5] Resolving branch from ADO...`
 
     ADO_BASE=$(vpython3 -c "import json; c=json.load(open('${PLUGIN_TOOLS}/antlia-config.json')); print(c['api']['endpoints']['ado']['baseUrl'])")
     ADO_REPO=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['api']['git']['repoName'])")
@@ -117,7 +117,7 @@ If error, tell the user and stop.
 
 ## Step 3: Fetch Current Failure Counts
 
-> **Progress:** Print startup step banner (Step 5/7).
+> **Progress:** `[4/5] Polling PumpUI for failures...`
 
 Spawn a Puller subagent:
 
@@ -133,7 +133,7 @@ Each item's `uniqueLookup` is the **stable, canonical identifier**. Never use th
 
 ## Step 4: Check for Existing Session
 
-> **Progress:** Print startup step banner (Step 6/7).
+> **Progress:** `[4/5] Checking for existing session...`
 
 Check if `.antlia/state.json` exists and contains `"pr_id": ${PR_ID}`.
 
@@ -142,24 +142,15 @@ Check if `.antlia/state.json` exists and contains `"pr_id": ${PR_ID}`.
 
 ## Step 5: Show Confirmation and Wait
 
-> **Progress:** Print startup step banner (Step 7/7), then print a concise summary:
+> **Progress:** Print summary line:
 
 ```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Antlia Sheriff — PR #${PR_ID}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ${PR_TITLE}
-  Branch: ${BRANCH} | Platform: ${CURRENT_PLATFORM}
-  Workers: ${PARALLEL} | Session: ${new/resuming}
-
-  Failures:  ${BUILD_BREAK_COUNT} build breaks | ${TEST_FAILURE_COUNT} test failures
-  Priority:  ${COUNT_INCREMENTAL} PumpCI · ${COUNT_BLOCKING} Blocking · ${COUNT_OCT} OCT
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[5/5] PR #${PR_ID} — ${BUILD_BREAK_COUNT} BB | ${TEST_FAILURE_COUNT} TF | ${PARALLEL} workers | ${CURRENT_PLATFORM}
 ```
 
-Then use `AskUserQuestion` to let the user choose:
+Then use `AskUserQuestion`:
 
-**Question:** "Start fixing ${BUILD_BREAK_COUNT + TEST_FAILURE_COUNT} issues?"
+**Question:** "Start fixing ${BUILD_BREAK_COUNT + TEST_FAILURE_COUNT} issues on ${BRANCH}?"
 **Options:**
   - "Start" — Begin the automated fix process
   - "Cancel" — Abort the session
@@ -168,15 +159,11 @@ Then use `AskUserQuestion` to let the user choose:
 
 ## Step 6: Initialize or Resume State
 
-> **Progress:** Print initializer banner.
-
 **New session:** Create `.antlia/` and `.antlia/notes/` directories. Write `.antlia/state.json` per `schemas/state.schema.json` with: `pr_id`, `branch`, `phase` ("build_break"), timestamps, counters at 0, `parallel`, orchestrator (empty slots/queues), empty issues. Initialize `${PARALLEL}` slot objects with `status: "idle"`. Append to `.antlia/session.log`.
 
 **Resume session:** Read existing `state.json`. Reset all slots to `"idle"`, keep `fix_queue`, set `fixer_active` to `false`, clear `active_reviewers`. Handle `--parallel` resize if needed.
 
 ## GN Check Pass (One-Time, Before Poll Loop)
-
-> **Progress:** Print initializer banner ("Running one-time GN check pass").
 
 Skip if `state.json["gn_check_passed"]` is already `true`.
 
@@ -331,7 +318,7 @@ If ALL conditions true:
 - `active_reviewers` empty
 - All issues have terminal status (`"fixed"`, `"skipped"`, `"blocked"`, `"not_repro"`, `"skip-already-assigned"`, `"api-error"`)
 
-Then: run final `gn check`, print completion banner, stop.
+Then: run final `gn check`, print completion line, stop.
 
 #### Step E: Wait and Loop
 

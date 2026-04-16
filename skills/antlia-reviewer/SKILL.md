@@ -185,16 +185,10 @@ Return a JSON object as your final message (no other text after it):
 - `"approved"` with `"medium"` confidence if score is 75–89
 - `"approved"` with `"high"` confidence if score >= 90 and no `should_fix` items
 
-When called by the Conductor (antlia-sheriff), also print a human-readable review summary before the JSON:
+When called by Conductor, print a one-line summary before JSON:
 
 ```
-Antlia Reviewer — ${ISSUE_KEY}
-  Verdict:    ${VERDICT} (${CONFIDENCE} confidence)
-  Score:      ${SCORE}/100 (Grade ${GRADE})
-  Risk:       ${RISK_LEVEL}
-  Must Fix:   ${MUST_FIX_COUNT}
-  Should Fix: ${SHOULD_FIX_COUNT}
-  Nits:       ${NIT_COUNT}
+Review: ${ISSUE_KEY} — ${VERDICT} ${SCORE}/100 (${CONFIDENCE}) | ${MUST_FIX_COUNT} must-fix | ${RISK_LEVEL} risk
 ```
 
 ## Security Boundaries
