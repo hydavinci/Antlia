@@ -5,8 +5,9 @@ Orchestrate the Edge pump process with a multi-agent architecture — polls Pump
 ## Quick Start
 
 ```bash
-# Load from local directory
-claude --plugin-dir /path/to/Antlia
+# Install from GitHub
+claude plugin marketplace add https://github.com/yhe_microsoft/Antlia
+claude plugin install antlia
 
 # Run the main orchestrator (from Edge Chromium src/ directory)
 /antlia-sheriff <pr_id>
@@ -90,7 +91,7 @@ You should see `antlia` listed as an installed plugin. Start a Claude Code sessi
 claude plugin list
 
 # Update the plugin to the latest version (restart required)
-claude plugin update antlia
+claude plugin update antlia@antlia-marketplace
 
 # Disable a plugin without uninstalling
 claude plugin disable antlia
@@ -119,14 +120,15 @@ claude plugin validate /path/to/Antlia
 ### `/antlia-sheriff` — Main Orchestrator (Conductor)
 
 ```
-/antlia-sheriff <pr_id> [--auto-continue] [--parallel <N>] [--skip-assignment-check]
+/antlia-sheriff <pr_id> [--auto-continue] [--parallel <N>] [--skip-assignment-check] [--dry-run]
 ```
 
 | Flag | Description |
 |---|---|
-| `--auto-continue` | Skip per-issue confirmation prompts, fix issues automatically |
+| `--auto-continue` | Skip issue selection prompts, fix all issues automatically |
 | `--parallel <N>` | Run up to N investigator agents in parallel (default: 1, max: 10) |
 | `--skip-assignment-check` | Skip PumpUI self-assignment API calls |
+| `--dry-run` | Preview mode — investigate and poll normally but do not spawn fixers or commit |
 
 The main entry point. Polls PumpUI for failures and dispatches sub-agents in a continuous loop until all issues are resolved.
 
@@ -189,7 +191,7 @@ Authentication → Branch Resolution → Poll Failures → [Confirm] → GN Chec
 1. **Authentication** — Fetches AAD tokens for Azure DevOps and PumpUI
 2. **Branch resolution** — Resolves the pump branch from the PR ID
 3. **Failure polling** — Fetches current failures via antlia-puller
-4. **Confirmation** — Shows a summary; type `start` to proceed
+4. **Confirmation** — Shows summary; select "Start" to proceed
 5. **GN check pass** — One-time GN dependency cleanup via antlia-gn
 6. **Poll loop** — Dispatches sub-agents in a continuous cycle:
    - Up to N **Investigators** run concurrently (read-only)
@@ -211,11 +213,13 @@ Authentication → Branch Resolution → Poll Failures → [Confirm] → GN Chec
 
 ### Interactive Controls
 
-| Command | Action |
+All decisions are presented as selectable options (no typing required):
+
+| Prompt | Options |
 |---|---|
-| `yes` | Fix this issue |
-| `skip` | Skip to the next issue |
-| Natural language | Reorder priorities, skip categories, or give instructions |
+| Start session | Start / Cancel |
+| Select issues to fix | Multi-select from target + error list |
+| Blocked issue | Skip / Retry with guidance / Fix manually |
 
 ### Safety Guarantees
 
@@ -258,12 +262,20 @@ Antlia/
 │   ├── antlia-reviewer.md           # Reviewer template
 │   └── antlia-gn.md                 # GN template
 ├── tools/                         # Shared knowledge base
+│   ├── antlia-common-init.md        # Common initialization patterns
+│   ├── antlia-config.json           # Centralized configuration
+│   ├── antlia-issue-investigation-skill.md
 │   ├── build-gn-edge-wiki.md
 │   ├── edge-downstream-style-skill.md
 │   ├── gncheck-skill.md
 │   ├── pipeline-definition-map.json
-│   ├── progress-display-skill.md
-│   └── antlia-issue-investigation-skill.md
+│   └── progress-display-skill.md
+├── schemas/                       # JSON schemas for runtime state
+│   ├── state.schema.json
+│   ├── pull_result.schema.json
+│   ├── investigation.schema.json
+│   ├── notes.schema.json
+│   └── review.schema.json
 ├── skills/                        # Independent Skills (auto-discovered)
 │   ├── antlia-sheriff/SKILL.md      # Main Conductor
 │   ├── antlia-puller/SKILL.md       # Failure data fetcher
