@@ -152,15 +152,26 @@ def classify_platform(item, current_platform):
 
 # Extract build target hint from uniqueLookup and description
 def extract_target_hint(item):
-    """Best-effort extraction of build target from PumpUI fields."""
+    """Best-effort extraction of obj target and error type from PumpUI fields."""
     lookup = item.get('uniqueLookup', '')
     desc = item.get('description', '')
-    # uniqueLookup often contains path-like target info
-    # description often contains error type (e.g., "undeclared identifier", "undefined reference")
-    # Extract a short error category from description
+
+    # Extract obj target from description: "... on target: 'obj/path/to/target'"
+    obj_target = ''
+    import re
+    m = re.search(r"on target:\s*'([^']+)'", desc)
+    if m:
+        obj_target = m.group(1)  # e.g. "obj/chrome/browser/ui/views/browser_ui"
+    else:
+        # Fallback: try to extract from uniqueLookup (format: buildId;source_file)
+        parts = lookup.split(';', 1)
+        if len(parts) > 1:
+            obj_target = parts[1]  # source file path
+
+    # Extract error category
     error_hint = ''
-    for pattern in ['type conversion', 'cannot convert', 'template matching',
-                     'no matching function', 'no viable conversion',
+    for pattern in ['type conversion', 'cannot convert', 'cannot initialize',
+                     'template matching', 'no matching function', 'no viable conversion',
                      'undeclared identifier', 'undefined reference', 'no member named',
                      'missing include', 'link error', 'Formatting Checks',
                      'SourceScan', 'PRESUBMIT', 'redefinition',
@@ -169,9 +180,9 @@ def extract_target_hint(item):
             error_hint = pattern
             break
     if not error_hint:
-        # Take first ~60 chars of description as fallback
         error_hint = desc[:60].strip()
-    return {'target': lookup, 'error': error_hint}
+
+    return {'target': obj_target, 'error': error_hint}
 
 # Build output lists
 def classify_item(item):

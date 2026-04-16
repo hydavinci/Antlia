@@ -151,9 +151,21 @@ def classify_platform(item, current_platform):
 def extract_target_hint(item):
     lookup = item.get('uniqueLookup', '')
     desc = item.get('description', '')
+
+    # Extract obj target from description: "... on target: 'obj/path/to/target'"
+    obj_target = ''
+    import re
+    m = re.search(r"on target:\s*'([^']+)'", desc)
+    if m:
+        obj_target = m.group(1)
+    else:
+        parts = lookup.split(';', 1)
+        if len(parts) > 1:
+            obj_target = parts[1]
+
     error_hint = ''
-    for pattern in ['type conversion', 'cannot convert', 'template matching',
-                     'no matching function', 'no viable conversion',
+    for pattern in ['type conversion', 'cannot convert', 'cannot initialize',
+                     'template matching', 'no matching function', 'no viable conversion',
                      'undeclared identifier', 'undefined reference', 'no member named',
                      'missing include', 'link error', 'Formatting Checks',
                      'SourceScan', 'PRESUBMIT', 'redefinition',
@@ -163,7 +175,8 @@ def extract_target_hint(item):
             break
     if not error_hint:
         error_hint = desc[:60].strip()
-    return {'target': lookup, 'error': error_hint}
+
+    return {'target': obj_target, 'error': error_hint}
 
 # Build output lists
 def classify_item(item):

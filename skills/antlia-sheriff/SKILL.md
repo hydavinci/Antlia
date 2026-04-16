@@ -216,15 +216,14 @@ After each poll that introduces new pending issues, group them by build target a
 
 **Step 1: Group by build target.**
 
-Using `build_target_hint.target` from `pull_result.json`, group all pending issues by the `.obj` file that failed to compile. Count errors per obj. Example:
+Using `build_target_hint.target` from `pull_result.json`, group all pending issues by the obj target extracted from the `description` field (e.g. `obj/chrome/browser/ui/views/browser_ui`). Count errors per obj. Example:
 
 ```
-Build breaks by obj (462 on-platform):
-  browser_ui.obj              45 errors
-  renderer.obj                22 errors
-  policy.obj                  18 errors
-  signin.obj                  12 errors
-  browser_tests.obj            8 errors
+Build breaks by obj target (462 on-platform):
+  obj/chrome/browser/ui/views/browser_ui      45 errors
+  obj/content/renderer/renderer               22 errors
+  obj/components/policy/policy                18 errors
+  obj/edge/browser/signin/signin              12 errors
   ...
 ```
 
