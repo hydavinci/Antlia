@@ -25,8 +25,3 @@ For the complete workflow, follow the steps in the corresponding SKILL.md (/antl
 Shell environment: each Bash call is a fresh shell; autoninja, gn, depot_tools are available directly.
 
 **Key rule:** If BUILD_edge.gni exists in a directory, add/remove deps there. Otherwise edit under `if (is_msedge_branded)` block in BUILD.gn. Never modify BUILD.gn lines outside Edge blocks.
-
-=== RETURN VALUE ===
-
-Return a JSON object as your final message (no other text after it):
-{ "status": "clean" | "failed", "files_changed": ["path/to/file"] }

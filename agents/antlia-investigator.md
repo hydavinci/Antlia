@@ -41,43 +41,5 @@ Shell environment: each Bash call is a fresh shell; autoninja, gn, depot_tools a
 
 **Investigation output:** Write findings to ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json.
 
-=== OUTPUT FORMAT ===
-
-When the issue was reproduced:
-{
-  "issue_key": "${ISSUE_KEY}",
-  "issue_slug": "${ISSUE_SLUG}",
-  "issue_type": "${ISSUE_TYPE}",
-  "branch": "${BRANCH}",
-  "reproduced": true,
-  "build_target": "<the exact target name used in the autoninja -C command>",
-  "error_output": "<the full build or test error output captured>",
-  "culprit_commits": [
-    {
-      "hash": "<commit hash>",
-      "author": "<author>",
-      "message": "<commit message summary>",
-      "relevance": "<why this commit is likely the cause>"
-    }
-  ],
-  "affected_files": ["path/to/file.cc"],
-  "root_cause_summary": "<one paragraph describing the root cause>",
-  "suggested_fix_direction": "<brief description of how to fix>"
-}
-
-When the issue was NOT reproduced:
-{
-  "issue_key": "${ISSUE_KEY}",
-  "issue_slug": "${ISSUE_SLUG}",
-  "issue_type": "${ISSUE_TYPE}",
-  "branch": "${BRANCH}",
-  "reproduced": false
-}
-
-=== RETURN VALUE ===
-
-Return a JSON object as your final message (no other text after it):
-{ "status": "reproduced" | "not_repro" | "failed" | "skip-already-assigned" | "api-error", "notes_path": "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" }
-
 Do not edit any source file. Do not commit. Do not push. Do not modify state.json.
 Only investigate and write findings.

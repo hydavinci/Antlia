@@ -135,28 +135,7 @@ c. Handle the result:
 
 ## Step 3: Branch Check and Sync
 
-a. Confirm branch:
-
-     git branch --show-current
-
-   If not on "${BRANCH}", run: `git checkout ${BRANCH}`
-
-b. Pull and rebase to sync with remote:
-
-     git pull --rebase origin ${BRANCH}
-
-   If rebase conflicts occur, run `git rebase --abort` and return `{"status": "failed", "reason": "rebase_conflict"}`.
-
-c. Sync dependencies:
-   Check if `.antlia/state.json` exists and the Conductor has recently synced (presence of state.json implies Conductor context). If so, skip `gclient sync -D`.
-   Otherwise run:
-
-     gclient sync -D
-
-   Wait for full completion before proceeding.
-
-d. Resolve out dir:
-   If OUT_DIR is empty, run `autogn --list`, then pick a config and run `autogn <config>`.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** — Branch Check and Sync section.
 
 ## Step 4: Reproduce
 
@@ -196,58 +175,21 @@ e. Read the affected source files to understand the root cause.
 
 ## Step 6: Write Findings
 
-Create the output directory if it doesn't exist:
-
     mkdir -p ${REPO_ROOT}/.antlia/investigation
 
-Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`.
+Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 
-When the issue was reproduced:
-```json
-{
-  "issue_key": "${ISSUE_KEY}",
-  "issue_slug": "${ISSUE_SLUG}",
-  "issue_type": "${ISSUE_TYPE}",
-  "branch": "${BRANCH}",
-  "reproduced": true,
-  "build_target": "<the exact target name used in the autoninja -C command>",
-  "error_output": "<the full build or test error output>",
-  "culprit_commits": [
-    {
-      "hash": "<commit hash>",
-      "author": "<author>",
-      "message": "<commit message summary>",
-      "relevance": "<why this commit is likely the cause>"
-    }
-  ],
-  "affected_files": ["path/to/file.cc"],
-  "root_cause_summary": "<one paragraph describing the root cause>",
-  "suggested_fix_direction": "<brief description of how to fix>"
-}
-```
+**When reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (true), `build_target`, `error_output`, `culprit_commits` (array of {hash, author, message, relevance}), `affected_files`, `root_cause_summary`, `suggested_fix_direction`.
 
-When the issue was NOT reproduced:
-```json
-{
-  "issue_key": "${ISSUE_KEY}",
-  "issue_slug": "${ISSUE_SLUG}",
-  "issue_type": "${ISSUE_TYPE}",
-  "branch": "${BRANCH}",
-  "reproduced": false
-}
-```
+**When NOT reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (false).
 
 ## Step 7: Return
 
 Return a JSON object as your final message (no other text after it):
 
-    { "status": "reproduced" | "not_repro" | "failed", "notes_path": "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" }
+    { "status": "reproduced" | "not_repro" | "failed" | "skip-already-assigned" | "api-error", "notes_path": "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" }
 
-- Use `"reproduced"` when the issue was confirmed and investigation completed.
-- Use `"not_repro"` when the build succeeded or test passed (issue not reproducible).
-- Use `"failed"` when you encountered an unexpected error that prevented investigation.
-- Use `"skip-already-assigned"` when the issue is already assigned to another user (only returned from Step 2).
-- Use `"api-error"` when the PumpUI assignment API could not be reached after retries (only returned from Step 2).
+See `${PLUGIN_TOOLS}/antlia-common-init.md` — Subagent Return Status Codes for status definitions.
 
 ## Security Boundaries
 

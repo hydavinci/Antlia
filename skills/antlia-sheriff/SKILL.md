@@ -69,62 +69,22 @@ Check whether `--dry-run` is present. Store as `DRY_RUN` (boolean, default `fals
 - No files are modified, no commits are staged
 - Useful for previewing the issue list and investigation results
 
-## Step 0: Establish Repo Root
+## Step 0: Initialize
 
-> **Progress:** Print startup step banner (Step 1/7).
+> **Progress:** Print startup step banners (Steps 1-3/7) as each sub-step completes.
 
-    REPO_ROOT=$(git rev-parse --show-toplevel)
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
-Store in memory. All file paths below use this variable.
+Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-skill.md` into memory.
 
-## Step 0b: Resolve Plugin Paths
+**Fetch both tokens in parallel** (resource IDs from `antlia-config.json`):
 
-> **Progress:** Print startup step banner (Step 2/7).
+    ADO_RESOURCE=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['ado'])")
+    PUMP_RESOURCE=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['pumpui'])")
 
-    PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
-
-If PLUGIN_DIR is empty, try:
-
-    PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
-
-If still empty, tell the user: "Could not locate Antlia plugin directory." and stop.
-
-Store in memory:
-
-    PLUGIN_TOOLS = ${PLUGIN_DIR}/tools
-    PLUGIN_AGENTS     = ${PLUGIN_DIR}/agents
-
-Read `${PLUGIN_TOOLS}/progress-display-skill.md` into memory as `PROGRESS_DISPLAY_SKILL`.
-
-## Shell Environment Notes
-
-- `python3` is **not** in PATH. Use `vpython3` (from depot_tools) for all Python JSON parsing.
-- `vpython3` heredocs run with a different working directory than the bash shell. **Never use `/tmp/` paths.** Write temp files to `${REPO_ROOT}/.antlia/`.
-- Pattern for parsing JSON responses:
-  ```bash
-  curl -s "..." > ${REPO_ROOT}/.antlia/response.json
-  vpython3 << PYEOF
-  import json
-  with open('${REPO_ROOT}/.antlia/response.json') as f:
-      data = json.load(f)
-  # ... process data ...
-  PYEOF
-  ```
-
-## Step 1: Fetch Tokens
-
-> **Progress:** Print startup step banner (Step 3/7).
-
-**Fetch both tokens in parallel:**
-
-    ADO_TOKEN=$(az account get-access-token \
-      --resource 499b84ac-1321-427f-aa17-267ca6975798 \
-      --query accessToken -o tsv) &
+    ADO_TOKEN=$(az account get-access-token --resource $ADO_RESOURCE --query accessToken -o tsv) &
     ADO_PID=$!
-
-    PUMP_TOKEN=$(az account get-access-token \
-      --resource 74d1e873-c5d6-4ff5-95dc-107f228f3f62 \
-      --query accessToken -o tsv) &
+    PUMP_TOKEN=$(az account get-access-token --resource $PUMP_RESOURCE --query accessToken -o tsv) &
     PUMP_PID=$!
 
     wait $ADO_PID $PUMP_PID
@@ -143,8 +103,12 @@ Save all in memory. Write current timestamp to `token_fetched_at`.
 
 > **Progress:** Print startup step banner (Step 4/7).
 
+    ADO_BASE=$(vpython3 -c "import json; c=json.load(open('${PLUGIN_TOOLS}/antlia-config.json')); print(c['api']['endpoints']['ado']['baseUrl'])")
+    ADO_REPO=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['api']['git']['repoName'])")
+    ADO_API_VER=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['api']['endpoints']['ado']['apiVersion'])")
+
     curl -s \
-      "https://dev.azure.com/microsoft/Edge/_apis/git/repositories/chromium.src/pullRequests/${PR_ID}?api-version=7.1" \
+      "${ADO_BASE}/_apis/git/repositories/${ADO_REPO}/pullRequests/${PR_ID}?api-version=${ADO_API_VER}" \
       -H "Authorization: Bearer $ADO_TOKEN"
 
 Parse `sourceRefName`, strip `refs/heads/` prefix → `BRANCH`. Also extract `title` and `createdBy.displayName`.
@@ -206,36 +170,7 @@ Then use `AskUserQuestion` to let the user choose:
 
 > **Progress:** Print initializer banner.
 
-**New session:** Create `.antlia/` directory. Write `.antlia/state.json`:
-
-```json
-{
-  "pr_id": ${PR_ID},
-  "branch": "${BRANCH}",
-  "phase": "build_break",
-  "last_poll": "${TIMESTAMP}",
-  "token_fetched_at": "${TIMESTAMP}",
-  "build_break_stable_count": 0,
-  "build_break_count_last_poll": 0,
-  "last_selected_type": null,
-  "gn_check_passed": false,
-  "parallel": ${PARALLEL},
-  "orchestrator": {
-    "slots": [],
-    "fix_queue": [],
-    "fixer_active": false,
-    "active_reviewers": []
-  },
-  "issues": {}
-}
-```
-
-Initialize `orchestrator.slots` as an array of `${PARALLEL}` slot objects:
-
-    for i in range(PARALLEL):
-        slots.append({"id": i, "status": "idle", "agent_type": null, "issue_key": null})
-
-Create `.antlia/notes/` directory. Append to `.antlia/session.log`.
+**New session:** Create `.antlia/` and `.antlia/notes/` directories. Write `.antlia/state.json` per `schemas/state.schema.json` with: `pr_id`, `branch`, `phase` ("build_break"), timestamps, counters at 0, `parallel`, orchestrator (empty slots/queues), empty issues. Initialize `${PARALLEL}` slot objects with `status: "idle"`. Append to `.antlia/session.log`.
 
 **Resume session:** Read existing `state.json`. Reset all slots to `"idle"`, keep `fix_queue`, set `fixer_active` to `false`, clear `active_reviewers`. Handle `--parallel` resize if needed.
 
@@ -343,7 +278,8 @@ For each finished agent, process its JSON result:
 If `fixer_active == false` AND `fix_queue` non-empty:
 1. Sort `fix_queue` by priority: pipeline group (Incremental PumpCI > Blocking > Official Candidate Try > Unknown), then FIFO by `investigation_completed_at`.
 2. Pop highest-priority issue.
-3. **Confirmation gate** (if not AUTO_CONTINUE): Use `AskUserQuestion` to let the user choose:
+3. **Dry-run check:** If `DRY_RUN` is true, print `[DRY RUN] Would fix: ${ISSUE_KEY} (${ISSUE_TYPE}, ${PIPELINE_GROUP})` and skip to next issue. Do NOT spawn fixer.
+4. **Confirmation gate** (if not AUTO_CONTINUE): Use `AskUserQuestion` to let the user choose:
 
    **Question:** "Fix ${ISSUE_KEY}? (${ISSUE_TYPE}, ${PIPELINE_GROUP})"
    **Options:**
@@ -408,6 +344,8 @@ Check re-poll timer: if adaptive interval elapsed, go back to Poll Step.
 
 Reached after Reviewer returns `"approved"` (or fast-path formatting skip).
 
+**Dry-run check:** If `DRY_RUN` is true, print `[DRY RUN] Would commit: ${ISSUE_KEY} — ${fix_summary}` and skip. Do NOT stage or commit.
+
 > **Progress:** Print commit success marker.
 
 1. Read `.antlia/notes/${ISSUE_SLUG}.json` — extract `files_changed`, `fix_summary`, `issue_type`, `build_target`.
@@ -431,18 +369,7 @@ Reached after Reviewer returns `"approved"` (or fast-path formatting skip).
 7. **Do not push. The human pushes to remote.**
 8. Update `state.json`: set issue status to `"fixed"`, increment `fixes_since_gn_check`.
 9. Log to `session.log`.
-10. Write metrics to `.antlia/metrics.json` (create if not exists, append to `fixes` array):
-   ```json
-   {
-     "issue_key": "${ISSUE_KEY}",
-     "issue_type": "${ISSUE_TYPE}",
-     "pipeline_group": "${PIPELINE_GROUP}",
-     "attempts": ${ATTEMPT_NUMBER},
-     "reviewer_confidence": "${CONFIDENCE}",
-     "elapsed_seconds": ${ELAPSED},
-     "timestamp": "${TIMESTAMP}"
-   }
-   ```
+10. Write metrics to `.antlia/metrics.json` (create if not exists, append to `fixes` array with fields: `issue_key`, `issue_type`, `pipeline_group`, `attempts`, `reviewer_confidence`, `elapsed_seconds`, `timestamp`).
 
 ## Blocked Issue Handling
 

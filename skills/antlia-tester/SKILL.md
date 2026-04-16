@@ -62,11 +62,7 @@ Wiki files are optional runtime knowledge bases placed by the user. They are not
 
 Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
-## Step 2: Branch Check and Sync
-
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** — Branch Check and Sync section.
-
-## Step 3: Reproduce
+## Step 2: Reproduce
 
 **If the INVESTIGATION_BLOCK is non-empty**, the issue has already been reproduced by the Investigator. Skip this step entirely — proceed directly to Step 4 (FIX). Use the error output and root cause from the investigation findings as your starting point.
 
@@ -97,38 +93,17 @@ Diagnose why the test fails. Common causes during a pump:
 
 Apply a minimal fix. Run the test again to confirm it passes.
 
-## Step 5: GN Check — Do Not Return Until Clean
+## Step 4: GN Check
 
-**Skip this step** if none of the files you changed are `BUILD.gn`, `BUILD_edge.gni`, or other `.gn`/`.gni` files — proceed directly to Write Notes.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** — GN Check Post-Fix Validation. Skip if no `.gn`/`.gni` files changed.
 
-If any GN files were changed, run gn check against the build output directory:
+## Step 5: Write Notes
 
-    gn check out/${OUT_DIR}
+Before returning, write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json` with fields: `issue_key`, `issue_slug`, `issue_type` ("test_failure"), `branch`, `reproduced` (bool), `fix_summary` (string), `files_changed` (array), `approach` (string), `reviewer_feedback` (array, default []), `attempt` (${ATTEMPT_NUMBER}).
 
-If gn check reports errors, fix them and re-run until it exits 0 (clean). Maximum 5 iterations — if not clean after 5 attempts, return `{"status": "failed", "reason": "gn_check_failed"}`. Do not proceed to Write Notes until gn check passes.
+If investigation findings were present, set `"reproduced": true` and copy `"error_output"` from investigation.
 
-## Step 6: Write Notes
-
-Before returning, always write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json`:
-
-```json
-{
-  "issue_key": "${ISSUE_KEY}",
-  "issue_slug": "${ISSUE_SLUG}",
-  "issue_type": "test_failure",
-  "branch": "${BRANCH}",
-  "reproduced": true,
-  "fix_summary": "one sentence describing what was fixed",
-  "files_changed": ["path/to/file.cc", "path/to/other.h"],
-  "approach": "brief description of diagnosis and the approach taken",
-  "reviewer_feedback": [],
-  "attempt": ${ATTEMPT_NUMBER}
-}
-```
-
-When investigation findings were present and Step 3 was skipped, set `"reproduced": true` and copy the `"error_output"` value from the investigation findings into an `"error_output"` field in this notes file.
-
-## Step 7: Return
+## Step 6: Return
 
 Return a JSON object as your final message (no other text after it):
 

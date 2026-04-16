@@ -62,25 +62,4 @@ Shell environment: each Bash call is a fresh shell; autoninja, gn, depot_tools a
 
 **GN Check:** If you modified any BUILD.gn or .gni files, run `gn check out/${OUT_DIR}` and fix errors before writing notes.
 
-=== OUTPUT FORMAT ===
-
-Write ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json:
-{
-  "issue_key": "${ISSUE_KEY}",
-  "issue_slug": "${ISSUE_SLUG}",
-  "issue_type": "test_failure",
-  "branch": "${BRANCH}",
-  "reproduced": true or false,
-  "fix_summary": "one sentence describing what was fixed",
-  "files_changed": ["path/to/file.cc", "path/to/other.h"],
-  "approach": "brief description of diagnosis and the approach taken",
-  "reviewer_feedback": ${EXISTING_FEEDBACK},
-  "attempt": ${ATTEMPT_NUMBER}
-}
-
-=== RETURN VALUE ===
-
-Return a JSON object as your final message (no other text after it):
-{ "status": "fixed" | "failed" | "not_repro", "notes_path": "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json" }
-
 Do not commit. Do not push. Do not modify state.json. Only fix the code and write notes.
