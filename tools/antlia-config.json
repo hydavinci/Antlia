@@ -1,0 +1,71 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Centralized configuration for Antlia project",
+
+  "api": {
+    "endpoints": {
+      "pumpui": {
+        "baseUrl": "https://pumpui.azurewebsites.net",
+        "description": "PumpUI service endpoint"
+      },
+      "ado": {
+        "baseUrl": "https://dev.azure.com/microsoft/Edge",
+        "apiVersion": "7.1",
+        "description": "Azure DevOps endpoint"
+      }
+    },
+    "git": {
+      "repoName": "chromium.src",
+      "description": "Git repository name for ADO operations"
+    }
+  },
+
+  "authentication": {
+    "aad": {
+      "resourceIds": {
+        "ado": "499b84ac-1321-427f-aa17-267ca6975798",
+        "pumpui": "74d1e873-c5d6-4ff5-95dc-107f228f3f62"
+      },
+      "description": "Azure Active Directory resource IDs for authentication"
+    },
+    "tokenRefreshThresholdMinutes": 45,
+    "description": "Refresh tokens when they expire within this many minutes"
+  },
+
+  "retry": {
+    "assignmentCheck": {
+      "maxAttempts": 10,
+      "timeoutPerAttemptSeconds": 10,
+      "retryDelaySeconds": 1,
+      "description": "Settings for polling assignment status"
+    },
+    "description": "Retry and timeout configurations"
+  },
+
+  "output": {
+    "errorTruncationLines": 200,
+    "description": "Maximum number of lines to display in error output before truncation"
+  },
+
+  "fixer": {
+    "gnCheckBatchThreshold": 3,
+    "maxParallelWorkers": 10,
+    "maxAttemptsBeforeBlocked": 3,
+    "description": "Fixer behavior settings - batch threshold for GN checks, parallel execution, and blocking limits"
+  },
+
+  "polling": {
+    "adaptiveIntervals": {
+      "pending_unassigned": 15,
+      "default": 30,
+      "all_in_progress": 45,
+      "description": "Adaptive polling intervals in minutes based on state"
+    },
+    "description": "Polling frequency configurations"
+  },
+
+  "paths": {
+    "workingDirectory": ".antlia",
+    "description": "Working directory for Antlia operations"
+  }
+}

@@ -18,6 +18,8 @@ No required arguments — all context can be auto-detected.
 
 ## Step 0: Resolve Context
 
+> **Shared reference:** Follow the patterns in `${PLUGIN_TOOLS}/antlia-common-init.md` for all initialization steps below.
+
 Establish the repo root:
 
     REPO_ROOT=$(git rev-parse --show-toplevel)
@@ -28,7 +30,7 @@ Resolve plugin paths:
     if [ -z "$PLUGIN_DIR" ]; then
       PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
     fi
-    PLUGIN_TOOLS=${PLUGIN_DIR}/references
+    PLUGIN_TOOLS=${PLUGIN_DIR}/tools
 
 If `--branch` was provided, use it. Otherwise detect from current branch:
 

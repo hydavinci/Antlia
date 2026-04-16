@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Antlia Review Result",
+  "type": "object",
+  "required": ["verdict", "feedback", "confidence", "score", "grade", "risk_level", "dimensions"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["approved", "rejected"] },
+    "feedback": { "type": "string", "description": "One or two sentences explaining the decision" },
+    "confidence": { "type": "string", "enum": ["high", "medium", "low"] },
+    "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F"] },
+    "must_fix": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Issues that block approval"
+    },
+    "should_fix": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Strongly recommended improvements"
+    },
+    "nits": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Optional style or improvement suggestions"
+    },
+    "risk_level": { "type": "string", "enum": ["low", "medium", "high"] },
+    "dimensions": {
+      "type": "object",
+      "required": ["fix_accuracy", "correctness", "minimality", "readability_style", "safety_side_effects"],
+      "properties": {
+        "fix_accuracy": { "$ref": "#/$defs/dimension_result" },
+        "correctness": { "$ref": "#/$defs/dimension_result" },
+        "minimality": { "$ref": "#/$defs/dimension_result" },
+        "readability_style": { "$ref": "#/$defs/dimension_result" },
+        "safety_side_effects": { "$ref": "#/$defs/dimension_result" },
+        "memory_safety": { "$ref": "#/$defs/dimension_result_optional" },
+        "thread_safety": { "$ref": "#/$defs/dimension_result_optional" },
+        "platform_compatibility": { "$ref": "#/$defs/dimension_result_optional" },
+        "gn_build_system": { "$ref": "#/$defs/dimension_result_optional" },
+        "test_impact": { "$ref": "#/$defs/dimension_result_optional" }
+      }
+    }
+  },
+  "$defs": {
+    "dimension_result": {
+      "type": "string",
+      "enum": ["pass", "concern", "fail"]
+    },
+    "dimension_result_optional": {
+      "type": "string",
+      "enum": ["pass", "concern", "fail", "n/a"]
+    }
+  }
+}

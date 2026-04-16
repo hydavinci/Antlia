@@ -38,6 +38,8 @@ If you find yourself about to read a source file or run a build command — stop
 - **For sequential dispatch** (single fixer/reviewer/puller): Same pattern — read template, substitute, spawn via `Agent` tool.
 - The `agents/*.md` templates contain `${...}` placeholders. Substitute them with values from memory/state before spawning.
 
+**Timeout:** Set a timeout of 30 minutes for Investigators and 60 minutes for Fixers (Builder/Tester). If a subagent does not return within the timeout, mark it as `"failed"` with reason `"timeout"`, free its slot, and log the event.
+
 ## Progress Display
 
 Follow the progress display conventions defined in `${PLUGIN_TOOLS}/progress-display-skill.md`. Read this file at session start and follow its banner formats, event markers, and status summary rules.
@@ -59,6 +61,12 @@ Check whether `--parallel <N>` is present. Parse `<N>` as an integer:
 - Otherwise: set `PARALLEL = <N>`
 
 Check whether `--skip-assignment-check` is present. Store as `SKIP_ASSIGNMENT_CHECK` (boolean, default `false`).
+
+Check whether `--dry-run` is present. Store as `DRY_RUN` (boolean, default `false`). In dry-run mode:
+- All investigation and polling proceeds normally
+- Fixers are NOT spawned — instead, print what WOULD be done
+- No files are modified, no commits are staged
+- Useful for previewing the issue list and investigation results
 
 ## Step 0: Establish Repo Root
 
@@ -277,7 +285,7 @@ If rebase fails, `git rebase --abort` and alert user. Record `LAST_CONDUCTOR_SYN
 - **45 min** — all in progress
 - **Immediate re-poll** — after all fixers complete a cycle
 
-**Token refresh:** If >45 min since `token_fetched_at`, re-fetch both tokens.
+**Token refresh:** Before spawning any subagent, check if >40 min since `token_fetched_at`. If so, re-fetch both tokens first. This prevents mid-operation token expiry.
 
 **Spawn Puller subagent:** Same as Step 3. Read template, substitute, spawn, read result.
 
@@ -329,8 +337,8 @@ For each finished agent, process its JSON result:
 - `"failed"` → increment attempts. If `>= 3` → `"blocked"`. Else re-add to `fix_queue`.
 
 **REVIEWER finished:**
-- `"approved"` → update feedback/confidence. If `"low"` confidence, log warning. Proceed to **Commit Staging**.
-- `"rejected"` → append feedback to notes, increment attempts. If `>= 3` → `"blocked"`. Else re-add to `fix_queue`.
+- `"approved"` → log score/grade/risk_level, update feedback/confidence. If `"low"` confidence or `risk_level == "high"`, log warning. If `should_fix` is non-empty, log recommendations. Proceed to **Commit Staging**.
+- `"rejected"` → append feedback and `must_fix` items to notes, increment attempts. If `>= 3` → `"blocked"`. Else re-add to `fix_queue` with reviewer guidance.
 
 #### Step B: Fill Free Slots
 
@@ -409,6 +417,18 @@ Reached after Reviewer returns `"approved"` (or fast-path formatting skip).
 6. **Do not push. The human pushes to remote.**
 7. Update `state.json`: set issue status to `"fixed"`, increment `fixes_since_gn_check`.
 8. Log to `session.log`.
+9. Write metrics to `.antlia/metrics.json` (create if not exists, append to `fixes` array):
+   ```json
+   {
+     "issue_key": "${ISSUE_KEY}",
+     "issue_type": "${ISSUE_TYPE}",
+     "pipeline_group": "${PIPELINE_GROUP}",
+     "attempts": ${ATTEMPT_NUMBER},
+     "reviewer_confidence": "${CONFIDENCE}",
+     "elapsed_seconds": ${ELAPSED},
+     "timestamp": "${TIMESTAMP}"
+   }
+   ```
 
 ## Blocked Issue Handling
 
@@ -435,6 +455,27 @@ Handle responses:
 - `continue` → human fixed it → get changed files → Commit Staging.
 - `skip` → leave as `"blocked"`, return to dispatch.
 - Natural language → reset attempts to 2, spawn fixer with user's instruction as guidance (final attempt, no further retries).
+
+## Security Hardening
+
+### Template Substitution Safety
+
+Before substituting `${...}` placeholders in agent templates, sanitize issue descriptions:
+- Escape any `${` sequences in `ISSUE_DESCRIPTION` and `ISSUE_JSON` by replacing `${` with `\${`
+- This prevents issue titles or descriptions from injecting template variables
+
+### Git Add Validation
+
+Before staging files for commit, validate the `files_changed` array:
+- Reject any path containing `.env`, `credentials`, `secrets`, `.key`, or `.pem`
+- Reject any path outside `${REPO_ROOT}`
+- Log a warning if the Reviewer did not explicitly approve the file list
+
+### Token Logging Prevention
+
+- Never print raw token values in progress banners or session logs
+- If a curl command fails, redact the `Authorization` header value before logging the error
+- Use `set +x` before any command that handles tokens to prevent shell tracing exposure
 
 ## Security Boundaries
 

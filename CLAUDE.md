@@ -1,0 +1,96 @@
+# Antlia — Claude Code Plugin for Microsoft Edge Pump Automation
+
+Antlia automates the Microsoft Edge pump process (merging upstream Chromium changes into Edge) using a multi-agent architecture.
+
+## Architecture
+
+### Multi-Agent System
+
+- **antlia-sheriff**: Main conductor/orchestrator that coordinates all agents
+- **antlia-puller**: Fetches failure data from PumpUI API
+- **antlia-investigator**: Reproduces issues and finds root cause (read-only)
+- **antlia-builder**: Fixes build breaks
+- **antlia-tester**: Fixes test failures
+- **antlia-reviewer**: Reviews fixes (read-only)
+- **antlia-gn**: Fixes GN dependency errors
+
+### Directory Structure
+
+```
+.claude-plugin/     Plugin manifest and marketplace config
+skills/             SKILL.md files (standalone skill definitions, auto-discovered)
+agents/             Agent templates (used by sheriff for Agent tool dispatch)
+tools/              Shared reference materials and configuration
+```
+
+## Key Conventions
+
+### Agent Architecture
+
+- **Skills** are in `skills/antlia-*/SKILL.md` — these contain the full workflow logic
+- **Agent templates** are in `agents/antlia-*.md` — THIN wrappers with substituted context
+- Agent templates are for conductor dispatch only; the actual workflow lives in SKILL.md
+- All subagents communicate via files in `.antlia/` directory at runtime
+
+### Naming Conventions
+
+- Project name: **Antlia**
+- Skill names: **antlia-*** prefix (e.g., antlia-sheriff, antlia-puller)
+- **Domain terms** (pump process, pump branch, PumpUI, PUMP_TOKEN, PumpCI) refer to Edge infrastructure and should NOT be renamed
+
+### Environment Variables
+
+- `PLUGIN_TOOLS`: Always points to the `tools/` directory (NOT `references/`)
+
+### Configuration Files
+
+- `tools/antlia-config.json` — Main configuration
+- `tools/pipeline-definition-map.json` — Pipeline definitions
+
+## Development Workflow
+
+### Loading the Plugin
+
+```bash
+claude --plugin-dir /path/to/Antlia
+```
+
+### Testing Skills
+
+Invoke individual skills directly:
+- `/antlia-sheriff`
+- `/antlia-puller`
+- `/antlia-investigator`
+- `/antlia-builder`
+- `/antlia-tester`
+- `/antlia-reviewer`
+- `/antlia-gn`
+
+## Important Constraints
+
+### Version Control
+- **Never push to remote** — all commits must be staged locally only
+
+### Python Environment
+- `python3` is **NOT in PATH**
+- Use `vpython3` from depot_tools instead
+
+### File System
+- Write temp files to `${REPO_ROOT}/.antlia/`
+- **Never use `/tmp/`** for temporary files
+
+### Shell Execution
+- Each Bash tool call runs in a **fresh shell** (no state persists between calls)
+- Set environment variables and change directories within the same Bash call if needed
+
+## Edge Pump Process Context
+
+The "pump process" refers to Microsoft Edge's workflow for merging upstream Chromium changes into the Edge codebase. This involves:
+
+- Syncing upstream Chromium commits
+- Building the merged codebase
+- Running tests to detect integration issues
+- Fixing build breaks and test failures
+- Using PumpUI (the web interface) and PumpCI (the continuous integration system)
+
+Antlia automates the investigation and remediation of failures that occur during this process.

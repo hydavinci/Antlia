@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Antlia Session State",
+  "type": "object",
+  "required": ["pr_id", "branch", "phase", "last_poll", "parallel", "orchestrator", "issues"],
+  "properties": {
+    "pr_id": { "type": "integer", "description": "Azure DevOps Pull Request ID" },
+    "branch": { "type": "string", "description": "Git branch name" },
+    "phase": { "type": "string", "enum": ["build_break", "test_failure"] },
+    "last_poll": { "type": "string", "format": "date-time" },
+    "token_fetched_at": { "type": "string", "format": "date-time" },
+    "build_break_stable_count": { "type": "integer", "minimum": 0 },
+    "build_break_count_last_poll": { "type": "integer", "minimum": 0 },
+    "last_selected_type": { "type": ["string", "null"] },
+    "gn_check_passed": { "type": "boolean" },
+    "parallel": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "orchestrator": {
+      "type": "object",
+      "properties": {
+        "slots": { "type": "array" },
+        "fix_queue": { "type": "array" },
+        "fixer_active": { "type": "boolean" },
+        "active_reviewers": { "type": "array" }
+      }
+    },
+    "issues": { "type": "object", "additionalProperties": { "type": "object" } }
+  }
+}

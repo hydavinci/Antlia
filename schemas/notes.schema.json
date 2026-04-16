@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Antlia Fix Notes",
+  "type": "object",
+  "required": ["issue_key", "issue_slug", "issue_type", "branch", "reproduced", "fix_summary", "files_changed"],
+  "properties": {
+    "issue_key": { "type": "string" },
+    "issue_slug": { "type": "string" },
+    "issue_type": { "type": "string", "enum": ["build_break", "test_failure"] },
+    "branch": { "type": "string" },
+    "reproduced": { "type": "boolean" },
+    "fix_summary": { "type": "string" },
+    "files_changed": { "type": "array", "items": { "type": "string" } },
+    "approach": { "type": "string" },
+    "reviewer_feedback": { "type": "array", "items": { "type": "string" } },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "error_output": { "type": "string" }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft/2020-12/schema#",
+  "title": "Antlia Poll Result",
+  "type": "object",
+  "required": ["platform", "build_breaks", "test_failures"],
+  "properties": {
+    "platform": { "type": "string", "enum": ["windows", "mac", "linux", "android", "ios"] },
+    "build_breaks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["uniqueLookup", "description", "pipeline_group", "platform_match"],
+        "properties": {
+          "uniqueLookup": { "type": "string" },
+          "description": { "type": "string" },
+          "buildId": { "type": "string" },
+          "pipeline_group": { "type": "string" },
+          "platform_match": { "type": "boolean" },
+          "raw": { "type": "object" }
+        }
+      }
+    },
+    "test_failures": {
+      "type": "array",
+      "items": { "$ref": "#/properties/build_breaks/items" }
+    }
+  }
+}

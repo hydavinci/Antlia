@@ -18,6 +18,8 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
+> **Shared reference:** Follow the patterns in `${PLUGIN_TOOLS}/antlia-common-init.md` for all initialization steps below.
+
 Establish the repo root:
 
     REPO_ROOT=$(git rev-parse --show-toplevel)
@@ -28,7 +30,7 @@ Resolve plugin paths:
     if [ -z "$PLUGIN_DIR" ]; then
       PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
     fi
-    PLUGIN_TOOLS=${PLUGIN_DIR}/references
+    PLUGIN_TOOLS=${PLUGIN_DIR}/tools
 
 If `--pr-id` and `--branch` were provided, use them. Otherwise read from `.antlia/state.json`:
 
@@ -77,6 +79,8 @@ Read the following files and store in memory:
     TEST_SKILL            = contents of ${REPO_ROOT}/.claude/skills/test/SKILL.md
     DEPUTY_WIKI           = contents of ${REPO_ROOT}/.antlia/wikis/deputy.md (empty if not found)
 
+Wiki files are optional runtime knowledge bases placed by the user. They are not shipped with the plugin.
+
 Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
 ## Shell Environment Notes
@@ -97,7 +101,7 @@ b. Pull and rebase to sync with remote:
 
      git pull --rebase origin ${BRANCH}
 
-   If rebase conflicts occur, run `git rebase --abort` and return `{"status": "failed"}`.
+   If rebase conflicts occur, run `git rebase --abort` and return `{"status": "failed", "reason": "rebase_conflict"}`.
 
 c. Sync dependencies:
    Check if `.antlia/state.json` exists and the Conductor has recently synced (presence of state.json implies Conductor context). If so, skip `gclient sync -D`.
@@ -149,7 +153,7 @@ If any GN files were changed, run gn check against the build output directory:
 
     gn check out/${OUT_DIR}
 
-If gn check reports errors, fix them and re-run until it exits 0 (clean). Do not proceed to Write Notes until gn check passes.
+If gn check reports errors, fix them and re-run until it exits 0 (clean). Maximum 5 iterations — if not clean after 5 attempts, return `{"status": "failed", "reason": "gn_check_failed"}`. Do not proceed to Write Notes until gn check passes.
 
 ## Step 6: Write Notes
 

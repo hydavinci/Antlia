@@ -18,6 +18,8 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
+> **Shared reference:** Follow the patterns in `${PLUGIN_TOOLS}/antlia-common-init.md` for all initialization steps below.
+
 Establish the repo root:
 
     REPO_ROOT=$(git rev-parse --show-toplevel)
@@ -28,7 +30,7 @@ Resolve plugin paths:
     if [ -z "$PLUGIN_DIR" ]; then
       PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
     fi
-    PLUGIN_TOOLS=${PLUGIN_DIR}/references
+    PLUGIN_TOOLS=${PLUGIN_DIR}/tools
     PLUGIN_AGENTS=${PLUGIN_DIR}/agents
 
 If `--pr-id` and `--branch` were provided, use them. Otherwise read from `.antlia/state.json`:
@@ -165,7 +167,7 @@ b. Pull and rebase to sync with remote:
 
      git pull --rebase origin ${BRANCH}
 
-   If rebase conflicts occur, run `git rebase --abort` and return `{"status": "failed"}`.
+   If rebase conflicts occur, run `git rebase --abort` and return `{"status": "failed", "reason": "rebase_conflict"}`.
 
 c. Sync dependencies:
    Check if `.antlia/state.json` exists and the Conductor has recently synced (presence of state.json implies Conductor context). If so, skip `gclient sync -D`.

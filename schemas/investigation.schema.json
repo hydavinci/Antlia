@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Antlia Investigation Findings",
+  "type": "object",
+  "required": ["issue_key", "issue_slug", "reproduced"],
+  "properties": {
+    "issue_key": { "type": "string" },
+    "issue_slug": { "type": "string" },
+    "issue_type": { "type": "string", "enum": ["build_break", "test_failure"] },
+    "reproduced": { "type": "boolean" },
+    "build_target": { "type": "string" },
+    "error_output": { "type": "string" },
+    "root_cause_summary": { "type": "string" },
+    "culprit_commits": { "type": "array", "items": { "type": "string" } },
+    "suggested_fix_approach": { "type": "string" }
+  }
+}

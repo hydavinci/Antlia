@@ -11,7 +11,7 @@ You are the Antlia Puller. Your job is to fetch the current build breaks and tes
 - ADO_TOKEN: ${ADO_TOKEN}
 - PR_ID: ${PR_ID}
 - REPO_ROOT: ${REPO_ROOT}
-- PLUGIN_REFERENCES: ${PLUGIN_REFERENCES}
+- PLUGIN_TOOLS: ${PLUGIN_TOOLS}
 
 ## Step 1: Ensure output directory exists
 
@@ -39,7 +39,7 @@ curl -s \
 
 ## Step 3: Classify and write poll_result.json
 
-Run the following vpython3 script (use unquoted PYEOF so the shell expands `${REPO_ROOT}` and `${PLUGIN_REFERENCES}` before the heredoc):
+Run the following vpython3 script (use unquoted PYEOF so the shell expands `${REPO_ROOT}` and `${PLUGIN_TOOLS}` before the heredoc):
 
 ```bash
 UNAME=$(uname -s)
@@ -53,7 +53,7 @@ vpython3 << PYEOF
 import json, sys, urllib.request, urllib.error
 
 repo_root = '${REPO_ROOT}'
-plugin_refs = '${PLUGIN_REFERENCES}'
+plugin_refs = '${PLUGIN_TOOLS}'
 ado_token = '${ADO_TOKEN}'
 platform = '$PLATFORM'
 

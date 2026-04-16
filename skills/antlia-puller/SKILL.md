@@ -18,6 +18,8 @@ Parse `<pr_id>` from the args. If missing, ask: "Please provide a PR ID. Usage: 
 
 ## Step 0: Resolve Context
 
+> **Shared reference:** Follow the patterns in `${PLUGIN_TOOLS}/antlia-common-init.md` for all initialization steps below.
+
 Establish the repo root:
 
     REPO_ROOT=$(git rev-parse --show-toplevel)
@@ -28,7 +30,7 @@ Resolve plugin paths:
     if [ -z "$PLUGIN_DIR" ]; then
       PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
     fi
-    PLUGIN_TOOLS=${PLUGIN_DIR}/references
+    PLUGIN_TOOLS=${PLUGIN_DIR}/tools
 
 If `--pump-token` was provided, use it. Otherwise fetch automatically:
 
@@ -101,20 +103,20 @@ try:
         bb_raw = json.load(f)
 except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
     print('error: failed to parse bb_items.json (curl may have failed): ' + str(e))
-    sys.exit(0)
+    sys.exit(1)
 try:
     with open(repo_root + '/.antlia/tf_items.json') as f:
         tf_raw = json.load(f)
 except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
     print('error: failed to parse tf_items.json (curl may have failed): ' + str(e))
-    sys.exit(0)
+    sys.exit(1)
 
 if 'items' not in bb_raw:
     print('error: build-break response missing items key: ' + str(bb_raw)[:200])
-    sys.exit(0)
+    sys.exit(1)
 if 'items' not in tf_raw:
     print('error: test-failure response missing items key: ' + str(tf_raw)[:200])
-    sys.exit(0)
+    sys.exit(1)
 
 bb_items = bb_raw['items']
 tf_items = tf_raw['items']
@@ -126,7 +128,7 @@ try:
     def_map = def_map_raw.get('definitionIdToFilterGroup', {})
 except Exception as e:
     print('error: cannot read pipeline-definition-map.json: ' + str(e))
-    sys.exit(0)
+    sys.exit(1)
 
 # Collect unique buildIds
 all_items = [('build_break', i) for i in bb_items] + [('test_failure', i) for i in tf_items]
@@ -149,7 +151,7 @@ if unique_build_ids:
                 build_id_to_def[bid] = def_id
     except Exception as e:
         print('error: ADO builds batch API failed: ' + str(e))
-        sys.exit(0)
+        sys.exit(1)
 
 # Platform classification helpers
 PLATFORM_PREFIX_MAP = {
