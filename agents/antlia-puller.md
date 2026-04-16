@@ -159,9 +159,12 @@ def extract_target_hint(item):
     # description often contains error type (e.g., "undeclared identifier", "undefined reference")
     # Extract a short error category from description
     error_hint = ''
-    for pattern in ['undeclared identifier', 'undefined reference', 'no member named',
+    for pattern in ['type conversion', 'cannot convert', 'template matching',
+                     'no matching function', 'no viable conversion',
+                     'undeclared identifier', 'undefined reference', 'no member named',
                      'missing include', 'link error', 'Formatting Checks',
-                     'SourceScan', 'PRESUBMIT', 'cannot convert', 'redefinition']:
+                     'SourceScan', 'PRESUBMIT', 'redefinition',
+                     'incomplete type', 'ambiguous', 'static_assert']:
         if pattern.lower() in desc.lower():
             error_hint = pattern
             break

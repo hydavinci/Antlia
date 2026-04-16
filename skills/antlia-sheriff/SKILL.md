@@ -212,26 +212,39 @@ If rebase fails, `git rebase --abort` and alert user. Record `LAST_CONDUCTOR_SYN
 
 ### Issue Selection (if not AUTO_CONTINUE)
 
-After each poll that introduces new pending issues, present them to the user for selection before dispatching.
+After each poll that introduces new pending issues, group them by build target and present a summary for selection.
 
-For each new pending issue, read `build_target_hint` from `pull_result.json` to build a readable label:
-- Label format: `"${build_target_hint.target} — ${build_target_hint.error} (${pipeline_group})"`
+**Step 1: Group by build target.**
 
-**If new pending build breaks exist**, use `AskUserQuestion` (multiSelect: true):
+Using `build_target_hint.target` from `pull_result.json`, group all pending issues by the `.obj` file that failed to compile. Count errors per obj. Example:
 
-**Question:** "Select build breaks to fix this round:"
-**Options:** One per pending build break, label = target + error + pipeline group. Sorted by pipeline priority. Add a final option "Skip all remaining" — if selected alone, mark all remaining as `"skipped"`.
+```
+Build breaks by obj (462 on-platform):
+  browser_ui.obj              45 errors
+  renderer.obj                22 errors
+  policy.obj                  18 errors
+  signin.obj                  12 errors
+  browser_tests.obj            8 errors
+  ...
+```
 
-**If new pending test failures exist**, use a second `AskUserQuestion` (multiSelect: true):
+Print this summary, then proceed to selection.
 
-**Question:** "Select test failures to fix this round:"
-**Options:** Same format as above, including "Skip all remaining".
+**Step 2: Let user select targets to fix this round.**
 
-**Handling:**
-- Selected issues → add to `fix_queue`, proceed to investigation/fix
-- Unselected issues → keep `"pending"` (will be offered again in next selection round)
+Use `AskUserQuestion` (multiSelect: true):
 
-After all selected issues in the current batch are resolved (fixed, blocked, or not_repro), re-present remaining pending issues for the next selection round. Repeat until no pending issues remain or user explicitly skips all.
+**Question:** "Select obj targets to fix this round:"
+**Options:** One per obj group, label = `"${obj_name} (${count} errors)"`, sorted by count descending. Add a final option `"Skip all remaining"`.
+
+**Step 3: Handle selection.**
+- Selected obj targets → all matching issues added to investigation/fix pipeline
+- Unselected obj targets → issues keep `"pending"` (offered again next round)
+- "Skip all remaining" selected alone → mark all remaining as `"skipped"`
+
+After all selected issues in the current batch are resolved (fixed, blocked, or not_repro), re-print the remaining obj summary and let the user select the next batch. Repeat until no pending issues remain or user explicitly skips all.
+
+**Test failures:** Same grouping by test binary target.
 
 If AUTO_CONTINUE, skip selection — all issues proceed automatically.
 
