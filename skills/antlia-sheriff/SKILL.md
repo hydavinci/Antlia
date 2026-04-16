@@ -214,27 +214,22 @@ If rebase fails, `git rebase --abort` and alert user. Record `LAST_CONDUCTOR_SYN
 
 After each poll that introduces new pending issues, group them by build target and present a summary for selection.
 
-**Step 1: Group by build target.**
+**Step 1: Group by obj target.**
 
-Using `build_target_hint.target` from `pull_result.json`, group all pending issues by the obj target extracted from the `description` field (e.g. `obj/chrome/browser/ui/views/browser_ui`). Count errors per obj. Example:
+Using `build_target_hint.target` from `pull_result.json` (sourced from PumpUI's `target` field, e.g. `obj/chrome/browser/ui/views/toolbar/impl/toolbar_view.obj`), group all pending issues by obj target. Count errors per obj.
 
-```
-Build breaks by obj target (462 on-platform):
-  obj/chrome/browser/ui/views/browser_ui      45 errors
-  obj/content/renderer/renderer               22 errors
-  obj/components/policy/policy                18 errors
-  obj/edge/browser/signin/signin              12 errors
-  ...
-```
-
-Print this summary, then proceed to selection.
-
-**Step 2: Let user select targets to fix this round.**
+**Step 2: Let user select obj targets to fix this round.**
 
 Use `AskUserQuestion` (multiSelect: true):
 
 **Question:** "Select obj targets to fix this round:"
-**Options:** One per obj group, label = `"${obj_name} (${count} errors)"`, sorted by count descending. Add a final option `"Skip all remaining"`.
+**Options:** One per obj target, label = `"${obj_target} (${count} errors)"`, sorted by count descending. Add a final option `"Skip all remaining"`.
+
+Example options:
+- "obj/.../service_browsertest.obj (46 errors)"
+- "obj/.../toolbar_view.obj (43 errors)"
+- "obj/.../toolbar_split_view.obj (25 errors)"
+- "Skip all remaining"
 
 **Step 3: Handle selection.**
 - Selected obj targets → all matching issues added to investigation/fix pipeline

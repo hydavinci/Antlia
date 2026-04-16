@@ -147,30 +147,29 @@ def classify_platform(item, current_platform):
                 break
     return current_platform in canonical
 
-# Extract build target hint from uniqueLookup and description
+# Extract build target hint from raw item fields
 def extract_target_hint(item):
-    lookup = item.get('uniqueLookup', '')
-    desc = item.get('description', '')
+    desc = item.get('description', '') or item.get('errorMessage', '')
 
-    # Extract obj target from description: "... on target: 'obj/path/to/target'"
-    obj_target = ''
-    import re
-    m = re.search(r"on target:\s*'([^']+)'", desc)
-    if m:
-        obj_target = m.group(1)
-    else:
+    # PumpUI provides the obj target directly in the 'target' field
+    obj_target = item.get('target', '')
+
+    if not obj_target:
+        lookup = item.get('uniqueLookup', '')
         parts = lookup.split(';', 1)
         if len(parts) > 1:
             obj_target = parts[1]
 
     error_hint = ''
-    for pattern in ['type conversion', 'cannot convert', 'cannot initialize',
-                     'template matching', 'no matching function', 'no viable conversion',
+    error_src = (desc or '').lower()
+    for pattern in ['cannot initialize', 'cannot convert', 'type conversion',
+                     'no matching function', 'no viable conversion',
                      'undeclared identifier', 'undefined reference', 'no member named',
                      'missing include', 'link error', 'Formatting Checks',
                      'SourceScan', 'PRESUBMIT', 'redefinition',
-                     'incomplete type', 'ambiguous', 'static_assert']:
-        if pattern.lower() in desc.lower():
+                     'incomplete type', 'ambiguous', 'static_assert',
+                     'expanded from']:
+        if pattern.lower() in error_src:
             error_hint = pattern
             break
     if not error_hint:
