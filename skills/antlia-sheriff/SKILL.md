@@ -159,7 +159,7 @@ Wait for any agent. Check re-poll timer.
 1. Read notes → extract `files_changed`, `fix_summary`.
 2. **Test failures only:** Verify build before commit. Fail → re-queue.
 3. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.
-4. `git add <files>` (never `-A`) → `git commit -m "Antlia: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
+4. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
 5. Update state, log, write metrics.
 
 **Never push.** Human pushes.
