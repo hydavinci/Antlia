@@ -212,23 +212,26 @@ If rebase fails, `git rebase --abort` and alert user. Record `LAST_CONDUCTOR_SYN
 
 ### Issue Selection (if not AUTO_CONTINUE)
 
-After each poll that introduces new pending issues, group them by build target and present a summary for selection.
+After each poll that introduces new pending issues, list them grouped by `.obj` target for selection.
 
-**Step 1: Group by obj target.**
+**Step 1: Group by exact `.obj` target.**
 
-Using `build_target_hint.target` from `pull_result.json` (sourced from PumpUI's `target` field, e.g. `obj/chrome/browser/ui/views/toolbar/impl/toolbar_view.obj`), group all pending issues by obj target. Count errors per obj.
+Read `build_target_hint.target` from each pending issue in `pull_result.json`. This is the exact `.obj` file path from PumpUI (e.g. `obj/chrome/browser/ui/views/toolbar/impl/toolbar_view.obj`). Group issues by this exact value. Count errors per `.obj`.
 
-**Step 2: Let user select obj targets to fix this round.**
+**Do NOT merge, rename, or re-categorize `.obj` targets.** Each unique `.obj` path is one option. Use the exact path as the label.
+
+**Step 2: Let user select `.obj` targets to fix this round.**
 
 Use `AskUserQuestion` (multiSelect: true):
 
-**Question:** "Select obj targets to fix this round:"
-**Options:** One per obj target, label = `"${obj_target} (${count} errors)"`, sorted by count descending. Add a final option `"Skip all remaining"`.
+**Question:** "Select .obj targets to fix this round:"
+**Options:** One option per unique `.obj` target. Label = exact `.obj` path + error count. Sorted by count descending. Add a final option `"Skip all remaining"`.
 
-Example options:
-- "obj/.../service_browsertest.obj (46 errors)"
-- "obj/.../toolbar_view.obj (43 errors)"
-- "obj/.../toolbar_split_view.obj (25 errors)"
+Example options (each is one `.obj` file, never merged):
+- "obj/chrome/browser/segmentation_platform/browser_tests/service_browsertest.obj (46 errors)"
+- "obj/chrome/browser/ui/views/toolbar/impl/toolbar_view.obj (43 errors)"
+- "obj/chrome/browser/ui/views/edge_split_window/edge_split_window_impl/toolbar_split_view.obj (25 errors)"
+- "obj/chrome/browser/extensions/extensions/extension_updater.obj (14 errors)"
 - "Skip all remaining"
 
 **Step 3: Handle selection.**
