@@ -1,92 +1,87 @@
 # Progress Display Skill
 
-All Antlia agents **must** follow these conventions for console output.
+All Antlia agents **must** follow these conventions for console output. Style should match Claude Code's native output — clean, minimal, no decorative elements.
 
 ## Principles
 
-- User always knows current step — print **before** acting
-- **Concise** — no verbose explanations, no redundant info
-- **Consistent** — same markers, same format, every time
-- **Select over type** — use `AskUserQuestion` with options for all decisions
+- Print status **before** acting, not after
+- No boxes, borders, or decorative lines (━━━, ┌──, etc.)
+- No custom banners — use plain text with consistent prefixes
+- Keep output scannable — one line per event when possible
+- Use `AskUserQuestion` for all user decisions
 
-## Startup Banner
+## Startup Steps
 
-One line per step during initialization:
-
-```
-[1/5] Initializing repo and plugin paths...
-[2/5] Fetching tokens...
-[3/5] Resolving branch from ADO...
-[4/5] Polling PumpUI for failures...
-[5/5] Ready — 12 build breaks, 3 test failures
-```
-
-No separator lines. No boxes. Just step number + description.
-
-## Event Markers
-
-Single-line, 2-space indent, consistent icons:
+Plain text with step counter:
 
 ```
-  ▶ Investigator: chrome/browser/BuildBreak_1
-  ◀ Investigator: reproduced (chrome/browser/BuildBreak_1)
+[1/3] Initializing...
+[2/3] Fetching tokens...
+[3/3] Resolving branch + polling...
+```
+
+No separator lines. No boxes.
+
+## Event Prefixes
+
+Use consistent single-character prefixes, 2-space indent:
+
+```
+  ▶ Spawning Investigator: chrome/browser/BuildBreak_1
+  ◀ Investigator returned: reproduced
   ⚡ Fast-path: TestFailure_2 → fix queue (formatting)
-  ✔ Committed: TestFailure_2 — added missing include
+  ✔ Committed: TestFailure_2 — added missing include (3 files)
   ⚠ Blocked: BuildBreak_3 (3 attempts)
 ```
 
-**Rules:**
-- `▶` = spawned, `◀` = returned, `⚡` = fast-path, `✔` = committed, `⚠` = blocked
-- Always `icon + agent/action: issue_key` — no extra lines
+## Status Line
 
-## Dispatch Dashboard
-
-Print once per dispatch cycle. Two lines max:
+Print after key state changes (dispatch cycle, commit, completion):
 
 ```
-[C3 | 01:23:45] build_break — 2/5 inv | 1 fix | 1 rev | Q: 3 fix 4 inv
-               12 total | 4 ✔ | 1 ⏭ | 1 ⚠ | 0 ❓ | 6 ⏳
-```
-
-- Line 1: cycle, elapsed, phase, worker status, queue sizes
-- Line 2: issue counts (✔=fixed ⏭=skipped ⚠=blocked ❓=not_repro ⏳=in_progress)
-- Show slot details only when `PARALLEL >= 3`
-
-## Completion
-
-```
-✅ Done — 8 ✔ | 2 ⏭ | 1 ⚠ | 1 ❓ — 02:15:30 — push when ready
-```
-
-One line. That's it.
-
-## Status Summary
-
-After startup steps and commits, print:
-
-```
-📊 12 total | 4 ✔ | 1 ⏭ | 1 ⚠ | 0 ❓ | 6 ⏳
+📊 12 total · 4 fixed · 1 skipped · 1 blocked · 6 pending
 ```
 
 Skip if state.json doesn't exist yet.
 
-## When to Print
+## Dispatch Status
 
-| Event | Output |
-|-------|--------|
-| Startup step starts | `[N/T] description...` |
-| Subagent spawned | `  ▶ Agent: issue_key` |
-| Subagent returned | `  ◀ Agent: status (issue_key)` |
-| Fast-path queued | `  ⚡ Fast-path: issue_key → fix queue (pattern)` |
-| Fix committed | `  ✔ Committed: issue_key — summary` |
-| Issue blocked | `  ⚠ Blocked: issue_key (N attempts)` |
-| Dispatch cycle | Dashboard (2 lines) |
-| Step/cycle/commit ends | `📊` Status summary |
-| Session complete | `✅` Completion line |
+One line at the top of each dispatch cycle:
+
+```
+[C3 | 01:23:45] build_break — 2/5 inv · 1 fix · 1 rev · Q: 3
+```
+
+No multi-line dashboards. No boxes.
+
+## Completion
+
+One line:
+
+```
+✅ Done — 8 fixed · 2 skipped · 1 blocked · 02:15:30
+```
+
+## Errors
+
+Plain text, no special formatting:
+
+```
+Error: AAD token fetch failed. Run `az login` and try again.
+Error: Puller returned: connection timeout
+```
 
 ## User Interaction
 
-All decisions use `AskUserQuestion` with predefined options:
-- **One question at a time**
-- **No redundancy** — don't repeat what's in the latest banner
+All decisions via `AskUserQuestion` with predefined options:
+- One question at a time
+- No redundancy with recent output
 - Free-text only when user explicitly chooses "Retry with guidance"
+
+## What NOT to Do
+
+- No `━━━` separator lines
+- No `┌──┐ │ │ └──┘` box drawing
+- No multi-line banners for single events
+- No `> **Progress:**` blockquotes — just print the status line directly
+- No verbose explanations in output — keep it to the facts

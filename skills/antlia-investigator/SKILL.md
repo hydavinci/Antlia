@@ -38,14 +38,10 @@ Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or
 
 ## Step 1: Load Reference Materials
 
-Read the following files and store in memory:
+Read into memory:
 
     EDGE_DOWNSTREAM_STYLE            = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
     ANTLIA_ISSUE_INVESTIGATION_SKILL = contents of ${PLUGIN_TOOLS}/antlia-issue-investigation-skill.md
-    BUILD_SKILL                      = contents of ${REPO_ROOT}/.claude/skills/build/SKILL.md
-    AUTOGN_SKILL                     = contents of ${REPO_ROOT}/.claude/skills/autogn/SKILL.md
-
-Follow the coding standards in EDGE_DOWNSTREAM_STYLE and investigation methodology in ANTLIA_ISSUE_INVESTIGATION_SKILL.
 
 ## Step 2: Assignment Check & Self-Assign
 

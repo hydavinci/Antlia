@@ -48,19 +48,13 @@ Build reviewer feedback block for retries:
 
 ## Step 1: Load Reference Materials
 
-Read the following files and store in memory:
+Read into memory:
 
     EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
-    GNCHECK_SKILL         = contents of ${PLUGIN_TOOLS}/gncheck-skill.md
-    BUILD_GN_EDGE_WIKI    = contents of ${PLUGIN_TOOLS}/build-gn-edge-wiki.md
-    BUILD_SKILL           = contents of ${REPO_ROOT}/.claude/skills/build/SKILL.md
-    AUTOGN_SKILL          = contents of ${REPO_ROOT}/.claude/skills/autogn/SKILL.md
-    TEST_SKILL            = contents of ${REPO_ROOT}/.claude/skills/test/SKILL.md
-    DEPUTY_WIKI           = contents of ${REPO_ROOT}/.antlia/wikis/deputy.md (empty if not found)
 
-Wiki files are optional runtime knowledge bases placed by the user. They are not shipped with the plugin.
-
-Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
+Only load if needed:
+- `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
+- `DEPUTY_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/deputy.md` exists
 
 ## Step 2: Reproduce
 
