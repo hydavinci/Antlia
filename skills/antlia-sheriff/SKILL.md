@@ -77,35 +77,42 @@ Check whether `--dry-run` is present. Store as `DRY_RUN` (boolean, default `fals
 
 Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-skill.md` into memory.
 
-**Fetch both tokens in parallel** (resource IDs from `antlia-config.json`):
+**Load all config values in a single vpython3 call:**
 
-    ADO_RESOURCE=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['ado'])")
-    PUMP_RESOURCE=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['pumpui'])")
+    eval $(vpython3 -c "
+    import json
+    c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))
+    print(f'ADO_RESOURCE={c[\"authentication\"][\"aad\"][\"resourceIds\"][\"ado\"]}')
+    print(f'PUMP_RESOURCE={c[\"authentication\"][\"aad\"][\"resourceIds\"][\"pumpui\"]}')
+    print(f'ADO_BASE={c[\"api\"][\"endpoints\"][\"ado\"][\"baseUrl\"]}')
+    print(f'ADO_REPO={c[\"api\"][\"git\"][\"repoName\"]}')
+    print(f'ADO_API_VER={c[\"api\"][\"endpoints\"][\"ado\"][\"apiVersion\"]}')
+    ")
+
+**Fetch tokens, user alias, and branch resolution in parallel:**
 
     ADO_TOKEN=$(az account get-access-token --resource $ADO_RESOURCE --query accessToken -o tsv) &
     ADO_PID=$!
     PUMP_TOKEN=$(az account get-access-token --resource $PUMP_RESOURCE --query accessToken -o tsv) &
     PUMP_PID=$!
+    USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//') &
+    ALIAS_PID=$!
 
-    wait $ADO_PID $PUMP_PID
+    wait $ADO_PID $PUMP_PID $ALIAS_PID
 
 Check that both tokens are non-empty. If either is empty, tell the user: "AAD token fetch failed. Please run `az login` and try again." and stop.
 
-**User alias:**
-
-    USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//')
-
-If empty, print a warning and set `SKIP_ASSIGNMENT_CHECK` to `true`.
+If USER_ALIAS is empty, print a warning and set `SKIP_ASSIGNMENT_CHECK` to `true`.
 
 Save all in memory. Write current timestamp to `token_fetched_at`.
 
-## Step 2: Resolve Branch from ADO
+## Step 2: Resolve Branch and Fetch Failures (parallel)
 
-> **Progress:** `[3/5] Resolving branch from ADO...`
+> **Progress:** `[3/5] Resolving branch + polling PumpUI...`
 
-    ADO_BASE=$(vpython3 -c "import json; c=json.load(open('${PLUGIN_TOOLS}/antlia-config.json')); print(c['api']['endpoints']['ado']['baseUrl'])")
-    ADO_REPO=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['api']['git']['repoName'])")
-    ADO_API_VER=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['api']['endpoints']['ado']['apiVersion'])")
+Run branch resolution and Puller in parallel:
+
+**Branch resolution:**
 
     curl -s \
       "${ADO_BASE}/_apis/git/repositories/${ADO_REPO}/pullRequests/${PR_ID}?api-version=${ADO_API_VER}" \
@@ -115,11 +122,9 @@ Parse `sourceRefName`, strip `refs/heads/` prefix → `BRANCH`. Also extract `ti
 
 If error, tell the user and stop.
 
-## Step 3: Fetch Current Failure Counts
+**Puller (concurrent with branch resolution):**
 
-> **Progress:** `[4/5] Polling PumpUI for failures...`
-
-Spawn a Puller subagent:
+Spawn a Puller subagent at the same time as the branch resolution curl:
 
 1. Read `${PLUGIN_AGENTS}/antlia-puller.md` into memory as `PULLER_PROMPT`.
 2. Substitute all `${...}` placeholders: `PUMP_TOKEN`, `ADO_TOKEN`, `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`.
