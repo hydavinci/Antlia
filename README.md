@@ -1,6 +1,6 @@
 # Antlia
 
-Orchestrate the Edge pump process with a multi-agent architecture — polls PumpUI for build breaks and test failures, dispatches specialized sub-agents to fix them, and stages approved fixes as local commits.
+Orchestrate the Edge pump process with a multi-agent architecture — pulls failure data from PumpUI, dispatches specialized sub-agents to fix build breaks and test failures, and stages approved fixes as local commits.
 
 ## Quick Start
 
@@ -24,208 +24,101 @@ claude plugin install antlia
 | **Azure CLI** (`az`) | AAD token acquisition (`az login` required) |
 | **depot_tools** in PATH | Provides `vpython3`, `autoninja`, `gn`, `gclient` |
 | Edge Chromium repo | Checked out and on a pump branch |
-| PumpUI & Azure DevOps access | API access for failure polling |
+| PumpUI & Azure DevOps access | API access for failure data |
 
 ## Installation
 
 ### Option A: Load from local directory (development)
 
-Use `--plugin-dir` to load the plugin directly from a local directory for the current session:
-
 ```bash
 claude --plugin-dir /path/to/Antlia
 ```
 
-This is the recommended approach during development. The plugin is loaded for the current session only and does not persist across sessions.
+Loads for current session only. Recommended during development.
 
-### Option B: Install from a marketplace
-
-#### Step 1 — Add the marketplace
-
-From the CLI:
+### Option B: Install from marketplace
 
 ```bash
-# Add from a GitHub repo
+# Add marketplace
 claude plugin marketplace add https://github.com/yhe_microsoft/Antlia
 
-# Or add from a local directory
-claude plugin marketplace add /path/to/Antlia
-```
-
-By default the marketplace is added to the `user` scope. Use `--scope project` or `--scope local` to restrict to the current project:
-
-```bash
-claude plugin marketplace add https://github.com/yhe_microsoft/Antlia --scope project
-```
-
-#### Step 2 — Install the plugin
-
-```bash
-# Install from the default (or only) marketplace
+# Install plugin
 claude plugin install antlia
 
-# Install from a specific marketplace (if you have multiple)
-claude plugin install antlia@antlia-marketplace
-```
-
-By default the plugin is installed to the `user` scope. Use `--scope` to change:
-
-```bash
-claude plugin install antlia --scope project
-```
-
-#### Step 3 — Verify
-
-```bash
+# Verify
 claude plugin list
 ```
 
-You should see `antlia` listed as an installed plugin. Start a Claude Code session and run `/skills` to confirm all skills are available:
-
-`antlia-sheriff`, `antlia-puller`, `antlia-investigator`, `antlia-builder`, `antlia-tester`, `antlia-reviewer`, `antlia-gn`
+Use `--scope project` to restrict to current project.
 
 ### Plugin Management
 
 ```bash
-# List installed plugins
-claude plugin list
-
-# Update the plugin to the latest version (restart required)
-claude plugin update antlia@antlia-marketplace
-
-# Disable a plugin without uninstalling
-claude plugin disable antlia
-
-# Re-enable a disabled plugin
-claude plugin enable antlia
-
-# Uninstall the plugin
-claude plugin uninstall antlia
-
-# List configured marketplaces
-claude plugin marketplace list
-
-# Update marketplace catalog(s) from source
-claude plugin marketplace update
-
-# Remove a marketplace
-claude plugin marketplace remove antlia-marketplace
-
-# Validate a plugin manifest
-claude plugin validate /path/to/Antlia
+claude plugin update antlia@antlia-marketplace   # Update
+claude plugin disable antlia                      # Disable
+claude plugin enable antlia                       # Re-enable
+claude plugin uninstall antlia                    # Uninstall
+claude plugin marketplace remove antlia-marketplace  # Remove marketplace
 ```
 
-## Skills Reference
+## Skills
 
-### `/antlia-sheriff` — Main Orchestrator (Conductor)
+| Skill | Usage | Description |
+|-------|-------|-------------|
+| `/antlia-sheriff` | `<pr_id> [--auto-continue] [--parallel N] [--skip-assignment-check] [--dry-run]` | Main orchestrator |
+| `/antlia-puller` | `<pr_id> [--pump-token] [--ado-token]` | Fetch failures from PumpUI |
+| `/antlia-investigator` | `<issue_key> [--pr-id] [--branch] [--issue-type]` | Reproduce & find root cause |
+| `/antlia-builder` | `<issue_key> [--pr-id] [--branch] [--attempt N]` | Fix build breaks (per obj target) |
+| `/antlia-tester` | `<issue_key> [--pr-id] [--branch] [--attempt N]` | Fix test failures |
+| `/antlia-reviewer` | `<issue_key> [--issue-type]` | Review fixes (read-only) |
+| `/antlia-gn` | `[--branch] [--out-dir]` | Fix GN dependency errors |
 
-```
-/antlia-sheriff <pr_id> [--auto-continue] [--parallel <N>] [--skip-assignment-check] [--dry-run]
-```
+### Sheriff Flags
 
-| Flag | Description |
-|---|---|
-| `--auto-continue` | Skip issue selection prompts, fix all issues automatically |
-| `--parallel <N>` | Run up to N investigator agents in parallel (default: 1, max: 10) |
-| `--skip-assignment-check` | Skip PumpUI self-assignment API calls |
-| `--dry-run` | Preview mode — investigate and poll normally but do not spawn fixers or commit |
+| Flag | Default | Effect |
+|------|---------|--------|
+| `--auto-continue` | false | Skip issue selection, fix all automatically |
+| `--parallel <N>` | 1 (max 10) | Parallel investigator slots |
+| `--skip-assignment-check` | false | Skip PumpUI self-assignment |
+| `--dry-run` | false | Preview only — no fixers, no commits |
 
-The main entry point. Polls PumpUI for failures and dispatches sub-agents in a continuous loop until all issues are resolved.
-
-### `/antlia-puller` — Failure Data Fetcher
-
-```
-/antlia-puller <pr_id> [--pump-token <token>] [--ado-token <token>]
-```
-
-Fetches current build breaks and test failures from PumpUI, classifies by pipeline group and platform, writes results to `.antlia/pull_result.json`.
-
-### `/antlia-investigator` — Root Cause Analyzer
+## Workflow
 
 ```
-/antlia-investigator <issue_key> [--pr-id <id>] [--branch <branch>] [--issue-type <build_break|test_failure>] [--skip-assignment-check]
+Init → Pull Failures → Select .obj targets → Fix → Review → Commit → Next target
+                                                                         ↓
+                                              All build breaks done → Pull test failures → Fix → ...
 ```
 
-Reproduces one issue and investigates its root cause. Read-only — never edits code. Writes findings to `.antlia/investigation/<issue_slug>.json`.
-
-### `/antlia-builder` — Build Break Fixer
-
-```
-/antlia-builder <issue_key> [--pr-id <id>] [--branch <branch>] [--attempt <N>]
-```
-
-Fixes one specific build break. Reads investigation findings, applies a minimal fix, writes notes to `.antlia/notes/<issue_slug>.json`. Never commits or pushes.
-
-### `/antlia-tester` — Test Failure Fixer
-
-```
-/antlia-tester <issue_key> [--pr-id <id>] [--branch <branch>] [--attempt <N>]
-```
-
-Fixes one specific test failure. Same workflow as antlia-builder but specialized for test failures.
-
-### `/antlia-reviewer` — Fix Reviewer
-
-```
-/antlia-reviewer <issue_key> [--issue-type <build_break|test_failure>]
-```
-
-Reviews a fix made by antlia-builder or antlia-tester. Read-only. Returns approved/rejected verdict with confidence level.
-
-### `/antlia-gn` — GN Dependency Fixer
-
-```
-/antlia-gn [--branch <branch>] [--out-dir <dir>]
-```
-
-Runs `gn check` and fixes any GN dependency errors found. Works on `.gn`/`.gni` files only — does not touch feature code.
-
-## Orchestrator Workflow
-
-```
-Authentication → Branch Resolution → Poll Failures → [Confirm] → GN Check → Poll Loop → Done
-                                                                               ↓
-                                                          Investigator → Builder/Tester → Reviewer → Commit
-```
-
-1. **Authentication** — Fetches AAD tokens for Azure DevOps and PumpUI
-2. **Branch resolution** — Resolves the pump branch from the PR ID
-3. **Failure polling** — Fetches current failures via antlia-puller
-4. **Confirmation** — Shows summary; select "Start" to proceed
-5. **GN check pass** — One-time GN dependency cleanup via antlia-gn
-6. **Poll loop** — Dispatches sub-agents in a continuous cycle:
-   - Up to N **Investigators** run concurrently (read-only)
-   - **Builder** (build breaks) or **Tester** (test failures) → one at a time
-   - **Reviewer** → review fix (exempt from pool cap)
-   - If approved → commit locally
-7. **Completion** — Prints summary when all issues are resolved
-
-### Issue Priority
-
-| Priority | Pipeline Group |
-|---|---|
-| 1 (highest) | Incremental PumpCI |
-| 2 | Blocking |
-| 3 | Official Candidate Try |
-| 4 (lowest) | Unknown |
-
-> Off-platform issues are auto-skipped. SourceScan/Presubmit issues are deferred until all others are resolved.
+1. **Init** — Fetch tokens + resolve branch + pull failures (parallel)
+2. **Confirm** — Show summary, select Start/Cancel
+3. **Build break phase:**
+   - Group by `.obj` target, show top 4 for user selection
+   - For each selected obj: batch all errors → Builder → verify build → Reviewer → commit
+   - Same-pattern errors fixed in bulk (fix first → extract pattern → apply to all)
+   - Repeat until all build breaks resolved
+4. **Test failure phase:**
+   - Re-pull from PumpUI for latest test failures
+   - Group by test binary, show top 4 for selection
+   - Fix → verify → review → commit
+5. **Completion** — Final GN check, print summary
 
 ### Interactive Controls
 
-All decisions are presented as selectable options (no typing required):
+All decisions are selectable options:
 
 | Prompt | Options |
 |---|---|
 | Start session | Start / Cancel |
-| Select issues to fix | Multi-select from target + error list |
+| Select targets to fix | Top 4 `.obj` targets by error count (multi-select) |
 | Blocked issue | Skip / Retry with guidance / Fix manually |
 
-### Safety Guarantees
+### Safety
 
-- **No remote pushes** — all commits are staged locally for your review
-- **Resumable** — state persisted in `.antlia/state.json`
-- **Logged** — session activity in `.antlia/session.log`
+- **No remote pushes** — commits staged locally with `Pump Sheriff:` prefix
+- **Resumable** — state in `.antlia/state.json`
+- **File whitelist** — only `.cc`, `.h`, `.gn`, `.gni`, etc.
+- **Logged** — `.antlia/session.log`
 
 ## Architecture
 
@@ -245,58 +138,41 @@ All decisions are presented as selectable options (no typing required):
                        [sequential]          [exempt]
 ```
 
-**Dual-mode operation:** Each sub-agent can be invoked standalone (via `/antlia-*` skill) or orchestrated by the Conductor (via Agent tool dispatch with `agents/*.md` templates).
+Each sub-agent works standalone (`/antlia-*`) or orchestrated by Sheriff.
 
 ## Directory Structure
 
 ```
 Antlia/
-├── .claude-plugin/
-│   ├── plugin.json                # Plugin manifest (name, description)
-│   └── marketplace.json           # Local marketplace config
-├── agents/                        # Agent templates (for Conductor dispatch via Agent tool)
-│   ├── antlia-puller.md             # Puller template
-│   ├── antlia-investigator.md       # Investigator template
-│   ├── antlia-builder.md            # Builder template
-│   ├── antlia-tester.md             # Tester template
-│   ├── antlia-reviewer.md           # Reviewer template
-│   └── antlia-gn.md                 # GN template
-├── tools/                         # Shared knowledge base
-│   ├── antlia-common-init.md        # Common initialization patterns
-│   ├── antlia-config.json           # Centralized configuration
-│   ├── antlia-issue-investigation-skill.md
-│   ├── build-gn-edge-wiki.md
-│   ├── edge-downstream-style-skill.md
-│   ├── gncheck-skill.md
-│   ├── pipeline-definition-map.json
-│   └── progress-display-skill.md
-├── schemas/                       # JSON schemas for runtime state
-│   ├── state.schema.json
-│   ├── pull_result.schema.json
-│   ├── investigation.schema.json
-│   ├── notes.schema.json
-│   └── review.schema.json
-├── skills/                        # Independent Skills (auto-discovered)
-│   ├── antlia-sheriff/SKILL.md      # Main Conductor
-│   ├── antlia-puller/SKILL.md       # Failure data fetcher
-│   ├── antlia-investigator/SKILL.md # Root cause analyzer
-│   ├── antlia-builder/SKILL.md      # Build break fixer
-│   ├── antlia-tester/SKILL.md       # Test failure fixer
-│   ├── antlia-reviewer/SKILL.md     # Fix reviewer
-│   └── antlia-gn/SKILL.md           # GN dependency fixer
+├── .claude-plugin/          # Plugin manifest + marketplace config
+├── agents/                  # Agent templates (Conductor dispatch)
+├── tools/                   # Shared knowledge base + config
+│   ├── antlia-common-init.md
+│   ├── antlia-config.json
+│   ├── progress-display-skill.md
+│   └── ...
+├── schemas/                 # JSON schemas for runtime state
+└── skills/                  # Independent skills (auto-discovered)
+    ├── antlia-sheriff/
+    ├── antlia-puller/
+    ├── antlia-investigator/
+    ├── antlia-builder/
+    ├── antlia-tester/
+    ├── antlia-reviewer/
+    └── antlia-gn/
 ```
 
-## Communication Protocol
+## Communication
 
-All sub-agents communicate via files in the `.antlia/` directory:
+Agents communicate via `.antlia/` files:
 
-| File | Writer | Reader | Purpose |
-|---|---|---|---|
-| `.antlia/state.json` | Conductor | All (read context) | Session state, slots, queue |
-| `.antlia/pull_result.json` | Puller | Conductor, Investigator | Current failure list |
-| `.antlia/investigation/<slug>.json` | Investigator | Builder, Tester | Root cause findings |
-| `.antlia/notes/<slug>.json` | Builder, Tester | Reviewer, Conductor | Fix details & feedback |
-| `.antlia/session.log` | Conductor | Human | Timestamped event log |
+| File | Writer → Reader | Purpose |
+|------|-----------------|---------|
+| `state.json` | Conductor → All | Session state |
+| `pull_result.json` | Puller → Conductor | Failure list |
+| `investigation/<slug>.json` | Investigator → Builder/Tester | Root cause |
+| `notes/<slug>.json` | Builder/Tester → Reviewer | Fix details |
+| `session.log` | Conductor → Human | Event log |
 
 ## License
 
