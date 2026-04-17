@@ -1,7 +1,7 @@
 ---
 name: antlia-sheriff
 description: >-
-  Orchestrate the Edge pump process. Polls PumpUI for build breaks and
+  Orchestrate the Edge pump process. Pulls PumpUI for build breaks and
   test failures, spawns subagents to fix them, stages approved fixes as local commits.
   Usage: /antlia-sheriff <pr_id> [--auto-continue] [--parallel <N>] [--skip-assignment-check] [--dry-run]
 ---
@@ -85,7 +85,7 @@ Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / 
 
 ## Step 3: Initialize State
 
-**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Initialize `${PARALLEL}` idle slots.
+**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "build_break"`. Initialize `${PARALLEL}` idle slots.
 
 **Resume:** Reset slots to idle, keep `fix_queue`, clear `fixer_active` and `active_reviewers`.
 
@@ -93,13 +93,13 @@ Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / 
 
 Skip if `gn_check_passed == true` or `BUILD_BREAK_COUNT == 0`. Otherwise spawn GN subagent. On `"clean"` → set flag. On `"failed"` → ask user.
 
-## Poll Loop
+## Pull Loop
 
 ### Sync
 
 `git pull --rebase origin ${BRANCH}` + `gclient sync -D`. Only if >10 min since last sync. Pass `SKIP_SYNC = "true"` to subagents.
 
-### Poll + Diff
+### Pull + Diff
 
 **Token refresh:** Re-fetch if >40 min since `token_fetched_at`.
 
@@ -109,11 +109,15 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 ### Issue Selection (if not AUTO_CONTINUE)
 
-Group pending issues by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect).
+**Phase order:** Fix build breaks first, then test failures.
 
-Each option = exact `.obj` path + error count. **Never merge or rename targets.**
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option = exact `.obj` path + error count. **Never merge or rename targets.** Selected → enter fix pipeline. Unselected → stay `"pending"` for next round. After batch resolves, show next top 4. Repeat until all build breaks are terminal (fixed/blocked/not_repro/skipped).
 
-Selected → enter fix pipeline. Unselected → stay `"pending"` for next round. After batch resolves, show next top 4.
+**Phase transition:** When all build breaks are terminal, re-pull from PumpUI to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
+
+**Test failure phase:** Group pending test failures by test binary (from `build_target_hint.target`). Show top 4 via `AskUserQuestion` (multiSelect). Same selection flow as build breaks.
+
+**Completion:** When both build breaks and test failures are all terminal → termination.
 
 ### Dispatch Cycle
 
@@ -146,11 +150,11 @@ Run `gn check` every 3 fixes or at termination.
 
 #### Step D: Termination
 
-All slots idle + queue empty + all issues terminal → final GN check → done.
+All slots idle + queue empty + all issues in current phase terminal → if `phase == "build_break"`, switch to `"test_failure"` and re-pull. If `phase == "test_failure"`, final GN check → done.
 
 #### Step E: Loop
 
-Wait for any agent. Check re-poll timer.
+Wait for any agent. Check re-pull timer.
 
 ## Commit Staging
 
