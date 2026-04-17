@@ -77,7 +77,7 @@ Then run the failing test using the binary you just built:
 - If the test PASSES: return `"not_repro"`.
 - If the test FAILS: proceed to fix.
 
-## Step 4: Fix
+## Step 3: Fix
 
 Diagnose why the test fails. Common causes during a pump:
 - Upstream API rename: update the call site to use the new API name

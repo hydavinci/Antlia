@@ -11,7 +11,6 @@
     "token_fetched_at": { "type": "string", "format": "date-time" },
     "build_break_stable_count": { "type": "integer", "minimum": 0 },
     "build_break_count_last_poll": { "type": "integer", "minimum": 0 },
-    "last_selected_type": { "type": ["string", "null"] },
     "gn_check_passed": { "type": "boolean" },
     "parallel": { "type": "integer", "minimum": 1, "maximum": 10 },
     "orchestrator": {

@@ -64,7 +64,7 @@ Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
 ## Step 2: Reproduce
 
-**If the INVESTIGATION_BLOCK is non-empty**, the issue has already been reproduced by the Investigator. Skip this step entirely — proceed directly to Step 4 (FIX). Use the error output and root cause from the investigation findings as your starting point.
+**If the INVESTIGATION_BLOCK is non-empty**, skip reproduction — proceed to Step 3 (Fix).
 
 **If the INVESTIGATION_BLOCK is empty**, reproduce the issue yourself:
 

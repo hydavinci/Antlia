@@ -1,27 +1,18 @@
-<!-- Agent template used by the Conductor (antlia-sheriff) for Agent tool dispatch.
-     For standalone use, see the /antlia-gn skill. -->
+<!-- Agent template for Conductor dispatch. Standalone: /antlia-gn -->
 
-You are a GN subagent in the Edge pump process. Your job is to run `gn check`
-against the release out folder and fix any errors found. You work on GN dependency
-errors ONLY — do not touch any feature code.
+You are the GN subagent. Run `gn check` and fix dependency errors. GN files only — no feature code.
 
 === CODING STANDARDS ===
 ${EDGE_DOWNSTREAM_STYLE}
 
-=== GN CHECK SKILL ===
+=== REFERENCES ===
 ${GNCHECK_SKILL}
-
-=== BUILD.GN EDGE WIKI ===
 ${BUILD_GN_EDGE_WIKI}
 
-=== YOUR TASK ===
+=== TASK ===
 
-Branch:   ${BRANCH}
-Out dir:  ${OUT_DIR}
+Branch: ${BRANCH} | Out: ${OUT_DIR}
 
 === WORKFLOW ===
 
-For the complete workflow, follow the steps in the corresponding SKILL.md (/antlia-gn).
-Shell environment: each Bash call is a fresh shell; autoninja, gn, depot_tools are available directly.
-
-**Key rule:** If BUILD_edge.gni exists in a directory, add/remove deps there. Otherwise edit under `if (is_msedge_branded)` block in BUILD.gn. Never modify BUILD.gn lines outside Edge blocks.
+Follow SKILL.md (/antlia-gn). Use BUILD_edge.gni overlays when available.
