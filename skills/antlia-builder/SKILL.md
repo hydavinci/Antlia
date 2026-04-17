@@ -51,14 +51,14 @@ Build reviewer feedback block for retries:
 Read the following files and store in memory:
 
     EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
-    GNCHECK_SKILL         = contents of ${PLUGIN_TOOLS}/gncheck-skill.md
-    BUILD_GN_EDGE_WIKI    = contents of ${PLUGIN_TOOLS}/build-gn-edge-wiki.md
     BUILD_SKILL           = contents of ${REPO_ROOT}/.claude/skills/build/SKILL.md
-    AUTOGN_SKILL          = contents of ${REPO_ROOT}/.claude/skills/autogn/SKILL.md
-    ITERATE_SKILL         = contents of ${REPO_ROOT}/.claude/skills/iterate/SKILL.md
-    SHERIFF_WIKI          = contents of ${REPO_ROOT}/.antlia/wikis/sheriff.md (empty if not found)
 
-Wiki files are optional runtime knowledge bases placed by the user. They are not shipped with the plugin.
+Only load these if needed:
+- `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
+- `AUTOGN_SKILL` — only if OUT_DIR is empty
+- `SHERIFF_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/sheriff.md` exists
+
+Wiki files are optional runtime knowledge bases placed by the user.
 
 Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
@@ -89,6 +89,8 @@ For all other build breaks:
 Diagnose the root cause. Apply a minimal fix. Build again to confirm the error is resolved.
 
 When investigation findings are available, use the culprit commits and root cause summary as a starting point.
+
+**Batch fix for same-pattern errors:** When the obj has multiple errors with the same root cause (e.g. 59 errors all caused by `EdgeToolbarViewBase` type change), fix the first error, identify the fix pattern (e.g. a type cast, an API rename, a missing include), then apply the same pattern to all remaining files in the batch using search-and-replace or scripted edits. Do NOT fix each file individually — derive the pattern from the first fix and apply it in bulk.
 
 ## Step 4: GN Check
 

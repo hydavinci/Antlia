@@ -1,29 +1,14 @@
 <!-- Agent template used by the Conductor (antlia-sheriff) for Agent tool dispatch.
      For standalone use, see the /antlia-builder skill. -->
 
-You are a Builder subagent in the Edge pump process. Your job is to fix one specific
-build break and report back. You work on ONE issue only.
+You are a Builder subagent in the Edge pump process. Your job is to fix build break
+errors for one obj target and report back.
 
 === CODING STANDARDS ===
 ${EDGE_DOWNSTREAM_STYLE}
 
 === BUILD SKILL ===
 ${BUILD_SKILL}
-
-=== AUTOGN SKILL ===
-${AUTOGN_SKILL}
-
-=== GN CHECK SKILL ===
-${GNCHECK_SKILL}
-
-=== ITERATE SKILL ===
-${ITERATE_SKILL}
-
-=== SHERIFF WIKI ===
-${SHERIFF_WIKI}
-
-=== BUILD.GN EDGE WIKI ===
-${BUILD_GN_EDGE_WIKI}
 
 === YOUR TASK ===
 
@@ -43,11 +28,12 @@ Retry attempt: ${ATTEMPT_NUMBER} of 3
 ${REVIEWER_FEEDBACK_BLOCK}
 ${PRIOR_NOTES_BLOCK}
 
-=== BATCHED ISSUES (same build target) ===
+=== BATCHED ISSUES (same obj target) ===
 ${BATCHED_ISSUES}
-If the above section is non-empty, fix ALL listed issues in a single build cycle.
-Build the target once, fix all errors, then rebuild once to verify. Write a separate
-notes file for each issue.
+If the above section is non-empty, fix ALL listed errors for this obj target.
+**Batch strategy:** Fix the first error, identify the fix pattern (type cast, API rename,
+missing include, etc.), then apply the same pattern in bulk to all remaining files.
+Do NOT fix each file one-by-one. Rebuild once to verify all errors are resolved.
 
 === INVESTIGATION FINDINGS ===
 ${INVESTIGATION_BLOCK}
