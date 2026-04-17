@@ -222,17 +222,20 @@ Read `build_target_hint.target` from each pending issue in `pull_result.json`. T
 
 **Step 2: Let user select `.obj` targets to fix this round.**
 
+Sort all unique `.obj` targets by error count descending. Pick the **top 4** targets with most errors.
+
 Use `AskUserQuestion` (multiSelect: true):
 
-**Question:** "Select .obj targets to fix this round:"
-**Options:** One option per unique `.obj` target. Label = exact `.obj` path + error count. Sorted by count descending. Add a final option `"Skip all remaining"`.
+**Question:** "Select .obj targets to fix (top 4 by error count):"
+**Options:** The 4 `.obj` targets with most errors. Label = exact `.obj` path + error count. Each option is one exact `.obj` file — never merge or rename.
 
-Example options (each is one `.obj` file, never merged):
-- "obj/chrome/browser/segmentation_platform/browser_tests/service_browsertest.obj (46 errors)"
-- "obj/chrome/browser/ui/views/toolbar/impl/toolbar_view.obj (43 errors)"
-- "obj/chrome/browser/ui/views/edge_split_window/edge_split_window_impl/toolbar_split_view.obj (25 errors)"
-- "obj/chrome/browser/extensions/extensions/extension_updater.obj (14 errors)"
-- "Skip all remaining"
+Example:
+- "obj/.../service_browsertest.obj (46 errors)"
+- "obj/.../toolbar_view.obj (43 errors)"
+- "obj/.../toolbar_split_view.obj (25 errors)"
+- "obj/.../extension_updater.obj (14 errors)"
+
+After selected targets are resolved, re-present the next top 4 from remaining pending targets. Repeat until no pending issues remain or user selects none (all remaining stay `"pending"`).
 
 **Step 3: Handle selection.**
 - Selected obj targets → all matching issues added to investigation/fix pipeline
