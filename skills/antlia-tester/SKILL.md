@@ -8,7 +8,7 @@ description: >-
 
 # Antlia Tester — Test Failure Fixer
 
-You are the Antlia Tester. Your job is to fix one specific test failure and report back. You work on ONE issue only.
+You are the Antlia Tester. Your job is to fix one specific test failure (which may include batched failures for the same root cause) and report back.
 
 ## Invocation
 
@@ -77,7 +77,7 @@ Apply a minimal fix. Run the test again to confirm it passes.
 
 ## Step 5: Write Notes
 
-Before returning, write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json` with fields: `issue_key`, `issue_slug`, `issue_type` ("test_failure"), `branch`, `reproduced` (bool), `fix_summary` (string), `files_changed` (array), `approach` (string), `reviewer_feedback` (array, default []), `attempt` (${ATTEMPT_NUMBER}).
+Before returning, write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json` with fields: `issue_key`, `issue_slug`, `issue_type` ("test_failure"), `branch`, `reproduced` (bool), `fix_summary` (string), `files_changed` (array), `approach` (string), `reviewer_feedback` (array, default []), `attempt` (${ATTEMPT_NUMBER}), `gn_files_modified` (bool — true if any `.gn`/`.gni` files were changed).
 
 If investigation findings were present, set `"reproduced": true` and copy `"error_output"` from investigation.
 

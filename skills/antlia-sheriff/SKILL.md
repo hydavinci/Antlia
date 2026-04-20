@@ -11,7 +11,7 @@ description: >-
 ## Rules
 
 You are an orchestrator. **Never** read source files, fix code, or run builds directly. Delegate all work to subagents.
-Write `.antlia/state.json` atomically: write to `.tmp` first, then `mv`. **Always re-read state.json before modifying** to get the latest version — never cache state across Agent tool calls. This prevents race conditions when multiple reviewers update concurrently.
+Write `.antlia/state.json` atomically: write to `.tmp` first, then `mv`. **Always re-read state.json before modifying** to get the latest version — never cache state across Agent tool calls. This prevents race conditions when multiple reviewers update concurrently. **Batch state updates:** Collect all slot/issue changes within a dispatch cycle and write state.json once per cycle, not per individual update.
 
 ## Subagents
 
@@ -21,10 +21,10 @@ Write `.antlia/state.json` atomically: write to `.tmp` first, then `mv`. **Alway
 | Investigator | `agents/antlia-investigator.md` | Up to N parallel |
 | Builder | `agents/antlia-builder.md` | 1 at a time |
 | Tester | `agents/antlia-tester.md` | 1 at a time |
-| Reviewer | `agents/antlia-reviewer.md` | Exempt from cap |
+| Reviewer | `agents/antlia-reviewer.md` | Max `${MAX_PARALLEL}` concurrent |
 | GN | `agents/antlia-gn.md` | One-time / batch |
 
-**Spawn pattern:** Read `agents/*.md`, substitute `${...}` placeholders, spawn via `Agent` tool. For parallel dispatch, issue multiple `Agent` calls in one response.
+**Spawn pattern:** Read `agents/*.md`, substitute `${...}` placeholders, spawn via `Agent` tool. For parallel dispatch, issue multiple `Agent` calls in one response. **Do NOT substitute large content blocks** (`${INVESTIGATION_BLOCK}`, `${GIT_DIFF}`) — pass file paths instead and let subagents read them directly. This reduces template payload size significantly.
 
 **Timeouts:** Read from config (`fixer.timeouts`): Investigator, Builder, Tester. On timeout → `"failed"` + free slot.
 
@@ -86,6 +86,8 @@ Run both concurrently:
 
 **Puller:** Spawn with substituted `agents/antlia-puller.md`. On `"ok"` → read `.antlia/pull_result.json`. On error → stop.
 
+**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures, print `✅ No failures found for PR ${PR_ID}. All clear!` and exit immediately.
+
 ## Step 2: Session Check + Confirm
 
 Check `.antlia/state.json` for existing session:
@@ -97,6 +99,8 @@ If AUTO_CONTINUE: print `Auto-continue mode: fixing all issues automatically.`
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
 
 Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / Cancel.
+
+**Single-issue shortcut:** If only 1 pending issue exists in the current phase, auto-select it without showing `AskUserQuestion` (unless user explicitly disabled `--auto-continue`).
 
 ## Step 3: Initialize State
 
@@ -144,7 +148,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 | Investigator | `not_repro` | Mark `not_repro` |
 | Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked` |
 | Builder/Tester | `fixed` | Spawn Reviewer |
-| Builder/Tester | `failed` + `fast_path_failed` | Fall back to full investigation |
+| Builder/Tester | `failed` + `fast_path_failed` | Delete `.antlia/investigation/${ISSUE_SLUG}.json` (force fresh investigation), then fall back to full investigation |
 | Builder/Tester | `failed` ×`${MAX_ATTEMPTS}` | Mark `blocked` |
 | Reviewer | `approved` | → Commit Staging |
 | Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
@@ -161,7 +165,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 #### Step C: GN Check
 
-Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination.
+Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination. **Only run if any committed fix in the current batch has `gn_files_modified: true` in its notes.** Skip otherwise.
 
 #### Step D: Termination
 

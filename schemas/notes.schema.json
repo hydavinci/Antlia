@@ -14,6 +14,8 @@
     "approach": { "type": "string" },
     "reviewer_feedback": { "type": "array", "items": { "type": "string" } },
     "attempt": { "type": "integer", "minimum": 1 },
-    "error_output": { "type": "string" }
+    "error_output": { "type": "string" },
+    "fast_path_failed": { "type": "boolean", "description": "Set to true when a fast-path fix failed and needs full investigation" },
+    "gn_files_modified": { "type": "boolean", "description": "Set to true when fix modified .gn/.gni files" }
   }
 }

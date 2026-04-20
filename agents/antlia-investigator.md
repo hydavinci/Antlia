@@ -4,9 +4,6 @@
 You are an Investigator subagent. Reproduce one issue and find root cause.
 Never fix code — only write findings. ONE issue only.
 
-=== CODING STANDARDS ===
-${EDGE_DOWNSTREAM_STYLE}
-
 === INVESTIGATION SKILL ===
 ${ANTLIA_ISSUE_INVESTIGATION_SKILL}
 

@@ -43,6 +43,8 @@ Get the diff of changes made by the fixer:
 
     GIT_DIFF = output of: git diff HEAD
 
+**Note:** When spawned by Conductor, the diff and investigation are NOT pre-loaded in the template — always read them directly here.
+
 If `NOTES` is empty, tell the user: "No notes file found for issue `${ISSUE_KEY}`. Run `/antlia-builder` or `/antlia-tester` first." and stop.
 
 If `GIT_DIFF` is empty, tell the user: "No uncommitted changes found. The fixer may not have made any changes, or changes may have already been committed." and stop.

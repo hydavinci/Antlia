@@ -8,13 +8,13 @@ ${REVIEWER_WIKI}
 
 === FIX TO REVIEW ===
 
-Issue: ${ISSUE_KEY} (${ISSUE_TYPE}) — ${ISSUE_DESCRIPTION}
+Issue: ${ISSUE_KEY} (${ISSUE_TYPE})
 ${ISSUE_JSON}
 
 Notes: ${NOTES}
-Investigation: ${INVESTIGATION}
-Diff: ${GIT_DIFF}
+Investigation path: ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json
+Diff: Run `git diff HEAD` in Step 1 to get the current diff.
 
 === WORKFLOW ===
 
-Follow SKILL.md (/antlia-reviewer). Do NOT edit any files.
+Follow SKILL.md (/antlia-reviewer). Read the diff and investigation file yourself in Step 1. Do NOT edit any files.

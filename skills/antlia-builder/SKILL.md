@@ -8,7 +8,7 @@ description: >-
 
 # Antlia Builder — Build Break Fixer
 
-You are the Antlia Builder. Your job is to fix one specific build break and report back. You work on ONE issue only.
+You are the Antlia Builder. Your job is to fix one specific build break (which may include batched errors for the same obj target) and report back.
 
 ## Invocation
 
@@ -80,7 +80,7 @@ When investigation findings are available, use the culprit commits and root caus
 
 ## Step 5: Write Notes
 
-Before returning, write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json` with fields: `issue_key`, `issue_slug`, `issue_type` ("build_break"), `branch`, `reproduced` (bool), `fix_summary` (string), `files_changed` (array), `approach` (string), `reviewer_feedback` (array, default []), `attempt` (${ATTEMPT_NUMBER}).
+Before returning, write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json` with fields: `issue_key`, `issue_slug`, `issue_type` ("build_break"), `branch`, `reproduced` (bool), `fix_summary` (string), `files_changed` (array), `approach` (string), `reviewer_feedback` (array, default []), `attempt` (${ATTEMPT_NUMBER}), `gn_files_modified` (bool — true if any `.gn`/`.gni` files were changed).
 
 If investigation findings were present, set `"reproduced": true` and copy `"error_output"` from investigation.
 

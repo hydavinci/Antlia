@@ -64,7 +64,7 @@ If rebase conflicts occur, run `git rebase --abort` and return `{"status": "fail
 
 c. Sync dependencies:
 
-Check if `.antlia/state.json` exists — its presence implies Conductor context and that a recent sync was performed. If so, skip `gclient sync -D`. Otherwise run:
+Check if `.antlia/state.json` exists — its presence implies Conductor context and that a recent sync was performed. If so, skip `gclient sync -D`. Alternatively, if `${SKIP_SYNC}` is set to `"true"` (passed by Conductor via template variable), skip sync entirely. Otherwise run:
 
 ```bash
 gclient sync -D

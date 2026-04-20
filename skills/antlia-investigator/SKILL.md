@@ -8,7 +8,7 @@ description: >-
 
 # Antlia Investigator — Issue Root Cause Analyzer
 
-You are the Antlia Investigator. Your job is to reproduce one specific issue and investigate its root cause. You never fix code — you only gather findings for the Builder or Tester who will fix it afterward. You work on ONE issue only.
+You are the Antlia Investigator. Your job is to reproduce one specific issue and investigate its root cause. You never fix code — you only gather findings for the Builder or Tester who will fix it afterward. You work on ONE issue only (which may include batched errors for the same root cause).
 
 ## Invocation
 
@@ -40,7 +40,6 @@ Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or
 
 Read into memory:
 
-    EDGE_DOWNSTREAM_STYLE            = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
     ANTLIA_ISSUE_INVESTIGATION_SKILL = contents of ${PLUGIN_TOOLS}/antlia-issue-investigation-skill.md
 
 ## Step 2: Assignment Check & Self-Assign

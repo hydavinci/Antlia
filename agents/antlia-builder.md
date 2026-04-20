@@ -9,8 +9,7 @@ ${EDGE_DOWNSTREAM_STYLE}
 
 PR: ${PR_ID} | Branch: ${BRANCH} | Out: ${OUT_DIR}
 Issue: ${ISSUE_KEY} (build_break)
-Description: ${ISSUE_DESCRIPTION}
-Target: ${BUILD_TARGET} | Sync: ${SKIP_SYNC} | Attempt: ${ATTEMPT_NUMBER}/3
+Target: ${BUILD_TARGET} | Sync: ${SKIP_SYNC} | Attempt: ${ATTEMPT_NUMBER}/${MAX_ATTEMPTS}
 ${ISSUE_JSON}
 ${REVIEWER_FEEDBACK_BLOCK}
 ${PRIOR_NOTES_BLOCK}
@@ -20,7 +19,8 @@ ${BATCHED_ISSUES}
 If non-empty: fix first error → extract pattern → apply in bulk. Rebuild once to verify.
 
 === INVESTIGATION ===
-${INVESTIGATION_BLOCK}
+Investigation path: ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json
+If this file exists, read it and skip reproduction. Otherwise, reproduce from scratch.
 
 === WORKFLOW ===
 
