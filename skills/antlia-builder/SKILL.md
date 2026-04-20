@@ -20,7 +20,7 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Branch Check & Sync (skip if conductor-spawned), OUT_DIR, Shell Environment, Investigation Data Loading, Retry Context.
 
-Parse `--pr-id`, `--branch` from args or read from `.antlia/state.json`. Parse `--attempt` as `ATTEMPT_NUMBER` (default 1).
+Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/state.json`. Parse `--attempt` as `ATTEMPT_NUMBER` (default 1).
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`.
 
@@ -44,7 +44,7 @@ Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
 ## Step 2: Reproduce
 
-**If the INVESTIGATION_BLOCK is non-empty**, skip reproduction — proceed to Step 3 (Fix).
+**If investigation findings are available** (INVESTIGATION_BLOCK contains a reproduced investigation), skip reproduction — proceed to Step 3 (Fix).
 
 **If the INVESTIGATION_BLOCK is empty**, reproduce the issue yourself:
 

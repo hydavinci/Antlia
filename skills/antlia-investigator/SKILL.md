@@ -20,7 +20,7 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment, OUT_DIR (skip Branch Check if conductor-spawned).
 
-Parse `--pr-id`, `--branch` from args or read from `.antlia/state.json`. Parse `--issue-type` from args or infer from `.antlia/pull_result.json`.
+Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/state.json`. Parse `--issue-type` from args or infer from `.antlia/pull_result.json`.
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`.
 

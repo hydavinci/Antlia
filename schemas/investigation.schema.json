@@ -11,7 +11,20 @@
     "build_target": { "type": "string" },
     "error_output": { "type": "string" },
     "root_cause_summary": { "type": "string" },
-    "culprit_commits": { "type": "array", "items": { "type": "string" } },
-    "suggested_fix_approach": { "type": "string" }
+    "culprit_commits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hash": { "type": "string" },
+          "author": { "type": "string" },
+          "message": { "type": "string" },
+          "relevance": { "type": "string" }
+        },
+        "required": ["hash", "message"]
+      }
+    },
+    "affected_files": { "type": "array", "items": { "type": "string" }, "description": "Files mentioned in error or modified by culprit commits" },
+    "suggested_fix_direction": { "type": "string" }
   }
 }

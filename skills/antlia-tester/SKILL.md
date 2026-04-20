@@ -20,7 +20,7 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Branch Check & Sync (skip if conductor-spawned), OUT_DIR, Shell Environment, Investigation Data Loading, Retry Context.
 
-Parse `--pr-id`, `--branch` from args or read from `.antlia/state.json`. Parse `--attempt` as `ATTEMPT_NUMBER` (default 1).
+Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/state.json`. Parse `--attempt` as `ATTEMPT_NUMBER` (default 1).
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`. Extract `TEST_NAME`.
 
@@ -38,7 +38,7 @@ Only load if needed:
 
 ## Step 2: Reproduce
 
-**If the INVESTIGATION_BLOCK is non-empty**, the issue has already been reproduced by the Investigator. Skip this step entirely — proceed directly to Step 4 (FIX). Use the error output and root cause from the investigation findings as your starting point.
+**If investigation findings are available**, skip reproduction — proceed to Step 3 (Fix).
 
 **If the INVESTIGATION_BLOCK is empty**, reproduce the issue yourself:
 
@@ -66,6 +66,8 @@ Diagnose why the test fails. Common causes during a pump:
 - Flaky test: disable with a comment explaining why and a tracking reference
 
 Apply a minimal fix. Run the test again to confirm it passes.
+
+**Batch fix for same-pattern errors:** When multiple test failures have the same root cause, fix the first, identify the pattern, then apply in bulk to all remaining.
 
 ## Step 4: GN Check
 

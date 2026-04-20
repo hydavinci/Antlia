@@ -26,7 +26,7 @@ Write `.antlia/state.json` atomically: write to `.tmp` first, then `mv`.
 
 **Spawn pattern:** Read `agents/*.md`, substitute `${...}` placeholders, spawn via `Agent` tool. For parallel dispatch, issue multiple `Agent` calls in one response.
 
-**Timeouts:** Investigator 30 min, Fixer 40 min. On timeout → `"failed"` + free slot.
+**Timeouts:** Investigator 30 min, Builder/Tester 40 min. On timeout → `"failed"` + free slot.
 
 ## Progress Display
 
@@ -107,7 +107,7 @@ Skip if `gn_check_passed == true` or `BUILD_BREAK_COUNT == 0`. Otherwise spawn G
 
 ### Pull + Diff
 
-**Token refresh:** Re-fetch if >40 min since `token_fetched_at`.
+**Token refresh:** Re-fetch if >40 min since `token_fetched_at`. On refresh failure, retry once; if still failing → stop and tell user to `az login`.
 
 Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`.
 
@@ -167,7 +167,8 @@ Wait for any agent. Check re-pull timer.
 **Dry-run:** Print `[DRY RUN] Would commit: ...` and skip.
 
 1. Read notes → extract `files_changed`, `fix_summary`.
-2. **Test failures only:** Verify build before commit. Fail → re-queue.
+2. Run `git diff --name-only`. If no changes, mark issue `"failed"` (reason: no_changes) and skip commit.
+3. **Test failures only:** Verify build before commit. Fail → re-queue.
 3. **If `.gn`/`.gni` files in `files_changed`:** Run `gn check out/${OUT_DIR}`. Fail → re-queue.
 4. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.
 5. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
