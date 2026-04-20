@@ -36,6 +36,7 @@
     "assignmentCheck": {
       "maxAttempts": 10,
       "timeoutPerAttemptSeconds": 10,
+      "totalTimeoutSeconds": 60,
       "retryStrategy": "exponential_backoff_with_jitter",
       "initialDelaySeconds": 1,
       "maxDelaySeconds": 16,
@@ -53,7 +54,12 @@
     "gnCheckBatchThreshold": 3,
     "maxParallelWorkers": 10,
     "maxAttemptsBeforeBlocked": 3,
-    "description": "Fixer behavior settings - batch threshold for GN checks, parallel execution, and blocking limits"
+    "timeouts": {
+      "investigatorMinutes": 30,
+      "builderMinutes": 40,
+      "testerMinutes": 40
+    },
+    "description": "Fixer behavior settings - batch threshold for GN checks, parallel execution, blocking limits, and agent timeouts"
   },
 
   "polling": {

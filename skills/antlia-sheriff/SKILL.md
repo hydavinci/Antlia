@@ -11,7 +11,7 @@ description: >-
 ## Rules
 
 You are an orchestrator. **Never** read source files, fix code, or run builds directly. Delegate all work to subagents.
-Write `.antlia/state.json` atomically: write to `.tmp` first, then `mv`.
+Write `.antlia/state.json` atomically: write to `.tmp` first, then `mv`. **Always re-read state.json before modifying** to get the latest version — never cache state across Agent tool calls. This prevents race conditions when multiple reviewers update concurrently.
 
 ## Subagents
 
@@ -26,7 +26,7 @@ Write `.antlia/state.json` atomically: write to `.tmp` first, then `mv`.
 
 **Spawn pattern:** Read `agents/*.md`, substitute `${...}` placeholders, spawn via `Agent` tool. For parallel dispatch, issue multiple `Agent` calls in one response.
 
-**Timeouts:** Investigator 30 min, Builder/Tester 40 min. On timeout → `"failed"` + free slot.
+**Timeouts:** Read from config (`fixer.timeouts`): Investigator, Builder, Tester. On timeout → `"failed"` + free slot.
 
 ## Progress Display
 
@@ -39,7 +39,7 @@ Follow `${PLUGIN_TOOLS}/progress-display-skill.md`.
 | Flag | Default | Effect |
 |------|---------|--------|
 | `--auto-continue` | false | Skip issue selection, fix all automatically |
-| `--parallel <N>` | 1 (max 10) | Parallel investigator slots |
+| `--parallel <N>` | 1 (max from config `fixer.maxParallelWorkers`) | Parallel investigator slots |
 | `--skip-assignment-check` | false | Skip PumpUI self-assignment |
 | `--dry-run` | false | Preview only — no fixers, no commits |
 
@@ -59,10 +59,19 @@ Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-d
     print(f'ADO_BASE={c[\"api\"][\"endpoints\"][\"ado\"][\"baseUrl\"]}')
     print(f'ADO_REPO={c[\"api\"][\"git\"][\"repoName\"]}')
     print(f'ADO_API_VER={c[\"api\"][\"endpoints\"][\"ado\"][\"apiVersion\"]}')
+    print(f'MAX_ATTEMPTS={c[\"fixer\"][\"maxAttemptsBeforeBlocked\"]}')
+    print(f'GN_BATCH_THRESHOLD={c[\"fixer\"][\"gnCheckBatchThreshold\"]}')
+    print(f'MAX_PARALLEL={c[\"fixer\"][\"maxParallelWorkers\"]}')
+    print(f'TIMEOUT_INVESTIGATOR={c[\"fixer\"][\"timeouts\"][\"investigatorMinutes\"]}')
+    print(f'TIMEOUT_BUILDER={c[\"fixer\"][\"timeouts\"][\"builderMinutes\"]}')
+    print(f'TIMEOUT_TESTER={c[\"fixer\"][\"timeouts\"][\"testerMinutes\"]}')
+    print(f'TOKEN_REFRESH_THRESHOLD={c[\"authentication\"][\"tokenRefreshThresholdMinutes\"]}')
     ")
 
+    set +x
     ADO_TOKEN=$(az account get-access-token --resource $ADO_RESOURCE --query accessToken -o tsv) &
     PUMP_TOKEN=$(az account get-access-token --resource $PUMP_RESOURCE --query accessToken -o tsv) &
+    set -x
     USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//') &
     wait
 
@@ -107,21 +116,21 @@ Skip if `gn_check_passed == true` or `BUILD_BREAK_COUNT == 0`. Otherwise spawn G
 
 ### Pull + Diff
 
-**Token refresh:** Re-fetch if >40 min since `token_fetched_at`. On refresh failure, retry once; if still failing → stop and tell user to `az login`.
+**Token refresh:** Re-fetch if >`${TOKEN_REFRESH_THRESHOLD}` min since `token_fetched_at`. Use `set +x` around token commands. On refresh failure, retry once; if still failing → stop and tell user to `az login`.
 
 Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`.
 
-**Adaptive interval:** 15 min (pending unassigned) / 30 min (default) / 45 min (all in progress) / immediate (after fixer cycle).
+**Adaptive interval:** Use values from config (`polling.adaptiveIntervals`): `pending_unassigned` / `default` / `all_in_progress` min / immediate (after fixer cycle).
 
 ### Issue Selection (if not AUTO_CONTINUE)
 
 **Phase order:** Fix build breaks first, then test failures.
 
-**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to empty string "" — do NOT put any text in the description field.** Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round. After batch resolves, show next top 4. Repeat until all build breaks are terminal (fixed/blocked/not_repro/skipped).
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to first 60 chars of the most common error message for that target.** Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round. After batch resolves, show next top 4. Repeat until all build breaks are terminal (fixed/blocked/not_repro/skipped).
 
-**Phase transition:** When all build breaks are terminal, re-pull from PumpUI to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
+**Phase transition:** When all build breaks are terminal, reuse existing `pull_result.json` test_failures data if <15 minutes since last pull. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
 
-**Test failure phase:** Group pending test failures by test binary (from `build_target_hint.target`). Show top 4 via `AskUserQuestion` (multiSelect). Same format — label only, description empty "".
+**Test failure phase:** Group pending test failures by test binary (from `build_target_hint.target`). Show top 4 via `AskUserQuestion` (multiSelect). Same format — label = binary + count, description = first 60 chars of most common error.
 
 **Completion:** When both build breaks and test failures are all terminal → termination.
 
@@ -133,16 +142,16 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 |-------|--------|--------|
 | Investigator | `reproduced` | Add to `fix_queue` |
 | Investigator | `not_repro` | Mark `not_repro` |
-| Investigator | `failed` | Retry (max 3) or `blocked` |
+| Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked` |
 | Builder/Tester | `fixed` | Spawn Reviewer |
-| Builder/Tester | `failed` + fast-path | Fall back to investigation |
-| Builder/Tester | `failed` ×3 | Mark `blocked` |
+| Builder/Tester | `failed` + `fast_path_failed` | Fall back to full investigation |
+| Builder/Tester | `failed` ×`${MAX_ATTEMPTS}` | Mark `blocked` |
 | Reviewer | `approved` | → Commit Staging |
-| Reviewer | `rejected` | Re-queue with feedback (max 3) |
+| Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
 
 #### Step B: Fill Slots
 
-**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. After Builder, verify: `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}`. Pass → Reviewer. Fail → re-queue.
+**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. After Builder, verify: for single-file fixes, use `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first to verify the build graph; if dry-run succeeds, proceed with `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}`. Pass → Reviewer. Fail → re-queue.
 
 **Fast-path:** Formatting, SourceScan, simple compiler errors, existing investigation → skip Investigator, add to `fix_queue`.
 
@@ -152,7 +161,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 #### Step C: GN Check
 
-Run `gn check` every 3 fixes or at termination.
+Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination.
 
 #### Step D: Termination
 
@@ -167,7 +176,7 @@ Wait for any agent. Check re-pull timer.
 **Dry-run:** Print `[DRY RUN] Would commit: ...` and skip.
 
 1. Read notes → extract `files_changed`, `fix_summary`.
-2. Run `git diff --name-only`. If no changes, mark issue `"failed"` (reason: no_changes) and skip commit.
+2. Run `git diff --name-only`. If no changes, mark issue `"failed"` (reason: no_changes), free the slot, and **skip Reviewer dispatch and commit**.
 3. **Test failures only:** Verify build before commit. Fail → re-queue.
 3. **If `.gn`/`.gni` files in `files_changed`:** Run `gn check out/${OUT_DIR}`. Fail → re-queue.
 4. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.

@@ -28,9 +28,11 @@ Resolve user alias and PumpUI token (for assignment check):
 
     USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//')
 
+    set +x
     PUMP_TOKEN=$(az account get-access-token \
-      --resource 74d1e873-c5d6-4ff5-95dc-107f228f3f62 \
+      --resource $(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['pumpui'])") \
       --query accessToken -o tsv)
+    set -x
 
 Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or `USER_ALIAS` is empty.
 
@@ -46,11 +48,19 @@ Read into memory:
 If `SKIP_ASSIGNMENT_CHECK` is `true`: skip this entire step, go to Step 3.
 
 a. Check current assignment:
-   Run a curl GET request with exponential backoff and jitter (max 10 attempts, 10 seconds timeout each):
+   Run a curl GET request with exponential backoff and jitter (max 10 attempts, 10 seconds timeout each).
+   **Overall timeout:** Track elapsed time. If total retry time exceeds 60 seconds, abort immediately and return `{"status": "api-error", "reason": "assignment_check_timeout"}`.
 
+     START_TIME=$(date +%s)
      ATTEMPT=0
      DELAY=1
      while [ $ATTEMPT -lt 10 ]; do
+       ELAPSED=$(( $(date +%s) - START_TIME ))
+       if [ $ELAPSED -gt 60 ]; then
+         echo "Assignment check timed out after ${ELAPSED}s"
+         break
+       fi
+       echo "Assignment check attempt $((ATTEMPT + 1))/10..."
        RESPONSE=$(curl -s --max-time 10 \
          "https://pumpui.azurewebsites.net/api/editable/assignment?issueTypes=${ISSUE_TYPE}&pullRequestId=${PR_ID}" \
          -H "Authorization: Bearer ${PUMP_TOKEN}" \
@@ -102,11 +112,19 @@ c. Handle the result:
      Do NOT call the set API. Proceed to Step 3.
 
    - If output is `UNASSIGNED`:
-     Self-assign via POST with exponential backoff and jitter (max 10 attempts, 10 seconds timeout each):
+     Self-assign via POST with exponential backoff and jitter (max 10 attempts, 10 seconds timeout each).
+     **Overall timeout:** Same 60-second total limit applies.
 
+       START_TIME=$(date +%s)
        ATTEMPT=0
        DELAY=1
        while [ $ATTEMPT -lt 10 ]; do
+         ELAPSED=$(( $(date +%s) - START_TIME ))
+         if [ $ELAPSED -gt 60 ]; then
+           echo "Self-assign timed out after ${ELAPSED}s"
+           break
+         fi
+         echo "Self-assign attempt $((ATTEMPT + 1))/10..."
          ASSIGN_RESPONSE=$(curl -s --max-time 10 -X POST \
            "https://pumpui.azurewebsites.net/api/editable/set?type=assignment&issueType=${ISSUE_TYPE}&pullRequestId=${PR_ID}&key=${ISSUE_KEY}&value=${USER_ALIAS}" \
            -H "Authorization: Bearer ${PUMP_TOKEN}" \

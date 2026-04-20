@@ -184,7 +184,7 @@ def classify_item(item):
     pipeline_group = def_map.get(def_id, 'Unknown')
     hint = extract_target_hint(item)
     return {
-        'uniqueLookup': item.get('uniqueLookup', ''),
+        'uniqueLookup': item.get('uniqueLookup', '').lower(),
         'description': item.get('description', ''),
         'buildId': bid,
         'pipeline_group': pipeline_group,
@@ -208,6 +208,11 @@ with open(out_path, 'w') as f:
 
 print('ok')
 PYEOF
+
+if [ $? -ne 0 ]; then
+  echo "error: vpython3 classification script failed"
+  exit 1
+fi
 ```
 
 ## Step 4: Return

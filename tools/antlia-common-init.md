@@ -92,7 +92,7 @@ When loading investigation findings:
 
     INVESTIGATION_BLOCK = contents of ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (empty if not found)
 
-If non-empty and contains `"error_output"`, truncate to the **last 200 lines** to reduce token usage.
+If non-empty and contains `"error_output"`, use smart truncation: keep the **first 50 lines** and **last 150 lines**, separated by `\n... [N lines truncated] ...\n`. This preserves header/symbol information while showing recent context.
 
 ## Retry Context
 
@@ -105,20 +105,26 @@ Both empty on first attempt.
 
 ## Token Acquisition
 
+**Important:** Always wrap token commands in `set +x` / `set -x` to prevent token leakage in shell logs.
+
 **ADO token:**
 
 ```bash
+set +x
 ADO_TOKEN=$(az account get-access-token \
   --resource $(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['ado'])") \
   --query accessToken -o tsv)
+set -x
 ```
 
 **PumpUI token:**
 
 ```bash
+set +x
 PUMP_TOKEN=$(az account get-access-token \
   --resource $(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['pumpui'])") \
   --query accessToken -o tsv)
+set -x
 ```
 
 If either token is empty, tell the user: "Token fetch failed. Please run `az login`." and stop.
@@ -126,6 +132,10 @@ If either token is empty, tell the user: "Token fetch failed. Please run `az log
 ## GN Check Post-Fix Validation
 
 **Skip this step** if none of the files changed are `BUILD.gn`, `BUILD_edge.gni`, or other `.gn`/`.gni` files.
+
+## File Write Safety
+
+Before writing any source file, verify it matches allowed extensions: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`, `.ts`, `.js`. **Never modify** `.env`, `credentials.json`, `*.key`, `*.pem`, `*.pfx`, `secrets.*`, or any file outside `${REPO_ROOT}`. If a fix requires modifying a disallowed file type, return `{"status": "failed", "reason": "disallowed_file_type"}`.
 
 If any GN files were changed:
 

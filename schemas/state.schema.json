@@ -53,7 +53,7 @@
             "description": "Lifecycle: pending → in_progress → fixed|not_repro|blocked|skipped"
           },
           "issue_type": { "type": "string", "enum": ["build_break", "test_failure"] },
-          "pipeline_group": { "type": "string", "enum": ["Incremental PumpCI", "Blocking", "Official Candidate Try", "Unknown"] },
+          "pipeline_group": { "type": "string", "description": "Values come from pipeline-definition-map.json; not constrained to a fixed set" },
           "attempts": { "type": "integer", "minimum": 0 },
           "investigation_completed_at": { "type": ["string", "null"], "format": "date-time" },
           "fast_path_pattern": { "type": ["string", "null"], "description": "Set when issue bypassed investigation" },

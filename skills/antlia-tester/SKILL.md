@@ -67,6 +67,8 @@ Diagnose why the test fails. Common causes during a pump:
 
 Apply a minimal fix. Run the test again to confirm it passes.
 
+**Fast-path fallback:** If this was a fast-path fix and the test still fails after your fix attempt, set `"fast_path_failed": true` in notes and return `{"status": "failed", "reason": "fast_path_failed"}`. Sheriff will re-queue the issue for full investigation instead of retrying the same approach.
+
 **Batch fix for same-pattern errors:** When multiple test failures have the same root cause, fix the first, identify the pattern, then apply in bulk to all remaining.
 
 ## Step 4: GN Check
