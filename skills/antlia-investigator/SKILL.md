@@ -18,13 +18,11 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment, OUT_DIR resolution.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment, OUT_DIR (skip Branch Check if conductor-spawned).
 
 Parse `--pr-id`, `--branch` from args or read from `.antlia/state.json`. Parse `--issue-type` from args or infer from `.antlia/pull_result.json`.
 
-Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init rules.
-
-Look up the issue details from `.antlia/pull_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store as `ISSUE_JSON` and `ISSUE_DESCRIPTION`.
+Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`.
 
 Resolve user alias and PumpUI token (for assignment check):
 

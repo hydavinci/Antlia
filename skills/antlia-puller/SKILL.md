@@ -199,6 +199,9 @@ result = {
     'test_failures': [classify_item(i) for i in tf_items],
 }
 
+if not result['build_breaks'] and not result['test_failures']:
+    print('No failures found', file=sys.stderr)
+
 out_path = repo_root + '/.antlia/pull_result.json'
 with open(out_path, 'w') as f:
     json.dump(result, f, indent=2)

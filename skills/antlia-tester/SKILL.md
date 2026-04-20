@@ -18,33 +18,13 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Branch Check & Sync, OUT_DIR resolution, Shell Environment.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Branch Check & Sync (skip if conductor-spawned), OUT_DIR, Shell Environment, Investigation Data Loading, Retry Context.
 
 Parse `--pr-id`, `--branch` from args or read from `.antlia/state.json`. Parse `--attempt` as `ATTEMPT_NUMBER` (default 1).
 
-Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init rules.
+Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`. Extract `TEST_NAME`.
 
-Look up the issue details from `.antlia/pull_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store as `ISSUE_JSON`, `ISSUE_DESCRIPTION`, and extract `TEST_NAME`.
-
-Read investigation findings if available:
-
-    INVESTIGATION_BLOCK = contents of ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (empty if not found)
-
-If INVESTIGATION_BLOCK is non-empty and contains `"error_output"`, truncate that field to the **last 200 lines** to avoid excessive token usage.
-
-Derive build target from investigation:
-
-    BUILD_TARGET = INVESTIGATION_BLOCK["build_target"] if available, else empty string
-
-Read prior notes if available:
-
-    NOTES = contents of ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json (empty if not found)
-    EXISTING_FEEDBACK = NOTES["reviewer_feedback"] if NOTES exists, else []
-
-Build reviewer feedback block for retries:
-
-    REVIEWER_FEEDBACK_BLOCK = if ATTEMPT_NUMBER > 1: "Previous reviewer feedback:\n" + EXISTING_FEEDBACK joined with newlines, else empty
-    PRIOR_NOTES_BLOCK = if NOTES is non-empty: "Prior attempt notes:\n" + NOTES content, else empty
+Load investigation, derive `BUILD_TARGET`, load prior notes and retry context per common-init.
 
 ## Step 1: Load Reference Materials
 

@@ -79,7 +79,13 @@ Run both concurrently:
 
 ## Step 2: Session Check + Confirm
 
-Check `.antlia/state.json` for existing session with same `pr_id`. Resume or create new.
+Check `.antlia/state.json` for existing session:
+- Same `pr_id` → resume.
+- Different `pr_id` → `AskUserQuestion`: "Found session for PR ${OLD_ID}, now working on ${NEW_ID}. Overwrite / Cancel?"
+- No state file → new session.
+
+If AUTO_CONTINUE: print `Auto-continue mode: fixing all issues automatically.`
+If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
 
 Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / Cancel.
 
@@ -162,10 +168,11 @@ Wait for any agent. Check re-pull timer.
 
 1. Read notes → extract `files_changed`, `fix_summary`.
 2. **Test failures only:** Verify build before commit. Fail → re-queue.
-3. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.
-4. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
-5. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
-6. Update state, log, write metrics.
+3. **If `.gn`/`.gni` files in `files_changed`:** Run `gn check out/${OUT_DIR}`. Fail → re-queue.
+4. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.
+5. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
+6. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
+7. Update state, log, write metrics.
 
 **Never push.** Human pushes.
 

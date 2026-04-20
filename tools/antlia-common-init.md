@@ -82,6 +82,27 @@ OUT_DIR=$(cat ${REPO_ROOT}/.github/.edge-agent-state 2>/dev/null | vpython3 -c "
 
 If `OUT_DIR` is empty, run `autogn --list`, pick a config, and run `autogn <config>`.
 
+## Conductor-Spawned Optimization
+
+When spawned by the Conductor (`.antlia/state.json` exists), the Conductor has already verified the branch and synced. Skip branch check, `gclient sync -D`, and `pull_result.json` loading if `ISSUE_JSON` is already provided via template variable.
+
+## Investigation Data Loading
+
+When loading investigation findings:
+
+    INVESTIGATION_BLOCK = contents of ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (empty if not found)
+
+If non-empty and contains `"error_output"`, truncate to the **last 200 lines** to reduce token usage.
+
+## Retry Context
+
+For retry attempts (ATTEMPT_NUMBER > 1):
+
+    REVIEWER_FEEDBACK_BLOCK = "Previous reviewer feedback:\n" + NOTES["reviewer_feedback"]
+    PRIOR_NOTES_BLOCK = "Prior attempt notes:\n" + NOTES content
+
+Both empty on first attempt.
+
 ## Token Acquisition
 
 **ADO token:**
