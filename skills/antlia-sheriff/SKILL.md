@@ -86,14 +86,14 @@ Run both concurrently:
 
 **Puller:** Spawn with substituted `agents/antlia-puller.md`. On `"ok"` → read `.antlia/pull_result.json`. On error → stop.
 
-**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures, print `✅ No failures found for PR ${PR_ID}. All clear!` and exit immediately.
-
 ## Step 2: Session Check + Confirm
 
 Check `.antlia/state.json` for existing session:
 - Same `pr_id` → resume.
 - Different `pr_id` → `AskUserQuestion`: "Found session for PR ${OLD_ID}, now working on ${NEW_ID}. Overwrite / Cancel?"
 - No state file → new session.
+
+**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures, print `✅ No failures found for PR ${PR_ID}. All clear!` and exit immediately. If a stale `state.json` exists for a different PR, clean it up before exiting.
 
 If AUTO_CONTINUE: print `Auto-continue mode: fixing all issues automatically.`
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
@@ -116,7 +116,7 @@ Skip if `gn_check_passed == true` or `BUILD_BREAK_COUNT == 0`. Otherwise spawn G
 
 ### Sync
 
-`git pull --rebase origin ${BRANCH}` + `gclient sync -D`. Only if >10 min since last sync. Pass `SKIP_SYNC = "true"` to subagents.
+`git pull --rebase origin ${BRANCH}` + `gclient sync -D`. Only if >10 min since `last_sync_at` in state.json. After sync, update `last_sync_at` in state. Pass `SKIP_SYNC = "true"` to subagents.
 
 ### Pull + Diff
 
@@ -148,14 +148,13 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 | Investigator | `not_repro` | Mark `not_repro` |
 | Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked` |
 | Builder/Tester | `fixed` | Spawn Reviewer |
-| Builder/Tester | `failed` + `fast_path_failed` | Delete `.antlia/investigation/${ISSUE_SLUG}.json` (force fresh investigation), then fall back to full investigation |
-| Builder/Tester | `failed` ×`${MAX_ATTEMPTS}` | Mark `blocked` |
+| Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. If `fast_path_failed: true`: delete `.antlia/investigation/${ISSUE_SLUG}.json` and fall back to full investigation. Otherwise: retry (max `${MAX_ATTEMPTS}`) or mark `blocked` |
 | Reviewer | `approved` | → Commit Staging |
 | Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
 
 #### Step B: Fill Slots
 
-**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. After Builder, verify: for single-file fixes, use `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first to verify the build graph; if dry-run succeeds, proceed with `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}`. Pass → Reviewer. Fail → re-queue.
+**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. After Builder returns `"fixed"`, read notes to check `files_changed` count. If only 1 file changed, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}`. For multi-file fixes, run `autoninja` directly. Pass → Reviewer. Fail → re-queue.
 
 **Fast-path:** Formatting, SourceScan, simple compiler errors, existing investigation → skip Investigator, add to `fix_queue`.
 
@@ -165,7 +164,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 #### Step C: GN Check
 
-Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination. **Only run if any committed fix in the current batch has `gn_files_modified: true` in its notes.** Skip otherwise.
+Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination. Maintain a `fixes_since_last_gn_check` counter (reset to 0 after each GN check). When the counter reaches `${GN_BATCH_THRESHOLD}`, read notes for all issues committed since last GN check — **only run `gn check` if any of them has `gn_files_modified: true`**. Skip otherwise.
 
 #### Step D: Termination
 
@@ -182,11 +181,11 @@ Wait for any agent. Check re-pull timer.
 1. Read notes → extract `files_changed`, `fix_summary`.
 2. Run `git diff --name-only`. If no changes, mark issue `"failed"` (reason: no_changes), free the slot, and **skip Reviewer dispatch and commit**.
 3. **Test failures only:** Verify build before commit. Fail → re-queue.
-3. **If `.gn`/`.gni` files in `files_changed`:** Run `gn check out/${OUT_DIR}`. Fail → re-queue.
-4. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.
-5. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
-6. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
-7. Update state, log, write metrics.
+4. **If `.gn`/`.gni` files in `files_changed`:** Run `gn check out/${OUT_DIR}`. Fail → re-queue.
+5. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.
+6. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
+7. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
+8. Update state, log, write metrics. Increment `fixes_since_last_gn_check`.
 
 **Never push.** Human pushes.
 

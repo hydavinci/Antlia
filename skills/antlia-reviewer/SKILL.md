@@ -181,11 +181,13 @@ Return a JSON object as your final message (no other text after it):
 }
 ```
 
-**Decision rules:**
+**Decision rules (evaluated in order, first match wins):**
 - `"rejected"` if ANY `must_fix` item exists OR score < 60 OR any dimension is `"fail"`
-- `"approved"` with `"low"` confidence if score is 60–74 or `risk_level` is `"high"`
+- `"approved"` with `"low"` confidence if `risk_level` is `"high"` (regardless of score)
+- `"approved"` with `"low"` confidence if score is 60–74
 - `"approved"` with `"medium"` confidence if score is 75–89
-- `"approved"` with `"high"` confidence if score >= 90 and no `should_fix` items
+- `"approved"` with `"high"` confidence if score >= 90 and no `should_fix` items and `risk_level` is not `"high"`
+- `"approved"` with `"medium"` confidence otherwise (score >= 90 with `should_fix` items)
 
 When called by Conductor, print a one-line summary before JSON:
 

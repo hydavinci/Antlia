@@ -85,15 +85,15 @@ except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
     print('error: failed to parse tf_items.json (curl may have failed): ' + str(e))
     sys.exit(1)
 
-if 'items' not in bb_raw and bb_raw is not None:
+if bb_raw is not None and 'items' not in bb_raw:
     print('error: build-break response missing items key: ' + str(bb_raw)[:200])
     sys.exit(1)
-if 'items' not in tf_raw and tf_raw is not None:
+if tf_raw is not None and 'items' not in tf_raw:
     print('error: test-failure response missing items key: ' + str(tf_raw)[:200])
     sys.exit(1)
 
-bb_items = bb_raw.get('items') or []
-tf_items = tf_raw.get('items') or []
+bb_items = bb_raw.get('items') or [] if bb_raw else []
+tf_items = tf_raw.get('items') or [] if tf_raw else []
 
 # Load pipeline definition map
 try:

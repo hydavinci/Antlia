@@ -55,12 +55,16 @@ a. Check current assignment:
      DELAY=1
      while [ $ATTEMPT -lt 10 ]; do
        ELAPSED=$(( $(date +%s) - START_TIME ))
-       if [ $ELAPSED -gt 60 ]; then
+       if [ $ELAPSED -ge 60 ]; then
          echo "Assignment check timed out after ${ELAPSED}s"
          break
        fi
+       # Cap remaining time to avoid overshooting the 60s limit
+       REMAINING=$(( 60 - ELAPSED ))
+       CURL_TIMEOUT=$(( REMAINING < 10 ? REMAINING : 10 ))
+       if [ $CURL_TIMEOUT -le 0 ]; then break; fi
        echo "Assignment check attempt $((ATTEMPT + 1))/10..."
-       RESPONSE=$(curl -s --max-time 10 \
+       RESPONSE=$(curl -s --max-time $CURL_TIMEOUT \
          "https://pumpui.azurewebsites.net/api/editable/assignment?issueTypes=${ISSUE_TYPE}&pullRequestId=${PR_ID}" \
          -H "Authorization: Bearer ${PUMP_TOKEN}" \
          -H "Content-Type: application/json")

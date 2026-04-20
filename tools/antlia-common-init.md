@@ -92,7 +92,7 @@ When loading investigation findings:
 
     INVESTIGATION_BLOCK = contents of ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (empty if not found)
 
-If non-empty and contains `"error_output"`, use smart truncation: keep the **first 50 lines** and **last 150 lines**, separated by `\n... [N lines truncated] ...\n`. This preserves header/symbol information while showing recent context.
+If non-empty and contains `"error_output"`, use smart truncation: keep the **first 50 lines** and **last 150 lines** of the `error_output` value. If total lines ≤ 200, keep as-is. Otherwise, join as: `first_50_lines + "\n\n... [" + str(total - 200) + " lines truncated] ...\n\n" + last_150_lines`. This preserves header/symbol information while showing recent context.
 
 ## Retry Context
 

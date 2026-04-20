@@ -8,6 +8,7 @@
     "branch": { "type": "string", "description": "Git branch name" },
     "phase": { "type": "string", "enum": ["build_break", "test_failure"] },
     "last_poll": { "type": "string", "format": "date-time" },
+    "last_sync_at": { "type": ["string", "null"], "format": "date-time", "description": "Timestamp of last git pull --rebase + gclient sync" },
     "token_fetched_at": { "type": "string", "format": "date-time" },
     "build_break_stable_count": { "type": "integer", "minimum": 0 },
     "build_break_count_last_poll": { "type": "integer", "minimum": 0 },
@@ -58,7 +59,8 @@
           "investigation_completed_at": { "type": ["string", "null"], "format": "date-time" },
           "fast_path_pattern": { "type": ["string", "null"], "description": "Set when issue bypassed investigation" },
           "reviewer_confidence": { "type": ["string", "null"], "enum": ["high", "medium", "low", null] },
-          "verification_failed": { "type": "boolean", "description": "Set when pre-commit build verification failed" }
+          "verification_failed": { "type": "boolean", "description": "Set when pre-commit build verification failed" },
+          "fixes_since_last_gn_check": { "type": "integer", "minimum": 0, "description": "Counter tracking commits since last gn check" }
         }
       }
     }
