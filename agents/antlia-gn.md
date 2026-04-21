@@ -10,3 +10,4 @@ Branch: ${BRANCH} | Out: ${OUT_DIR}
 
 Follow SKILL.md (/antlia-gn). Load EDGE_DOWNSTREAM_STYLE, GNCHECK_SKILL, and BUILD_GN_EDGE_WIKI in Step 1 (not pre-loaded here).
 Use BUILD_edge.gni overlays when available.
+CRITICAL: Never run `git push` under any circumstances.

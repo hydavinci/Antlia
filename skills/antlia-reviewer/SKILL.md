@@ -49,7 +49,7 @@ Get the diff of changes made by the fixer:
 
 If `NOTES` is empty, tell the user: "No notes file found for issue `${ISSUE_KEY}`. Run `/antlia-builder` or `/antlia-tester` first." and stop.
 
-If `GIT_DIFF` is empty, tell the user: "No uncommitted changes found. The fixer may not have made any changes, or changes may have already been committed." and stop.
+If `GIT_DIFF` is empty, tell the user: "No uncommitted changes found. If the fix was already committed, use `git diff HEAD~1` to review it, or re-run the fixer." and stop.
 
 ## Step 2: Multi-Dimensional Review
 

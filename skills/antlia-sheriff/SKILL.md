@@ -26,7 +26,7 @@ Write `.antlia/state.json` atomically using file locking: `flock ${REPO_ROOT}/.a
 
 **Spawn pattern:** Read `agents/*.md`, substitute `${...}` placeholders with scalar values only (PR_ID, BRANCH, ISSUE_KEY, etc.), then spawn via `Agent` tool. For parallel dispatch, issue multiple `Agent` calls in one response. Agent templates pass **file paths** for large data (investigation, notes, diff) — subagents read these on-demand in their SKILL.md Step 1. Never inject large content blocks into templates.
 
-**Timeouts:** Read from config (`fixer.timeouts`): Investigator, Builder, Tester. On timeout → `"failed"` + free slot.
+**Timeouts:** Read from config (`fixer.timeouts`): Investigator, Builder, Tester. When spawning agents via `Agent` tool, pass `timeout: ${TIMEOUT_*} * 60 * 1000` (convert minutes to ms). On timeout → `"failed"` + free slot.
 
 ## Progress Display
 
@@ -100,7 +100,7 @@ If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
 
 Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / Cancel.
 
-**Single-issue shortcut:** If only 1 pending issue exists in the current phase, auto-select it without showing `AskUserQuestion` (unless user explicitly disabled `--auto-continue`).
+**Single-issue shortcut:** If `--auto-continue` is ON and only 1 pending issue exists in the current phase, auto-select it without showing `AskUserQuestion`. If `--auto-continue` is OFF, always show `AskUserQuestion` even for a single issue (user may want to skip it).
 
 ## Step 3: Initialize State
 
@@ -120,7 +120,7 @@ Skip if `gn_check_passed == true` or `BUILD_BREAK_COUNT == 0`. Otherwise spawn G
 
 ### Pull + Diff
 
-**Token refresh:** Re-fetch if >`${TOKEN_REFRESH_THRESHOLD}` min since `token_fetched_at`. Use `set +x` around token commands. On refresh failure, retry once; if still failing → stop and tell user to `az login`.
+**Token refresh:** Only re-fetch tokens when the next operation needs them (Puller spawn, Investigator assignment). Check if >`${TOKEN_REFRESH_THRESHOLD}` min since `token_fetched_at`. Use `set +x` around token commands. On refresh failure, retry once; if still failing → stop and tell user to `az login`.
 
 Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`.
 
@@ -130,11 +130,11 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Phase order:** Fix build breaks first, then test failures.
 
-**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to first 60 chars of the most common error message for that target.** Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round. After batch resolves, show next top 4. Repeat until all build breaks are terminal (fixed/blocked/not_repro/skipped).
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths from the error message and show the diagnostic (e.g. `"cannot convert 'EdgeToolbarViewBase' to 'ToolbarViewBase'"` not `"C:\src\edge\browser\ui\toolbar_view.cc:123: cannot convert..."`). Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round. After batch resolves, show next top 4. Repeat until all build breaks are terminal (fixed/blocked/not_repro/skipped).
 
 **Phase transition:** When all build breaks are terminal, check `fetched_at` in `pull_result.json` — reuse test_failures data if <15 minutes old. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
 
-**Test failure phase:** Group pending test failures by test binary (from `build_target_hint.target`). Show top 4 via `AskUserQuestion` (multiSelect). Same format — label = binary + count, description = first 60 chars of most common error.
+**Test failure phase:** Group pending test failures by test binary (from `build_target_hint.target`). Show top 4 via `AskUserQuestion` (multiSelect). Same format — label = binary + count, description = actual error type (strip paths).
 
 **Completion:** When both build breaks and test failures are all terminal → termination.
 
@@ -157,14 +157,14 @@ Collect all completed agent results first. Then fill slots — investigators and
 | Investigator | `reproduced` | Add to `fix_queue` |
 | Investigator | `not_repro` | Mark `not_repro` |
 | Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked` |
-| Builder/Tester | `fixed` | Spawn Reviewer |
-| Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. If `fast_path_failed: true`: delete `.antlia/investigation/${ISSUE_SLUG}.json` and fall back to full investigation. Otherwise: retry (max `${MAX_ATTEMPTS}`) or mark `blocked` |
+| Builder/Tester | `fixed` | → Commit Staging (verify build + GN check BEFORE spawning Reviewer) |
+| Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. If `fast_path_failed: true` AND issue has NOT already been through full investigation: delete `.antlia/investigation/${ISSUE_SLUG}.json` and fall back to full investigation. If already investigated or not fast-path: retry (max `${MAX_ATTEMPTS}`) or mark `blocked` |
 | Reviewer | `approved` | → Commit Staging |
 | Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
 
 #### Step B: Fill Slots + GN Check (parallel)
 
-**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. After Builder returns `"fixed"`, read notes to check `files_changed` count. If only 1 file changed, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}`. For multi-file fixes, run `autoninja` directly. Pass → Reviewer. Fail → re-queue.
+**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. After Builder returns `"fixed"`, proceed to **Commit Staging** (which includes build verification, GN check, and Reviewer dispatch). Pass → commit. Fail → re-queue.
 
 **Fast-path:** Formatting, SourceScan, simple compiler errors, existing investigation → skip Investigator, add to `fix_queue`.
 
@@ -184,16 +184,17 @@ Wait for any agent. Check re-pull timer.
 
 ## Commit Staging
 
-**Dry-run:** Print `[DRY RUN] Would commit: ...` and skip.
+**Dry-run:** Print `[DRY RUN] Would commit: "Pump Sheriff: ${fix_summary}" (files: ${files_changed})` and skip.
 
 1. Read notes → extract `files_changed`, `fix_summary`.
 2. Run `git diff --name-only`. If no changes, mark issue `"failed"` (reason: no_changes), free the slot, and **skip Reviewer dispatch and commit**.
-3. **Test failures only:** Verify build before commit. Fail → re-queue.
+3. **Build verification:** For single-file fixes, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja`. For multi-file or test failures: run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` directly. Fail → re-queue.
 4. **If `.gn`/`.gni` files in `files_changed`:** Run `gn check out/${OUT_DIR}`. Fail → re-queue.
 5. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.
-6. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
-7. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
-8. Update state, log, write metrics. Increment `fixes_since_last_gn_check`. Add issue key to `committed_since_last_gn_check`.
+6. **Spawn Reviewer.** On `approved` → proceed to step 7. On `rejected` → re-queue with feedback (max `${MAX_ATTEMPTS}`).
+7. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
+8. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
+9. Update state, log, write metrics. Increment `fixes_since_last_gn_check`. Add issue key to `committed_since_last_gn_check`.
 
 **Never push.** Human pushes.
 
