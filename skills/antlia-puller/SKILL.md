@@ -63,8 +63,14 @@ case "$UNAME" in
   *) PLATFORM="linux" ;;
 esac
 
+if [ -z "$PLATFORM" ]; then
+  echo "error: platform detection failed"
+  exit 1
+fi
+
 vpython3 << PYEOF
 import json, sys, urllib.request, urllib.error
+from datetime import datetime, timezone
 
 repo_root = '${REPO_ROOT}'
 plugin_refs = '${PLUGIN_TOOLS}'
@@ -195,6 +201,7 @@ def classify_item(item):
 
 result = {
     'platform': platform,
+    'fetched_at': datetime.now(timezone.utc).isoformat(),
     'build_breaks': [classify_item(i) for i in bb_items],
     'test_failures': [classify_item(i) for i in tf_items],
 }

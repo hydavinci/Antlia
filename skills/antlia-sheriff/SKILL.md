@@ -132,7 +132,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to first 60 chars of the most common error message for that target.** Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round. After batch resolves, show next top 4. Repeat until all build breaks are terminal (fixed/blocked/not_repro/skipped).
 
-**Phase transition:** When all build breaks are terminal, reuse existing `pull_result.json` test_failures data if <15 minutes since last pull. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
+**Phase transition:** When all build breaks are terminal, check `fetched_at` in `pull_result.json` — reuse test_failures data if <15 minutes old. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
 
 **Test failure phase:** Group pending test failures by test binary (from `build_target_hint.target`). Show top 4 via `AskUserQuestion` (multiSelect). Same format — label = binary + count, description = first 60 chars of most common error.
 
@@ -164,7 +164,7 @@ Collect all completed agent results first. Then fill slots — investigators and
 
 **Investigators:** Fill remaining slots. Spawn all in one message.
 
-**GN Check (async):** Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). When counter reaches threshold, read notes for all committed issues — **only run `gn check` if any has `gn_files_modified: true`**. Can run in parallel with investigator dispatch.
+**GN Check (async):** Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). When counter reaches threshold, read notes for all committed issues — if notes file is missing for any issue, assume GN check is needed (safe default). **Only run `gn check` if any has `gn_files_modified: true` or notes are missing.** Can run in parallel with investigator dispatch.
 
 **Dry-run:** Print `[DRY RUN] Would fix: ...` instead of spawning.
 

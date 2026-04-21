@@ -182,6 +182,9 @@ pending → in_progress → fixed
 | `timeout` | Sheriff | Subagent exceeded time limit |
 | `api-error` | PumpUI API | Assignment API unreachable after retries |
 | `verification_failed` | Pre-commit build | Fix doesn't compile after reviewer approval |
+| `fast_path_failed` | Builder/Tester | Fast-path fix didn't resolve issue; needs full investigation |
+| `no_changes` | Commit staging | Fixer returned "fixed" but diff is empty |
+| `disallowed_file_type` | File safety | Fix requires modifying a disallowed file type |
 
 ## Subagent Return Status Codes
 

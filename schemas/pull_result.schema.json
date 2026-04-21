@@ -2,9 +2,10 @@
   "$schema": "http://json-schema.org/draft/2020-12/schema#",
   "title": "Antlia Poll Result",
   "type": "object",
-  "required": ["platform", "build_breaks", "test_failures"],
+  "required": ["platform", "build_breaks", "test_failures", "fetched_at"],
   "properties": {
     "platform": { "type": "string", "enum": ["windows", "mac", "linux", "android", "ios"] },
+    "fetched_at": { "type": "string", "format": "date-time", "description": "ISO timestamp when data was fetched from PumpUI" },
     "build_breaks": {
       "type": "array",
       "items": {

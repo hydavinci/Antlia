@@ -24,7 +24,7 @@ Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`.
 
-Resolve user alias and PumpUI token (for assignment check):
+Resolve user alias and PumpUI token (for assignment check). Also load retry config:
 
     USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//')
 
@@ -33,6 +33,15 @@ Resolve user alias and PumpUI token (for assignment check):
       --resource $(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['pumpui'])") \
       --query accessToken -o tsv)
     set -x
+
+    eval $(vpython3 -c "
+    import json
+    c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['retry']['assignmentCheck']
+    print(f'RETRY_MAX_ATTEMPTS={c[\"maxAttempts\"]}')
+    print(f'RETRY_TOTAL_TIMEOUT={c[\"totalTimeoutSeconds\"]}')
+    print(f'RETRY_TIMEOUT_PER={c[\"timeoutPerAttemptSeconds\"]}')
+    print(f'RETRY_MAX_DELAY={c[\"maxDelaySeconds\"]}')
+    ")
 
 Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or `USER_ALIAS` is empty.
 
@@ -47,23 +56,23 @@ Read into memory:
 If `SKIP_ASSIGNMENT_CHECK` is `true`: skip this entire step, go to Step 3.
 
 a. Check current assignment:
-   Run a curl GET request with exponential backoff and jitter (max 10 attempts, 10 seconds timeout each).
-   **Overall timeout:** Track elapsed time. If total retry time exceeds 60 seconds, abort immediately and return `{"status": "api-error", "reason": "assignment_check_timeout"}`.
+   Run a curl GET request with exponential backoff and jitter.
+   **Overall timeout:** Track elapsed time. If total retry time exceeds `${RETRY_TOTAL_TIMEOUT}` seconds, abort immediately and return `{"status": "api-error", "reason": "assignment_check_timeout"}`.
 
      START_TIME=$(date +%s)
      ATTEMPT=0
      DELAY=1
-     while [ $ATTEMPT -lt 10 ]; do
+     while [ $ATTEMPT -lt $RETRY_MAX_ATTEMPTS ]; do
        ELAPSED=$(( $(date +%s) - START_TIME ))
-       if [ $ELAPSED -ge 60 ]; then
+       if [ $ELAPSED -ge $RETRY_TOTAL_TIMEOUT ]; then
          echo "Assignment check timed out after ${ELAPSED}s"
          break
        fi
-       # Cap remaining time to avoid overshooting the 60s limit
-       REMAINING=$(( 60 - ELAPSED ))
-       CURL_TIMEOUT=$(( REMAINING < 10 ? REMAINING : 10 ))
+       REMAINING=$(( RETRY_TOTAL_TIMEOUT - ELAPSED ))
+       CURL_TIMEOUT=$REMAINING
+       if [ $CURL_TIMEOUT -gt $RETRY_TIMEOUT_PER ]; then CURL_TIMEOUT=$RETRY_TIMEOUT_PER; fi
        if [ $CURL_TIMEOUT -le 0 ]; then break; fi
-       echo "Assignment check attempt $((ATTEMPT + 1))/10..."
+       echo "Assignment check attempt $((ATTEMPT + 1))/${RETRY_MAX_ATTEMPTS}..."
        RESPONSE=$(curl -s --max-time $CURL_TIMEOUT \
          "https://pumpui.azurewebsites.net/api/editable/assignment?issueTypes=${ISSUE_TYPE}&pullRequestId=${PR_ID}" \
          -H "Authorization: Bearer ${PUMP_TOKEN}" \
@@ -75,10 +84,10 @@ a. Check current assignment:
        JITTER=$(( RANDOM % (DELAY / 2 + 1) ))
        sleep $((DELAY + JITTER))
        DELAY=$((DELAY * 2))
-       if [ $DELAY -gt 16 ]; then DELAY=16; fi
+       if [ $DELAY -gt $RETRY_MAX_DELAY ]; then DELAY=$RETRY_MAX_DELAY; fi
      done
 
-   If all 10 attempts fail (RESPONSE is empty or all curl calls exited non-zero):
+   If all attempts fail (RESPONSE is empty or all curl calls exited non-zero):
    Return immediately:
    { "status": "api-error", "notes": "Failed to reach PumpUI assignment API after 10 retries" }
 
@@ -115,20 +124,24 @@ c. Handle the result:
      Do NOT call the set API. Proceed to Step 3.
 
    - If output is `UNASSIGNED`:
-     Self-assign via POST with exponential backoff and jitter (max 10 attempts, 10 seconds timeout each).
-     **Overall timeout:** Same 60-second total limit applies.
+     Self-assign via POST with exponential backoff and jitter.
+     **Overall timeout:** Same `${RETRY_TOTAL_TIMEOUT}`-second total limit applies.
 
        START_TIME=$(date +%s)
        ATTEMPT=0
        DELAY=1
-       while [ $ATTEMPT -lt 10 ]; do
+       while [ $ATTEMPT -lt $RETRY_MAX_ATTEMPTS ]; do
          ELAPSED=$(( $(date +%s) - START_TIME ))
-         if [ $ELAPSED -gt 60 ]; then
+         if [ $ELAPSED -ge $RETRY_TOTAL_TIMEOUT ]; then
            echo "Self-assign timed out after ${ELAPSED}s"
            break
          fi
-         echo "Self-assign attempt $((ATTEMPT + 1))/10..."
-         ASSIGN_RESPONSE=$(curl -s --max-time 10 -X POST \
+         REMAINING=$(( RETRY_TOTAL_TIMEOUT - ELAPSED ))
+         CURL_TIMEOUT=$REMAINING
+         if [ $CURL_TIMEOUT -gt $RETRY_TIMEOUT_PER ]; then CURL_TIMEOUT=$RETRY_TIMEOUT_PER; fi
+         if [ $CURL_TIMEOUT -le 0 ]; then break; fi
+         echo "Self-assign attempt $((ATTEMPT + 1))/${RETRY_MAX_ATTEMPTS}..."
+         ASSIGN_RESPONSE=$(curl -s --max-time $CURL_TIMEOUT -X POST \
            "https://pumpui.azurewebsites.net/api/editable/set?type=assignment&issueType=${ISSUE_TYPE}&pullRequestId=${PR_ID}&key=${ISSUE_KEY}&value=${USER_ALIAS}" \
            -H "Authorization: Bearer ${PUMP_TOKEN}" \
            -H "Content-Type: application/json")
@@ -139,10 +152,10 @@ c. Handle the result:
          JITTER=$(( RANDOM % (DELAY / 2 + 1) ))
          sleep $((DELAY + JITTER))
          DELAY=$((DELAY * 2))
-         if [ $DELAY -gt 16 ]; then DELAY=16; fi
+         if [ $DELAY -gt $RETRY_MAX_DELAY ]; then DELAY=$RETRY_MAX_DELAY; fi
        done
 
-     If all 10 attempts fail:
+     If all attempts fail:
      Return immediately:
      { "status": "api-error", "notes": "Failed to self-assign via PumpUI after 10 retries" }
 

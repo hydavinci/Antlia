@@ -39,11 +39,13 @@ Wiki files are optional runtime knowledge bases placed by the user. They are not
     NOTES                 = contents of ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json
     INVESTIGATION         = contents of ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (empty if not found)
 
+**Apply smart truncation** to `INVESTIGATION` per `${PLUGIN_TOOLS}/antlia-common-init.md` — Investigation Data Loading section. If `error_output` exceeds 200 lines, keep first 50 + last 150 lines.
+
 Get the diff of changes made by the fixer:
 
     GIT_DIFF = output of: git diff HEAD
 
-**Note:** When spawned by Conductor, the diff and investigation are NOT pre-loaded in the template — always read them directly here.
+**Note:** When spawned by Conductor, NOTHING is pre-loaded — always read notes, investigation, diff, and coding standards directly here.
 
 If `NOTES` is empty, tell the user: "No notes file found for issue `${ISSUE_KEY}`. Run `/antlia-builder` or `/antlia-tester` first." and stop.
 
