@@ -90,21 +90,41 @@ When spawned by the Conductor (`${SKIP_SYNC}` is `"true"` or `.antlia/state.json
 
 ## Investigation Data Loading
 
-When loading investigation findings:
+When loading investigation findings, use the following vpython3 script to read and auto-truncate:
 
-    INVESTIGATION_BLOCK = contents of ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (empty if not found)
+```bash
+INVESTIGATION_BLOCK=$(vpython3 << 'PYEOF'
+import json, sys
 
-**Smart truncation for `error_output`:** If the investigation contains `"error_output"` and the value exceeds 200 lines, truncate using this logic:
+slug = '${ISSUE_SLUG}'
+repo = '${REPO_ROOT}'
+path = f'{repo}/.antlia/investigation/{slug}.json'
 
-```python
-lines = error_output.split('\n')
-if len(lines) > 200:
-    truncated = '\n'.join(lines[:50]) + f'\n\n... [{len(lines) - 200} lines truncated] ...\n\n' + '\n'.join(lines[-150:])
-else:
-    truncated = error_output
+try:
+    with open(path) as f:
+        data = json.load(f)
+except (FileNotFoundError, json.JSONDecodeError):
+    print('')
+    sys.exit(0)
+
+# Smart truncation for error_output
+if 'error_output' in data and data['error_output']:
+    lines = data['error_output'].split('\n')
+    if len(lines) > 200:
+        data['error_output'] = (
+            '\n'.join(lines[:50])
+            + f'\n\n... [{len(lines) - 200} lines truncated] ...\n\n'
+            + '\n'.join(lines[-150:])
+        )
+
+print(json.dumps(data))
+PYEOF
+)
 ```
 
-This preserves header/symbol information (first 50 lines) while showing recent context (last 150 lines). All agents that load investigation data (Builder, Tester, Reviewer) MUST apply this truncation — do not implement it separately.
+If `INVESTIGATION_BLOCK` is empty, the investigation file does not exist — proceed without it.
+
+All agents that load investigation data (Builder, Tester, Reviewer) MUST use this script. Do not implement truncation separately.
 
 ## Retry Context
 

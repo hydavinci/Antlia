@@ -24,7 +24,7 @@ Write `.antlia/state.json` atomically using file locking: `flock ${REPO_ROOT}/.a
 | Reviewer | `agents/antlia-reviewer.md` | Max `${MAX_PARALLEL}` concurrent |
 | GN | `agents/antlia-gn.md` | One-time / batch |
 
-**Spawn pattern:** Read `agents/*.md`, substitute `${...}` placeholders, spawn via `Agent` tool. For parallel dispatch, issue multiple `Agent` calls in one response. **Do NOT substitute large content blocks** (`${INVESTIGATION_BLOCK}`, `${GIT_DIFF}`) — pass file paths instead and let subagents read them directly. This reduces template payload size significantly.
+**Spawn pattern:** Read `agents/*.md`, substitute `${...}` placeholders with scalar values only (PR_ID, BRANCH, ISSUE_KEY, etc.), then spawn via `Agent` tool. For parallel dispatch, issue multiple `Agent` calls in one response. Agent templates pass **file paths** for large data (investigation, notes, diff) — subagents read these on-demand in their SKILL.md Step 1. Never inject large content blocks into templates.
 
 **Timeouts:** Read from config (`fixer.timeouts`): Investigator, Builder, Tester. On timeout → `"failed"` + free slot.
 

@@ -14,6 +14,55 @@ Antlia automates the Microsoft Edge pump process (merging upstream Chromium chan
 - **antlia-reviewer**: Reviews fixes (read-only)
 - **antlia-gn**: Fixes GN dependency errors
 
+### Data Flow
+
+```
+PumpUI API
+    │
+    ▼
+┌─────────┐    pull_result.json    ┌──────────┐
+│  Puller  │ ───────────────────▶  │  Sheriff  │ ◀── state.json (owns)
+└─────────┘                        └────┬─────┘
+                                        │ spawns
+                    ┌───────────────────┼───────────────────┐
+                    ▼                   ▼                   ▼
+            ┌──────────────┐   ┌──────────────┐   ┌─────────┐
+            │ Investigator │   │ Builder/     │   │   GN    │
+            │  (read-only) │   │ Tester       │   │         │
+            └──────┬───────┘   └──────┬───────┘   └─────────┘
+                   │                  │
+    investigation/*.json       notes/*.json
+                   │                  │
+                   ▼                  ▼
+            ┌──────────────────────────────┐
+            │  Reviewer (read-only)        │
+            │  reads: diff, notes, invest. │
+            └──────────────┬───────────────┘
+                           │ approved
+                           ▼
+                    Sheriff commits locally
+                    (never pushes)
+```
+
+### Runtime Files (`.antlia/`)
+
+| File | Owner | Consumers |
+|------|-------|-----------|
+| `state.json` | Sheriff (exclusive, file-locked) | All agents (read) |
+| `pull_result.json` | Puller | Sheriff |
+| `investigation/*.json` | Investigator | Builder, Tester, Reviewer |
+| `notes/*.json` | Builder, Tester | Sheriff, Reviewer |
+| `wikis/*.md` | User (optional) | Builder, Tester, Reviewer |
+
+### Wiki Files
+
+Users can place optional runtime knowledge bases in `.antlia/wikis/`:
+- `sheriff.md` — Extra guidance for Builder (loaded if exists)
+- `deputy.md` — Extra guidance for Tester (loaded if exists)
+- `reviewer.md` — Extra guidance for Reviewer (loaded if exists)
+
+These files are NOT shipped with the plugin. They allow users to provide project-specific fix patterns, known issues, or team conventions that agents will follow.
+
 ### Directory Structure
 
 ```
