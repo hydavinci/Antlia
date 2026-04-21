@@ -45,6 +45,8 @@ Get the diff of changes made by the fixer:
 
     GIT_DIFF = output of: git diff HEAD
 
+**Diff size guard:** If `GIT_DIFF` exceeds 500 lines or touches more than 30 files, print `⚠ Large diff (${LINE_COUNT} lines, ${FILE_COUNT} files). Review may be less thorough.` Set `confidence` to `"low"` regardless of score. For diffs exceeding 1000 lines, return `{"verdict": "rejected", "feedback": "Diff too large for reliable automated review. Please review manually or split the fix."}` immediately.
+
 **Note:** When spawned by Conductor, NOTHING is pre-loaded — always read notes, investigation, diff, and coding standards directly here.
 
 If `NOTES` is empty, tell the user: "No notes file found for issue `${ISSUE_KEY}`. Run `/antlia-builder` or `/antlia-tester` first." and stop.

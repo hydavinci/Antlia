@@ -11,7 +11,7 @@ description: >-
 ## Rules
 
 You are an orchestrator. **Never** read source files, fix code, or run builds directly. Delegate all work to subagents.
-Write `.antlia/state.json` atomically using file locking: `flock ${REPO_ROOT}/.antlia/state.lock -c '...'` to prevent race conditions. Within the lock: read state → modify → write `.tmp` → `mv`. **Batch state updates:** Collect all slot/issue changes within a dispatch cycle and write state.json once per cycle, not per individual update.
+Write `.antlia/state.json` atomically using file locking with timeout: `flock -w ${LOCK_TIMEOUT} ${REPO_ROOT}/.antlia/state.lock -c '...'` (timeout from config `paths.stateLockTimeoutSeconds`, default 60s). If lock acquisition times out, the lock file may be stale from a crashed session — remove it (`rm -f ${REPO_ROOT}/.antlia/state.lock`) and retry once. Within the lock: read state → modify → write `.tmp` → validate schema → `mv`. **Batch state updates:** Collect all slot/issue changes within a dispatch cycle and write state.json once per cycle, not per individual update.
 
 ## Subagents
 
@@ -65,6 +65,7 @@ Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-d
     print(f'TIMEOUT_INVESTIGATOR={c[\"fixer\"][\"timeouts\"][\"investigatorMinutes\"]}')
     print(f'TIMEOUT_BUILDER={c[\"fixer\"][\"timeouts\"][\"builderMinutes\"]}')
     print(f'TIMEOUT_TESTER={c[\"fixer\"][\"timeouts\"][\"testerMinutes\"]}')
+    print(f'TIMEOUT_REVIEWER={c[\"fixer\"][\"timeouts\"][\"reviewerMinutes\"]}')
     print(f'MAX_PARALLEL_TESTERS={c[\"fixer\"].get(\"maxParallelTesters\", 2)}')
     print(f'TOKEN_REFRESH_THRESHOLD={c[\"authentication\"][\"tokenRefreshThresholdMinutes\"]}')
     ")
@@ -90,7 +91,10 @@ Run both concurrently:
 ## Step 2: Session Check + Confirm
 
 Check `.antlia/state.json` for existing session:
-- Same `pr_id` → resume.
+- Same `pr_id` → validate before resuming:
+  - Check current branch matches `state.branch` (`git branch --show-current`). If different → warn user: "Branch changed externally (state: ${state.branch}, current: ${actual_branch}). Overwrite / Cancel?"
+  - Check if new commits exist since `last_sync_at` (`git log --oneline ${state.branch}..origin/${state.branch}`). If any → print `⚠ ${N} new commits on remote since last sync. Will re-sync before continuing.`
+  - Resume.
 - Different `pr_id` → `AskUserQuestion`: "Found session for PR ${OLD_ID}, now working on ${NEW_ID}. Overwrite / Cancel?"
 - No state file → new session.
 
@@ -139,9 +143,15 @@ GN dependency errors must be fixed BEFORE attempting build break fixes — many 
 
 ### Pull + Diff
 
-**Token refresh:** Only re-fetch tokens when the next operation needs them (Puller spawn, Investigator assignment). Check if >`${TOKEN_REFRESH_THRESHOLD}` min since `token_fetched_at`. Use `set +x` around token commands. On refresh failure, retry once; if still failing → stop and tell user to `az login`.
+**Token refresh:** Only re-fetch tokens when the next operation needs them (Puller spawn, Investigator assignment). Check token expiry using `az account get-access-token --query expiresOn -o tsv` — refresh if token expires within `${TOKEN_REFRESH_THRESHOLD}` minutes. Do NOT rely solely on `token_fetched_at` timestamp (vulnerable to clock skew). Use `set +x` around token commands. On refresh failure, retry once; if still failing → stop and tell user to `az login`.
 
 Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`.
+
+**PumpUI circuit breaker:** Track consecutive Puller failures in state (`puller_consecutive_failures`). If Puller returns error 5 times in a row:
+- Print `⚠ PumpUI unreachable (5 consecutive failures). Backing off.`
+- Wait 10 minutes before next attempt (override adaptive interval)
+- After 3 back-off cycles (30 min total), ask user via `AskUserQuestion`: "PumpUI has been unreachable for 30 minutes. Continue waiting? / Abort?"
+- Reset counter on any successful pull.
 
 **Adaptive interval:** Use values from config (`polling.adaptiveIntervals`): `pending_unassigned` / `default` / `all_in_progress` min / immediate (after fixer cycle).
 
@@ -183,7 +193,7 @@ After issue selection (or auto-selection), cluster all selected pending issues b
 
 1. For each selected issue, read `build_target_hint.target` and `build_target_hint.error_category` from `pull_result.json`.
 2. Group issues into clusters keyed by `"${obj_target}::${error_category}"` (e.g. `"toolbar_view.obj::type_conversion"`).
-3. For each cluster with >1 member, pick the **representative issue** — the one whose `description` is longest (most diagnostic detail).
+3. For each cluster with >1 member, pick the **representative issue** — the one whose `description` (or `error_output` from PumpUI if available) is longest (most diagnostic detail). Prefer issues with non-empty error messages over those with truncated or generic descriptions.
 4. Write cluster mapping to `state.json` under `"clusters"` key:
 
 ```json
@@ -265,10 +275,29 @@ Wait for any agent to complete. After all agents in current batch finish, re-pul
 
 1. Read notes → extract `files_changed`, `fix_summary`.
 2. Run `git diff --name-only`. If no changes, mark issue `"failed"` (reason: no_changes), free the slot, and **skip Reviewer dispatch and commit**.
-3. **Build verification:** For single-file fixes, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja`. For multi-file or test failures: run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` directly. Fail → re-queue.
+3. **Build verification:** For single-file fixes, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja`. For multi-file or test failures: run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` directly. Fail → **rollback** changes with `git checkout -- <files_changed>`, re-queue issue.
 4. **If `.gn`/`.gni` files in `files_changed`:** Run `gn check out/${OUT_DIR}`. Fail → re-queue.
-5. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.
-6. **Spawn Reviewer.** On `approved` → proceed to step 7. On `rejected` → re-queue with feedback (max `${MAX_ATTEMPTS}`).
+5. **Path safety validation (CRITICAL):** For every path in `files_changed`:
+   a. Resolve to absolute path and verify it is under `${REPO_ROOT}` (reject `../` traversal).
+   b. Check that path is NOT a symlink (`test -L <path>` → reject if true).
+   c. Verify extension matches the allowed whitelist from config (`fixer.allowedFileExtensions`).
+   d. Reject if path matches blocklist patterns: `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`.
+   If any path fails validation, mark issue `"failed"` (reason: `disallowed_file_type`), revert changes with `git checkout -- <files>`, and skip commit.
+
+   ```bash
+   # Path sanitization
+   for f in ${files_changed}; do
+     REAL=$(realpath "$f" 2>/dev/null)
+     if [[ "$REAL" != "${REPO_ROOT}/"* ]]; then
+       echo "REJECTED: $f is outside REPO_ROOT"; exit 1
+     fi
+     if [ -L "$f" ]; then
+       echo "REJECTED: $f is a symlink"; exit 1
+     fi
+   done
+   ```
+
+6. **Spawn Reviewer** with timeout `${TIMEOUT_REVIEWER}` minutes (from config `fixer.timeouts.reviewerMinutes`). On `approved` → proceed to step 7. On `rejected` → re-queue with feedback (max `${MAX_ATTEMPTS}`). On timeout → re-queue.
 7. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
 8. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
 9. Update state, log, write metrics. Increment `fixes_since_last_gn_check`. Add issue key to `committed_since_last_gn_check`.
@@ -345,7 +374,14 @@ Display: `⚠ Blocked: ${ISSUE_KEY} (${ATTEMPTS} attempts)` + last feedback.
 
 ## Security
 
-- Escape `${` in issue descriptions before template substitution.
+- **Template escaping (MANDATORY):** Before substituting `${...}` placeholders in agent templates, sanitize ALL user-controlled values (`ISSUE_KEY`, `ISSUE_JSON`, `TEST_NAME`, description fields). Replace literal `${` with `\${` and backticks with `\`` in these values to prevent shell injection. Use a whitelist approach — only substitute known safe variables (`PR_ID`, `BRANCH`, `OUT_DIR`, etc.) via explicit replacement, never blind `sed` on arbitrary content.
+
+  ```bash
+  # Sanitize user-controlled values before template substitution
+  SAFE_ISSUE_KEY=$(echo "${ISSUE_KEY}" | sed 's/\${/\\${/g; s/`/\\`/g')
+  SAFE_ISSUE_JSON=$(echo "${ISSUE_JSON}" | sed 's/\${/\\${/g; s/`/\\`/g')
+  ```
+
 - Never log tokens. Redact `Authorization` headers. Use `set +x` around token commands.
 
 ## Boundaries

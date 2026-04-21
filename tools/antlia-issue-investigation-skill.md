@@ -70,14 +70,17 @@ CACHE_DIR="${REPO_ROOT}/.antlia/cache/semantic_search"
 CACHE_FILE="${CACHE_DIR}/${CACHE_KEY}.json"
 mkdir -p "${CACHE_DIR}"
 
-# Check if cached result exists and is fresh (< 4 hours old)
+# Check if cached result exists and is fresh (TTL from config cache.semanticSearch.ttlMinutes)
 if [ -f "${CACHE_FILE}" ]; then
     AGE_MINUTES=$(vpython3 -c "
 import json, os, time
 mtime = os.path.getmtime('${CACHE_FILE}')
-print(int((time.time() - mtime) / 60))
+ttl = json.load(open('${PLUGIN_TOOLS}/antlia-config.json')).get('cache',{}).get('semanticSearch',{}).get('ttlMinutes', 240)
+print(f'{int((time.time() - mtime) / 60)},{ttl}')
 ")
-    if [ "$AGE_MINUTES" -lt 240 ]; then
+    CACHE_AGE=$(echo $AGE_MINUTES | cut -d, -f1)
+    CACHE_TTL=$(echo $AGE_MINUTES | cut -d, -f2)
+    if [ "$CACHE_AGE" -lt "$CACHE_TTL" ]; then
         echo "Cache hit: using cached semantic search results"
         SEMANTIC_RESULTS=$(cat "${CACHE_FILE}")
         # Skip to reviewing the cached results

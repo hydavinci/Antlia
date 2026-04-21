@@ -40,6 +40,57 @@ Read `${PLUGIN_TOOLS}/antlia-config.json` for API endpoints, resource IDs, retry
 - `vpython3` heredocs run with a different working directory than the bash shell. **Never use `/tmp/` paths.** Write temp files to `${REPO_ROOT}/.antlia/`.
 - Each Bash tool call runs in a fresh shell. `autoninja`, `gn`, and other depot_tools commands are available directly.
 
+## JSON Schema Validation
+
+All agents MUST validate JSON files against their schemas before writing. Use this shared validation function:
+
+```bash
+validate_antlia_json() {
+  local file="$1"
+  local schema_name="$2"  # e.g. "investigation", "notes", "pull_result", "state"
+  local schema_path="${PLUGIN_DIR}/schemas/${schema_name}.schema.json"
+
+  vpython3 << PYEOF
+import json, sys
+
+try:
+    with open('${file}') as f:
+        data = json.load(f)
+    with open('${schema_path}') as f:
+        schema = json.load(f)
+except Exception as e:
+    print(f'VALIDATION_ERROR: Cannot read files: {e}', file=sys.stderr)
+    sys.exit(1)
+
+# Validate required fields exist
+required = schema.get('required', [])
+missing = [r for r in required if r not in data]
+if missing:
+    print(f'VALIDATION_ERROR: Missing required fields: {missing}', file=sys.stderr)
+    sys.exit(1)
+
+# Validate enum fields
+props = schema.get('properties', {})
+for key, prop in props.items():
+    if key in data and 'enum' in prop:
+        allowed = prop['enum']
+        if data[key] not in allowed:
+            print(f'VALIDATION_ERROR: {key}={data[key]} not in {allowed}', file=sys.stderr)
+            sys.exit(1)
+
+print('ok')
+PYEOF
+}
+```
+
+Call this after writing any `.antlia/*.json` file:
+- Investigator: `validate_antlia_json "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" "investigation"`
+- Builder/Tester: `validate_antlia_json "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json" "notes"`
+- Puller: `validate_antlia_json "${REPO_ROOT}/.antlia/pull_result.json" "pull_result"`
+- Sheriff: `validate_antlia_json "${REPO_ROOT}/.antlia/state.json" "state"` (after every atomic write)
+
+If validation fails, log the error and return `{"status": "failed", "reason": "schema_validation_failed"}`.
+
 ## Issue Slug Derivation
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY`: replace `/`, `(`, `)`, and spaces with `_`.
@@ -159,7 +210,7 @@ If either token is empty, tell the user: "Token fetch failed. Please run `az log
 
 ## File Write Safety
 
-Before writing any source file, verify it matches allowed extensions: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`, `.ts`, `.js`. **Never modify** `.env`, `credentials.json`, `*.key`, `*.pem`, `*.pfx`, `secrets.*`, or any file outside `${REPO_ROOT}`. If a fix requires modifying a disallowed file type, return `{"status": "failed", "reason": "disallowed_file_type"}`.
+Before writing any source file, verify it matches allowed extensions from config (`fixer.allowedFileExtensions`). **Never modify** files matching blocked patterns from config (`fixer.blockedFilePatterns`), or any file outside `${REPO_ROOT}`. If a fix requires modifying a disallowed file type, return `{"status": "failed", "reason": "disallowed_file_type"}`.
 
 ## GN Check Post-Fix Validation
 
@@ -171,7 +222,7 @@ If any GN files were changed:
 gn check out/${OUT_DIR}
 ```
 
-If gn check reports errors, fix them and re-run. Maximum 5 iterations — if not clean after 5 attempts, return `{"status": "failed", "reason": "gn_check_failed"}`.
+If gn check reports errors, fix them and re-run. Maximum iterations from config (`fixer.gnCheckMaxIterations`) — if not clean after max attempts, return `{"status": "failed", "reason": "gn_check_failed"}`.
 
 ## Issue Lifecycle (State Machine)
 
@@ -184,9 +235,9 @@ pending → in_progress → fixed
        → api-error (PumpUI unreachable)
 ```
 
-**Terminal states:** `fixed`, `not_repro`, `blocked`, `skipped`, `skip-already-assigned`, `api-error`
+**Terminal states:** `fixed`, `not_repro`, `blocked`, `skipped`, `skip-already-assigned`, `api-error`, `flaky`
 
-**Phase transitions:** `build_break` → `test_failure` (when build breaks stable for 2 polls)
+**Phase transitions:** `gn_check` → `build_break` → `test_failure`
 
 ## Failure Reason Codes
 

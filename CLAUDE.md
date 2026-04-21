@@ -46,13 +46,17 @@ PumpUI API
 
 ### Runtime Files (`.antlia/`)
 
-| File | Owner | Consumers |
-|------|-------|-----------|
-| `state.json` | Sheriff (exclusive, file-locked) | All agents (read) |
-| `pull_result.json` | Puller | Sheriff |
-| `investigation/*.json` | Investigator | Builder, Tester, Reviewer |
-| `notes/*.json` | Builder, Tester | Sheriff, Reviewer |
-| `wikis/*.md` | User (optional) | Builder, Tester, Reviewer |
+| File | Owner | Consumers | Persistence |
+|------|-------|-----------|-------------|
+| `state.json` | Sheriff (exclusive, file-locked) | All agents (read) | Session-only |
+| `pull_result.json` | Puller | Sheriff | Session-only |
+| `investigation/*.json` | Investigator | Builder, Tester, Reviewer | Session-only |
+| `notes/*.json` | Builder, Tester | Sheriff, Reviewer | Session-only |
+| `cache/semantic_search/*.json` | Investigator | Investigator (cache hit) | Persists across sessions (TTL-based eviction) |
+| `cache/fix_knowledge.json` | Sheriff | Builder, Tester | Persists across sessions (accumulates patterns) |
+| `wikis/*.md` | User (optional) | Builder, Tester, Reviewer | User-managed |
+
+**Note:** Cache files in `.antlia/cache/` are designed to persist across sessions to avoid redundant work. Do not delete them between runs unless troubleshooting.
 
 ### Wiki Files
 
@@ -95,6 +99,23 @@ tools/              Shared reference materials and configuration
 
 - `tools/antlia-config.json` — Main configuration
 - `tools/pipeline-definition-map.json` — Pipeline definitions
+
+### External Dependencies (Edge Repo)
+
+The following skills/files are NOT part of this plugin but are expected to exist in the Edge repository:
+
+| Reference | Used by | Purpose |
+|-----------|---------|---------|
+| `${REPO_ROOT}/.claude/skills/build/SKILL.md` | Builder | Edge build system skill |
+| `autogn` command | Common-init, GN agent | Auto-detect/configure GN out directory |
+| `git ms format` | Builder | Edge-specific code formatting |
+| `git antlia semantic-search-commits` | Investigator | AI-powered commit search (Edge tooling) |
+| `git antlia get-payload-commit-range` | Investigator | Get upstream commit range for a pump PR |
+| `vpython3` (depot_tools) | All agents | Python 3 runtime (replaces `python3`) |
+| `autoninja` (depot_tools) | Builder, Tester, Investigator | Ninja build wrapper |
+| `gclient` (depot_tools) | Common-init | Dependency sync |
+
+If any of these are missing, the corresponding agent will fail. Ensure depot_tools is in PATH and the Edge repo is properly set up.
 
 ## Development Workflow
 

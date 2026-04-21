@@ -98,8 +98,12 @@
     "timeouts": {
       "investigatorMinutes": 30,
       "builderMinutes": 40,
-      "testerMinutes": 40
+      "testerMinutes": 40,
+      "reviewerMinutes": 20
     },
+    "gnCheckMaxIterations": 5,
+    "allowedFileExtensions": [".cc", ".cpp", ".h", ".mm", ".m", ".gn", ".gni", ".grd", ".grdp", ".py", ".pyl", ".mojom", ".idl", ".proto", ".typemap", ".patch", ".ts", ".js"],
+    "blockedFilePatterns": [".env", "credentials", "secrets", ".key", ".pem", ".pfx", "token"],
     "description": "Fixer behavior settings - batch threshold for GN checks, parallel execution, blocking limits, and agent timeouts"
   },
 
@@ -110,12 +114,20 @@
       "all_in_progress": 45,
       "description": "Adaptive polling intervals in minutes based on state"
     },
+    "circuitBreaker": {
+      "maxConsecutiveFailures": 5,
+      "backoffMinutes": 10,
+      "maxBackoffCycles": 3,
+      "description": "Stop polling PumpUI after consecutive failures; ask user after max backoff cycles"
+    },
     "description": "Polling frequency configurations"
   },
 
   "paths": {
     "workingDirectory": ".antlia",
-    "description": "Base working directory. Subdirectories (investigation/, notes/, logs/) are created automatically."
+    "stateLockTimeoutSeconds": 60,
+    "cacheDiskQuotaMB": 100,
+    "description": "Base working directory. Subdirectories (investigation/, notes/, cache/) are created automatically. Stale locks older than lockTimeout are auto-cleaned."
   },
 
   "defaults": {

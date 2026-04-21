@@ -121,11 +121,15 @@ if tf_raw is not None and 'items' not in tf_raw:
 bb_items = bb_raw.get('items') or [] if bb_raw else []
 tf_items = tf_raw.get('items') or [] if tf_raw else []
 
-# Load pipeline definition map
+# Load pipeline definition map and derive definitionId → filterGroup at runtime
 try:
     with open(plugin_refs + '/pipeline-definition-map.json') as f:
         def_map_raw = json.load(f)
-    def_map = def_map_raw.get('definitionIdToFilterGroup', {})
+    # Derive flat lookup from filterGroups (no more duplicated definitionIdToFilterGroup)
+    def_map = {}
+    for group_name, group_data in def_map_raw.get('filterGroups', {}).items():
+        for pipeline in group_data.get('pipelines', []):
+            def_map[str(pipeline['definitionId'])] = group_name
 except Exception as e:
     print('error: cannot read pipeline-definition-map.json: ' + str(e))
     sys.exit(1)
