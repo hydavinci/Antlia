@@ -36,11 +36,13 @@ Resolve user alias and PumpUI token (for assignment check). Also load retry conf
 
     eval $(vpython3 -c "
     import json
-    c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['retry']['assignmentCheck']
-    print(f'RETRY_MAX_ATTEMPTS={c[\"maxAttempts\"]}')
-    print(f'RETRY_TOTAL_TIMEOUT={c[\"totalTimeoutSeconds\"]}')
-    print(f'RETRY_TIMEOUT_PER={c[\"timeoutPerAttemptSeconds\"]}')
-    print(f'RETRY_MAX_DELAY={c[\"maxDelaySeconds\"]}')
+    c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))
+    r = c['retry']['assignmentCheck']
+    print(f'RETRY_MAX_ATTEMPTS={r[\"maxAttempts\"]}')
+    print(f'RETRY_TOTAL_TIMEOUT={r[\"totalTimeoutSeconds\"]}')
+    print(f'RETRY_TIMEOUT_PER={r[\"timeoutPerAttemptSeconds\"]}')
+    print(f'RETRY_MAX_DELAY={r[\"maxDelaySeconds\"]}')
+    print(f'PUMPUI_BASE={c[\"api\"][\"endpoints\"][\"pumpui\"][\"baseUrl\"]}')
     ")
 
 Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or `USER_ALIAS` is empty.
@@ -74,7 +76,7 @@ a. Check current assignment:
        if [ $CURL_TIMEOUT -le 0 ]; then break; fi
        echo "Assignment check attempt $((ATTEMPT + 1))/${RETRY_MAX_ATTEMPTS}..."
        RESPONSE=$(curl -s --max-time $CURL_TIMEOUT \
-         "https://pumpui.azurewebsites.net/api/editable/assignment?issueTypes=${ISSUE_TYPE}&pullRequestId=${PR_ID}" \
+         "${PUMPUI_BASE}/api/editable/assignment?issueTypes=${ISSUE_TYPE}&pullRequestId=${PR_ID}" \
          -H "Authorization: Bearer ${PUMP_TOKEN}" \
          -H "Content-Type: application/json")
        if [ $? -eq 0 ] && [ -n "$RESPONSE" ]; then
@@ -89,7 +91,7 @@ a. Check current assignment:
 
    If all attempts fail (RESPONSE is empty or all curl calls exited non-zero):
    Return immediately:
-   { "status": "api-error", "notes": "Failed to reach PumpUI assignment API after 10 retries" }
+   { "status": "api-error", "notes": "Failed to reach PumpUI assignment API after ${RETRY_MAX_ATTEMPTS} retries" }
 
 b. Parse the response. Save it to ${REPO_ROOT}/.antlia/assignment_check.json and use
    vpython3 to search for an entry where `key` matches `${ISSUE_KEY}`
@@ -142,7 +144,7 @@ c. Handle the result:
          if [ $CURL_TIMEOUT -le 0 ]; then break; fi
          echo "Self-assign attempt $((ATTEMPT + 1))/${RETRY_MAX_ATTEMPTS}..."
          ASSIGN_RESPONSE=$(curl -s --max-time $CURL_TIMEOUT -X POST \
-           "https://pumpui.azurewebsites.net/api/editable/set?type=assignment&issueType=${ISSUE_TYPE}&pullRequestId=${PR_ID}&key=${ISSUE_KEY}&value=${USER_ALIAS}" \
+           "${PUMPUI_BASE}/api/editable/set?type=assignment&issueType=${ISSUE_TYPE}&pullRequestId=${PR_ID}&key=${ISSUE_KEY}&value=${USER_ALIAS}" \
            -H "Authorization: Bearer ${PUMP_TOKEN}" \
            -H "Content-Type: application/json")
          if [ $? -eq 0 ]; then
@@ -157,7 +159,7 @@ c. Handle the result:
 
      If all attempts fail:
      Return immediately:
-     { "status": "api-error", "notes": "Failed to self-assign via PumpUI after 10 retries" }
+     { "status": "api-error", "notes": "Failed to self-assign via PumpUI after ${RETRY_MAX_ATTEMPTS} retries" }
 
      Otherwise, proceed to Step 3.
 

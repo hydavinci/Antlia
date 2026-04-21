@@ -93,7 +93,7 @@ Check `.antlia/state.json` for existing session:
 - Different `pr_id` → `AskUserQuestion`: "Found session for PR ${OLD_ID}, now working on ${NEW_ID}. Overwrite / Cancel?"
 - No state file → new session.
 
-**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures, print `✅ No failures found for PR ${PR_ID}. All clear!` and exit immediately. If a stale `state.json` exists for a different PR, clean it up before exiting.
+**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures, print `✅ No failures found for PR ${PR_ID}. All clear!` and exit immediately. If a stale `state.json` exists for a different PR, clean it up: `rm -f ${REPO_ROOT}/.antlia/state.json ${REPO_ROOT}/.antlia/state.lock`.
 
 If AUTO_CONTINUE: print `Auto-continue mode: fixing all issues automatically.`
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`

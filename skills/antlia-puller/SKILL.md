@@ -20,7 +20,7 @@ Parse `<pr_id>` from the args. If missing, ask: "Please provide a PR ID. Usage: 
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
-**Conductor fast-path:** If ALL four of `--pump-token`, `--ado-token`, `--repo-root`, and `--plugin-tools` are provided via args (or pre-filled in the agent template), use them directly and **skip the rest of Step 0**. Proceed to Step 1 immediately.
+**Conductor fast-path:** If `PUMP_TOKEN`, `ADO_TOKEN`, `REPO_ROOT`, and `PLUGIN_TOOLS` are ALL provided via the agent template, use them directly and **skip the rest of Step 0** (no common-init, no token fetch, no config load). Only load `PUMPUI_BASE` from config. Proceed to Step 1 immediately.
 
 **Standalone path (any arg missing):** Follow common-init for token acquisition.
 
@@ -126,24 +126,28 @@ except Exception as e:
 all_items = [('build_break', i) for i in bb_items] + [('test_failure', i) for i in tf_items]
 unique_build_ids = list({i.get('buildId','') for _, i in all_items if i.get('buildId','')})
 
-# Resolve buildId -> definitionId via ADO batch API (single request instead of N)
+# Resolve buildId -> definitionId via ADO batch API (single request, with retry)
 build_id_to_def = {}
 if unique_build_ids:
     ids_param = ','.join(unique_build_ids)
     url = ('https://dev.azure.com/microsoft/Edge/_apis/build/builds?buildIds='
            + ids_param + '&api-version=7.1')
     req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + ado_token})
-    try:
-        with urllib.request.urlopen(req) as resp:
-            batch_data = json.loads(resp.read())
-        for build in batch_data.get('value', []):
-            bid = str(build.get('id', ''))
-            def_id = str(build.get('definition', {}).get('id', ''))
-            if bid:
-                build_id_to_def[bid] = def_id
-    except Exception as e:
-        print('error: ADO builds batch API failed: ' + str(e))
-        sys.exit(1)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                batch_data = json.loads(resp.read())
+            for build in batch_data.get('value', []):
+                bid = str(build.get('id', ''))
+                def_id = str(build.get('definition', {}).get('id', ''))
+                if bid:
+                    build_id_to_def[bid] = def_id
+            break
+        except Exception as e:
+            if attempt == 2:
+                print('error: ADO builds batch API failed after 3 attempts: ' + str(e))
+                sys.exit(1)
+            import time; time.sleep(2 ** attempt)
 
 # Platform classification helpers
 PLATFORM_PREFIX_MAP = {

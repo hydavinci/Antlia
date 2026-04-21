@@ -24,7 +24,7 @@ Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`.
 
-Load investigation, derive `BUILD_TARGET`, load prior notes and retry context per common-init.
+Load investigation using the vpython3 script from common-init (Investigation Data Loading section) → stores result in `INVESTIGATION_BLOCK`. Derive `BUILD_TARGET` from investigation or `ISSUE_JSON`. Load prior notes and retry context per common-init.
 
 ## Step 1: Load Reference Materials
 

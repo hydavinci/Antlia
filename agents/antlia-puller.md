@@ -10,6 +10,8 @@ PR_ID: ${PR_ID}
 REPO_ROOT: ${REPO_ROOT}
 PLUGIN_TOOLS: ${PLUGIN_TOOLS}
 
+**All context variables above are pre-filled by the Conductor. Skip Step 0 entirely — proceed directly to Step 1.** Only load PUMPUI_BASE from config before Step 2.
+
 === WORKFLOW ===
 
 Follow SKILL.md (/antlia-puller) for the complete workflow:

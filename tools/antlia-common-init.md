@@ -82,7 +82,13 @@ d. Resolve out dir:
 OUT_DIR=$(cat ${REPO_ROOT}/.github/.edge-agent-state 2>/dev/null | vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" 2>/dev/null)
 ```
 
-If `OUT_DIR` is empty, run `autogn --list`, pick a config, and run `autogn <config>`.
+If `OUT_DIR` is empty, try the config default:
+
+```bash
+OUT_DIR=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json')).get('defaults',{}).get('outDir',''))" 2>/dev/null)
+```
+
+If still empty, run `autogn --list`, pick a config, and run `autogn <config>`.
 
 ## Conductor-Spawned Optimization
 
