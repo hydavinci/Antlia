@@ -6,7 +6,7 @@
   "properties": {
     "pr_id": { "type": "integer", "description": "Azure DevOps Pull Request ID" },
     "branch": { "type": "string", "description": "Git branch name" },
-    "phase": { "type": "string", "enum": ["build_break", "test_failure"] },
+    "phase": { "type": "string", "enum": ["gn_check", "build_break", "test_failure"], "description": "Phase order: gn_check → build_break → test_failure" },
     "last_poll": { "type": "string", "format": "date-time" },
     "last_sync_at": { "type": ["string", "null"], "format": "date-time", "description": "Timestamp of last git pull --rebase + gclient sync" },
     "token_fetched_at": { "type": "string", "format": "date-time" },

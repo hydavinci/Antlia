@@ -105,13 +105,31 @@ Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / 
 
 ## Step 3: Initialize State
 
-**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "build_break"`. Initialize `${PARALLEL}` idle slots.
+**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots.
 
 **Resume:** Reset slots to idle, keep `fix_queue`, clear `active_fixers` and `active_reviewers`.
 
-## GN Check (one-time, before loop)
+## GN Check Phase (before build breaks)
 
-Skip if `gn_check_passed == true` or `BUILD_BREAK_COUNT == 0`. Otherwise spawn GN subagent. On `"clean"` → set flag. On `"failed"` → ask user.
+GN dependency errors must be fixed BEFORE attempting build break fixes — many build breaks are caused by missing GN dependencies, and fixing GN first reduces the total number of build breaks.
+
+**Phase order:** `gn_check` → `build_break` → `test_failure`
+
+1. **Always run `gn check out/${OUT_DIR}` at session start** (do NOT skip when `BUILD_BREAK_COUNT == 0` — upstream may introduce GN errors without corresponding build breaks on this platform).
+
+2. If `gn check` reports errors:
+   - Spawn GN subagent (`agents/antlia-gn.md`) to fix all errors.
+   - On `"clean"` → set `gn_check_passed = true` in state. Print `✔ GN check clean.`
+   - On `"failed"` → ask user via `AskUserQuestion`: "GN check has unfixable errors. Continue to build breaks anyway? / I'll fix manually / Abort"
+
+3. After GN fixes are applied, **re-pull from PumpUI** — some build breaks may now be resolved by the GN fixes. Diff against state to update issue statuses.
+
+4. **Also identify GN-related build breaks from pull_result:** Scan `build_breaks` for items where `build_target_hint.error_category` is `"link_error"` or `build_target_hint.error` contains `"dependency"`, `"deps"`, or `"gn"`. These are candidates for GN root cause — during the build_break phase, prioritize them for fast-path routing to the GN subagent instead of the normal Builder.
+
+5. **Periodic re-check during fix loop:** After every `${GN_BATCH_THRESHOLD}` committed fixes, run `gn check out/${OUT_DIR}` unconditionally (not only when `gn_files_modified: true`). This catches:
+   - GN errors from upstream commits that landed during the session
+   - Cascading GN issues from multiple combined fixes
+   - GN errors in files Antlia didn't directly modify
 
 ## Pull Loop
 
@@ -129,7 +147,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 ### Issue Selection (if not AUTO_CONTINUE)
 
-**Phase order:** Fix build breaks first, then test failures.
+**Phase order:** Fix GN errors first (already done in GN Check Phase), then build breaks, then test failures.
 
 **Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths from the error message and show the diagnostic (e.g. `"cannot convert 'EdgeToolbarViewBase' to 'ToolbarViewBase'"` not `"C:\src\edge\browser\ui\toolbar_view.cc:123: cannot convert..."`). Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round. After batch resolves, show next top 4. Repeat until all build breaks are terminal (fixed/blocked/not_repro/skipped).
 
@@ -217,13 +235,16 @@ When dispatching a Tester for a cluster, also pass `CLUSTER_TEST_FILTER` — all
 
 **Investigators:** Fill remaining slots. **Spawn one Investigator per cluster** (using the representative issue), not one per individual issue. For single-issue clusters (or unclustered issues), spawn normally. Spawn all in one message.
 
-**GN Check (async):** Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). When counter reaches threshold, read notes for all committed issues — if notes file is missing for any issue, assume GN check is needed (safe default). **Only run `gn check` if any has `gn_files_modified: true` or notes are missing.** Can run in parallel with investigator dispatch.
+**GN Check (async, unconditional):** Run `gn check out/${OUT_DIR}` every `${GN_BATCH_THRESHOLD}` fixes or at termination — **unconditionally**, regardless of `gn_files_modified`. This catches upstream GN errors and cross-fix interactions. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). If errors found, spawn GN subagent to fix them. Can run in parallel with investigator dispatch.
 
 **Dry-run:** Print `[DRY RUN] Would fix: ...` instead of spawning.
 
 #### Step C: Termination
 
-All slots idle + queue empty + all issues in current phase terminal → if `phase == "build_break"`, switch to `"test_failure"` and re-pull. If `phase == "test_failure"`, final GN check → done.
+All slots idle + queue empty + all issues in current phase terminal → phase transitions:
+- `phase == "gn_check"` → switch to `"build_break"`, re-pull from PumpUI (GN fixes may have resolved some build breaks). Print `✔ GN check done. Switching to build breaks...`
+- `phase == "build_break"` → switch to `"test_failure"` and re-pull.
+- `phase == "test_failure"` → final GN check → done.
 
 #### Step D: Loop
 
