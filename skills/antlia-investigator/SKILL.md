@@ -90,6 +90,7 @@ a. Check current assignment:
      done
 
    If all attempts fail (RESPONSE is empty or all curl calls exited non-zero):
+   Print: `Error: PumpUI assignment check timed out after ${RETRY_TOTAL_TIMEOUT}s. Check network or PumpUI status at ${PUMPUI_BASE}.`
    Return immediately:
    { "status": "api-error", "notes": "Failed to reach PumpUI assignment API after ${RETRY_MAX_ATTEMPTS} retries" }
 

@@ -51,6 +51,11 @@ Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-d
 
 **Load config + fetch tokens + alias in parallel:**
 
+Print startup steps:
+```
+[1/3] Loading config...
+```
+
     eval $(vpython3 -c "
     import json
     c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))
@@ -80,7 +85,11 @@ Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-d
 If either token is empty → `"AAD token fetch failed. Run az login."` and stop.
 If USER_ALIAS is empty → set `SKIP_ASSIGNMENT_CHECK = true`.
 
+Print: `[2/3] Fetching tokens... ✔`
+
 ## Step 1: Resolve Branch + Fetch Failures (parallel)
+
+Print: `[3/3] Resolving branch + polling PumpUI...`
 
 Run both concurrently:
 
@@ -95,10 +104,10 @@ Check `.antlia/state.json` for existing session:
   - Check current branch matches `state.branch` (`git branch --show-current`). If different → warn user: "Branch changed externally (state: ${state.branch}, current: ${actual_branch}). Overwrite / Cancel?"
   - Check if new commits exist since `last_sync_at` (`git log --oneline ${state.branch}..origin/${state.branch}`). If any → print `⚠ ${N} new commits on remote since last sync. Will re-sync before continuing.`
   - Resume.
-- Different `pr_id` → `AskUserQuestion`: "Found session for PR ${OLD_ID}, now working on ${NEW_ID}. Overwrite / Cancel?"
+- Different `pr_id` → `AskUserQuestion`: "Found active session for PR ${OLD_ID}. Starting PR ${NEW_ID} will discard progress on ${OLD_ID}. Continue? / Cancel"
 - No state file → new session.
 
-**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures, print `✅ No failures found for PR ${PR_ID}. All clear!` and exit immediately. If a stale `state.json` exists for a different PR, clean it up: `rm -f ${REPO_ROOT}/.antlia/state.json ${REPO_ROOT}/.antlia/state.lock`.
+**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures, print `✔ No failures found for PR ${PR_ID}. All clear!` If a stale `state.json` exists for a different PR, ask via `AskUserQuestion`: "No failures for PR ${PR_ID}. Clean up stale session for PR ${OLD_ID}? Yes / Keep" — do not silently delete.
 
 If AUTO_CONTINUE: print `Auto-continue mode: fixing all issues automatically.`
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
@@ -159,7 +168,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Phase order:** Fix GN errors first (already done in GN Check Phase), then build breaks, then test failures.
 
-**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths from the error message and show the diagnostic (e.g. `"cannot convert 'EdgeToolbarViewBase' to 'ToolbarViewBase'"` not `"C:\src\edge\browser\ui\toolbar_view.cc:123: cannot convert..."`). Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths from the error message and show the diagnostic, limited to 100 chars (e.g. `"cannot convert 'EdgeToolbarViewBase' to 'ToolbarViewBase'"` not full compiler output). Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
 
 **Re-pull after each batch completes:** After all selected issues in the current batch reach a terminal state (fixed/blocked/not_repro/skipped), **always re-pull from PumpUI before showing the next batch**. This is critical because:
 - A fix for one obj may resolve build breaks in other objs (shared root cause)
@@ -224,7 +233,7 @@ Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`
 
 #### Step A: Collect Results + Fill Slots (parallel where possible)
 
-Collect all completed agent results first. Then fill slots — investigators and GN check can be dispatched in parallel:
+Collect all completed agent results first. **Print a status line for each result** using progress-display-skill.md event prefixes, then fill slots — investigators and GN check can be dispatched in parallel:
 
 | Agent | Status | Action |
 |-------|--------|--------|
@@ -267,14 +276,14 @@ All slots idle + queue empty + all issues in current phase terminal → phase tr
 
 #### Step D: Loop
 
-Wait for any agent to complete. After all agents in current batch finish, re-pull from PumpUI (Spawn Puller → diff against state → update issue statuses). Then return to Issue Selection to show next batch with fresh data.
+Wait for any agent to complete. After all agents in current batch finish, print `🔄 Re-polling PumpUI (batch complete)...`, then re-pull from PumpUI (Spawn Puller → diff against state → update issue statuses). Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection to show next batch with fresh data.
 
 ## Commit Staging
 
 **Dry-run:** Print `[DRY RUN] Would commit: "Pump Sheriff: ${fix_summary}" (files: ${files_changed})` and skip.
 
 1. Read notes → extract `files_changed`, `fix_summary`.
-2. Run `git diff --name-only`. If no changes, mark issue `"failed"` (reason: no_changes), free the slot, and **skip Reviewer dispatch and commit**.
+2. Run `git diff --name-only`. If no changes, print `⚠ ${ISSUE_KEY} returned 'fixed' but no uncommitted changes found — fixer may have failed silently`, mark issue `"failed"` (reason: no_changes), free the slot, and **skip Reviewer dispatch and commit**.
 3. **Build verification:** For single-file fixes, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja`. For multi-file or test failures: run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` directly. Fail → **rollback** changes with `git checkout -- <files_changed>`, re-queue issue.
 4. **If `.gn`/`.gni` files in `files_changed`:** Run `gn check out/${OUT_DIR}`. Fail → re-queue.
 5. **Path safety validation (CRITICAL):** For every path in `files_changed`:
@@ -299,7 +308,7 @@ Wait for any agent to complete. After all agents in current batch finish, re-pul
 
 6. **Spawn Reviewer** with timeout `${TIMEOUT_REVIEWER}` minutes (from config `fixer.timeouts.reviewerMinutes`). On `approved` → proceed to step 7. On `rejected` → re-queue with feedback (max `${MAX_ATTEMPTS}`). On timeout → re-queue.
 7. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
-8. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
+8. Print prominently: `🔔 Committed: ${ISSUE_KEY} — "${fix_summary}" (push when ready: git push origin ${BRANCH})`
 9. Update state, log, write metrics. Increment `fixes_since_last_gn_check`. Add issue key to `committed_since_last_gn_check`.
 10. **Update fix knowledge base:** Append the successful fix pattern to `.antlia/cache/fix_knowledge.json` for future reference:
 
@@ -368,9 +377,9 @@ PYEOF
 
 ## Blocked Issues
 
-Display: `⚠ Blocked: ${ISSUE_KEY} (${ATTEMPTS} attempts)` + last feedback.
+Display: `⚠ Blocked: ${ISSUE_KEY} (${ATTEMPTS}/${MAX_ATTEMPTS} attempts)` + last feedback.
 
-`AskUserQuestion`: Skip / Retry with guidance / I'll fix it manually.
+`AskUserQuestion`: "Issue blocked after ${ATTEMPTS}/${MAX_ATTEMPTS} attempts. What next?" — Skip / Retry with guidance / I'll fix it manually.
 
 ## Security
 

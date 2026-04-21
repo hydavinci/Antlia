@@ -80,6 +80,7 @@ If output contains "no work to do", the binary is current — skip build. Otherw
 
 **If Build target is non-empty**, use it as the test binary:
 
+    Print: `▶ Building ${BUILD_TARGET}...`
     autoninja -C out/${OUT_DIR} ${BUILD_TARGET}
 
 **Otherwise**, infer the test binary from the issue details:

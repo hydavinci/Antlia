@@ -67,6 +67,10 @@ Repeat until no errors remain. **Maximum 5 iterations** — if not clean after 5
 
 ## Step 5: Return
 
+Print a status line before returning:
+- If clean: `✔ GN check clean` (or `✔ GN check clean — fixed ${FILE_COUNT} files` if errors were found and resolved)
+- If failed: `⚠ GN check still failing after ${ITERATIONS} iterations. Remaining errors:` followed by first 5 lines of last `gn check` output.
+
 Return a JSON object as your final message (no other text after it):
 
     { "status": "clean" | "failed", "files_changed": ["path/to/file"] }

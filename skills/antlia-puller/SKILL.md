@@ -102,13 +102,13 @@ try:
     with open(repo_root + '/.antlia/bb_items.json') as f:
         bb_raw = json.load(f)
 except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
-    print('error: failed to parse bb_items.json (curl may have failed): ' + str(e))
+    print('error: failed to parse build-break response from PumpUI (curl may have failed): ' + str(e))
     sys.exit(1)
 try:
     with open(repo_root + '/.antlia/tf_items.json') as f:
         tf_raw = json.load(f)
 except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
-    print('error: failed to parse tf_items.json (curl may have failed): ' + str(e))
+    print('error: failed to parse test-failure response from PumpUI (curl may have failed): ' + str(e))
     sys.exit(1)
 
 if bb_raw is not None and 'items' not in bb_raw:

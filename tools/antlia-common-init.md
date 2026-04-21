@@ -8,7 +8,7 @@ This reference defines the common initialization steps shared by all Antlia suba
 REPO_ROOT=$(git rev-parse --show-toplevel)
 ```
 
-If this fails, tell the user: "Not inside a git repository." and stop.
+If this fails, tell the user: "Error: Not inside a git repository. Run this command from within your Edge source tree." and stop.
 
 ## Plugin Path Resolution
 
@@ -19,7 +19,7 @@ if [ -z "$PLUGIN_DIR" ]; then
 fi
 ```
 
-If `PLUGIN_DIR` is empty, tell the user: "Could not locate Antlia plugin directory." and stop.
+If `PLUGIN_DIR` is empty, tell the user: "Error: Could not locate Antlia plugin directory. Ensure the plugin is installed via `claude --plugin-dir /path/to/Antlia`." and stop.
 
 Derived paths:
 
@@ -206,7 +206,7 @@ PUMP_TOKEN=$(az account get-access-token \
 set -x
 ```
 
-If either token is empty, tell the user: "Token fetch failed. Please run `az login`." and stop.
+If either token is empty, tell the user: "Error: AAD token fetch failed. Run `az login` and try again." and stop.
 
 ## File Write Safety
 

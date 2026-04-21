@@ -84,6 +84,7 @@ Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
 **If Build target is non-empty**, use it directly:
 
+    Print: `▶ Building ${BUILD_TARGET}...`
     autoninja -C out/${OUT_DIR} ${BUILD_TARGET}
 
 **Otherwise**, infer the build target from the issue details and build:

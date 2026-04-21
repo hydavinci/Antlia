@@ -28,10 +28,15 @@ Use consistent single-character prefixes, 2-space indent:
 
 ```
   ▶ Spawning Investigator: chrome/browser/BuildBreak_1
+  ▶ Building browser_tests...
   ◀ Investigator returned: reproduced
   ⚡ Fast-path: TestFailure_2 → fix queue (formatting)
   ✔ Committed: TestFailure_2 — added missing include (3 files)
-  ⚠ Blocked: BuildBreak_3 (3 attempts)
+  ✔ Build complete (42s)
+  ⚠ Blocked: BuildBreak_3 (3/3 attempts) — type conversion error
+  ⚠ Flaky: EdgeToolbarViewTest.VerifyLayout (1/3 pass) — skipped
+  🔄 Re-polling PumpUI (batch complete)...
+  🔄 Refreshing AAD tokens...
 ```
 
 ## Status Line
@@ -42,14 +47,14 @@ Print after key state changes (dispatch cycle, commit, completion):
 📊 12 total · 4 fixed · 1 skipped · 1 blocked · 6 pending
 ```
 
-Skip if state.json doesn't exist yet.
+`📊` = stats rollup after state changes. Skip if state.json doesn't exist yet.
 
 ## Dispatch Status
 
 One line at the top of each dispatch cycle:
 
 ```
-[C3 | 01:23:45] build_break — 2/5 inv · 1 fix · 1 rev · Q: 3
+[C3 | 01:23:45] build_break — 2/5 inv · 1 fix · 1 rev · Q: 3 · clusters: 2
 ```
 
 No multi-line dashboards. No boxes.
@@ -64,11 +69,29 @@ One line:
 
 ## Errors
 
-Plain text, no special formatting:
+Plain text with actionable guidance — always tell user WHAT happened and WHAT TO DO:
 
 ```
 Error: AAD token fetch failed. Run `az login` and try again.
-Error: Puller returned: connection timeout
+Error: PumpUI unreachable after 5 retries. Check network or PumpUI status.
+Error: Build still failing after fix — re-investigating with full analysis.
+```
+
+## Agent Result Messages
+
+When collecting agent results, print clear status to keep user informed:
+
+```
+  ◀ Investigator: ${ISSUE_KEY} reproduced — root cause: ${ROOT_CAUSE_SUMMARY_FIRST_50_CHARS}
+  ◀ Investigator: ${ISSUE_KEY} not reproducible — may be resolved upstream
+  ◀ Builder: ${ISSUE_KEY} fixed — ${FIX_SUMMARY} (${FILE_COUNT} files)
+  ◀ Builder: ${ISSUE_KEY} failed (build_failure) — fix broke compilation, blocking
+  ◀ Builder: ${ISSUE_KEY} failed (test_still_failing) — re-investigating
+  ◀ Reviewer: ${ISSUE_KEY} approved (${SCORE}/100, ${CONFIDENCE} confidence)
+  ◀ Reviewer: ${ISSUE_KEY} rejected (${SCORE}/100) — ${MUST_FIX_COUNT} must-fix issues
+  ⚠ ${ISSUE_KEY} already assigned to ${FULL_NAME} — skipped
+  ⚠ ${ISSUE_KEY} fast-path failed — re-investigating with full analysis
+  ⚠ Cluster ${CLUSTER_ID} investigation failed — investigating ${MEMBER_COUNT} members individually
 ```
 
 ## User Interaction
