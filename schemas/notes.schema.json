@@ -16,6 +16,7 @@
     "attempt": { "type": "integer", "minimum": 1 },
     "error_output": { "type": "string" },
     "fast_path_failed": { "type": "boolean", "description": "Set to true when a fast-path fix failed and needs full investigation" },
-    "gn_files_modified": { "type": "boolean", "description": "Set to true when fix modified .gn/.gni files" }
+    "gn_files_modified": { "type": "boolean", "description": "Set to true when fix modified .gn/.gni files" },
+    "failure_mode": { "type": ["string", "null"], "enum": ["build_failure", "test_still_failing", null], "description": "Specific failure mode to help Sheriff decide retry strategy" }
   }
 }

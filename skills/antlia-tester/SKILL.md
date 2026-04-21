@@ -36,9 +36,45 @@ Only load if needed:
 - `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
 - `DEPUTY_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/deputy.md` exists
 
+**Load fix knowledge base (if available):**
+
+```bash
+KB_PATH=${REPO_ROOT}/.antlia/cache/fix_knowledge.json
+if [ -f "${KB_PATH}" ]; then
+    FIX_KNOWLEDGE=$(vpython3 << PYEOF
+import json
+error_category = 'unknown'
+try:
+    with open('${REPO_ROOT}/.antlia/pull_result.json') as f:
+        pr = json.load(f)
+    for item in pr.get('test_failures', []):
+        if item.get('uniqueLookup', '').lower() == '${ISSUE_KEY}'.lower():
+            error_category = item.get('build_target_hint', {}).get('error_category', 'unknown')
+            break
+except Exception:
+    pass
+
+with open('${KB_PATH}') as f:
+    kb = json.load(f)
+matches = [p for p in kb.get('patterns', []) if p.get('error_category') == error_category]
+if matches:
+    print(json.dumps(matches[:5], indent=2))
+else:
+    print('')
+PYEOF
+)
+fi
+```
+
+If `FIX_KNOWLEDGE` is non-empty, use it as reference context for the fix step.
+
 ## Step 2: Reproduce
 
-**If investigation findings are available**, skip reproduction — proceed to Step 3 (Fix).
+**If investigation findings are available** AND reproduced == true, skip reproduction — proceed to Step 3 (Fix). Use build-once optimization: check if the test binary is already up-to-date:
+
+    ninja -n -C out/${OUT_DIR} ${BUILD_TARGET} 2>&1 | tail -1
+
+If output contains "no work to do", the binary is current — skip build. Otherwise rebuild before running tests.
 
 **If the INVESTIGATION_BLOCK is empty**, reproduce the issue yourself:
 
@@ -67,6 +103,12 @@ Diagnose why the test fails. Common causes during a pump:
 
 Apply a minimal fix. Run the test again to confirm it passes.
 
+**Cluster verification:** If `CLUSTER_TEST_FILTER` is provided (multiple tests in cluster), after fixing the representative test, verify ALL cluster tests in one run:
+
+    out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${CLUSTER_TEST_FILTER}
+
+Where `CLUSTER_TEST_FILTER` = all test names joined by `:` (e.g. `"Test1.Case1:Test2.Case2:Test3.Case3"`). If any test still fails after fix, report which tests remain failing in notes.
+
 **Fast-path fallback:** If this was a fast-path fix and the test still fails after your fix attempt, set `"fast_path_failed": true` in notes and return `{"status": "failed", "reason": "fast_path_failed"}`. Sheriff will re-queue the issue for full investigation instead of retrying the same approach.
 
 **Batch fix for same-pattern errors:** When multiple test failures have the same root cause, fix the first, identify the pattern, then apply in bulk to all remaining.
@@ -80,6 +122,11 @@ Apply a minimal fix. Run the test again to confirm it passes.
 Before returning, write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json` with fields: `issue_key`, `issue_slug`, `issue_type` ("test_failure"), `branch`, `reproduced` (bool), `fix_summary` (string), `files_changed` (array), `approach` (string), `reviewer_feedback` (array, default []), `attempt` (${ATTEMPT_NUMBER}), `gn_files_modified` (bool — true if any `.gn`/`.gni` files were changed).
 
 If investigation findings were present, set `"reproduced": true` and copy `"error_output"` from investigation.
+
+**When returning `"failed"`**, also set `failure_mode` to help Sheriff decide retry strategy:
+- `"build_failure"` — if fix broke compilation (autoninja failed after applying fix)
+- `"test_still_failing"` — if fix applied successfully but test still fails
+- `"fast_path_failed"` is indicated by the existing `fast_path_failed: true` field
 
 ## Step 6: Return
 

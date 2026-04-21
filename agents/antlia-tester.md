@@ -15,6 +15,11 @@ Retry context path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json (read for revi
 ${BATCHED_ISSUES}
 If non-empty, fix all in one build cycle. Verify all tests pass.
 
+=== CLUSTER TESTS ===
+${CLUSTER_TEST_FILTER}
+If non-empty, after fixing the representative test, verify ALL cluster tests pass
+using combined gtest_filter: --gtest_filter=${CLUSTER_TEST_FILTER}
+
 === INVESTIGATION ===
 Investigation path: ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json
 If this file exists, read it and skip reproduction. Otherwise, reproduce from scratch.

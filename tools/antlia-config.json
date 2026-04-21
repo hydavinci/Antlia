@@ -61,9 +61,17 @@
       "redefinition": ["redefinition", "already defined"],
       "static_assert": ["static_assert"],
       "incomplete_type": ["incomplete type"],
-      "ambiguous": ["ambiguous"]
+      "ambiguous": ["ambiguous"],
+      "assertion_failure": ["ASSERT_TRUE", "ASSERT_FALSE", "ASSERT_EQ", "EXPECT_TRUE", "EXPECT_EQ", "Expected:", "Actual:"],
+      "null_pointer": ["null pointer", "nullptr", "NULL dereference", "access violation"],
+      "timeout_failure": ["timed out", "timeout", "deadline exceeded"],
+      "policy_test": ["policy", "PolicyTest", "PolicyMap"]
     },
     "fastPathCategories": ["format_check", "source_scan"],
+    "testFailureFastPathPatterns": [
+      { "pattern": "Formatting Checks", "action": "format_fix" },
+      { "pattern": "PRESUBMIT", "action": "presubmit_fix" }
+    ],
     "description": "Error pattern classification for pre-dispatch clustering and fast-path routing"
   },
 
@@ -84,6 +92,7 @@
   "fixer": {
     "gnCheckBatchThreshold": 3,
     "maxParallelWorkers": 10,
+    "maxParallelTesters": 2,
     "maxAttemptsBeforeBlocked": 3,
     "timeouts": {
       "investigatorMinutes": 30,

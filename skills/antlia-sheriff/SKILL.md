@@ -20,7 +20,7 @@ Write `.antlia/state.json` atomically using file locking: `flock ${REPO_ROOT}/.a
 | Puller | `agents/antlia-puller.md` | On-demand |
 | Investigator | `agents/antlia-investigator.md` | Up to N parallel |
 | Builder | `agents/antlia-builder.md` | 1 at a time |
-| Tester | `agents/antlia-tester.md` | 1 at a time |
+| Tester | `agents/antlia-tester.md` | Up to `${MAX_PARALLEL_TESTERS}` parallel (different binaries use separate out dirs; same-binary tests serial) |
 | Reviewer | `agents/antlia-reviewer.md` | Max `${MAX_PARALLEL}` concurrent |
 | GN | `agents/antlia-gn.md` | One-time / batch |
 
@@ -65,6 +65,7 @@ Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-d
     print(f'TIMEOUT_INVESTIGATOR={c[\"fixer\"][\"timeouts\"][\"investigatorMinutes\"]}')
     print(f'TIMEOUT_BUILDER={c[\"fixer\"][\"timeouts\"][\"builderMinutes\"]}')
     print(f'TIMEOUT_TESTER={c[\"fixer\"][\"timeouts\"][\"testerMinutes\"]}')
+    print(f'MAX_PARALLEL_TESTERS={c[\"fixer\"].get(\"maxParallelTesters\", 2)}')
     print(f'TOKEN_REFRESH_THRESHOLD={c[\"authentication\"][\"tokenRefreshThresholdMinutes\"]}')
     ")
 
@@ -134,7 +135,16 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Phase transition:** When all build breaks are terminal, check `fetched_at` in `pull_result.json` — reuse test_failures data if <15 minutes old. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
 
-**Test failure phase:** Group pending test failures by test binary (from `build_target_hint.target`). Show top 4 via `AskUserQuestion` (multiSelect). Same format — label = binary + count, description = actual error type (strip paths).
+**Test failure phase:** Group pending test failures in two levels for finer-grained selection:
+
+1. First group by test binary (from `build_target_hint.target`).
+2. Within each binary, sub-group by **test suite** — extract suite name from the test name by splitting on `"."` and taking the first part (e.g. `"EdgeToolbarViewTest.VerifyLayout"` → suite `"EdgeToolbarViewTest"`).
+
+Show top 4 via `AskUserQuestion` (multiSelect). Each option:
+- If binary has only 1 suite with failures: label = `"browser_tests (5 failures)"`, description = suite name + actual error type
+- If binary has multiple suites: label = `"browser_tests::EdgeToolbarViewTest (12 failures)"`, description = actual error type (strip paths)
+
+This allows users to select at test suite granularity when a binary has diverse failures, while keeping simple display when all failures are in one suite.
 
 **Completion:** When both build breaks and test failures are all terminal → termination.
 
@@ -181,12 +191,13 @@ Collect all completed agent results first. Then fill slots — investigators and
 
 | Agent | Status | Action |
 |-------|--------|--------|
-| Investigator | `reproduced` | **If cluster representative:** copy investigation file to all cluster members (write identical `.antlia/investigation/${MEMBER_SLUG}.json` for each member, updating `issue_key`/`issue_slug` fields). Add ALL cluster members to `fix_queue`. Mark cluster status `"investigated"`. |
+| Investigator | `reproduced` | **If cluster representative:** copy investigation file to all cluster members (write identical `.antlia/investigation/${MEMBER_SLUG}.json` for each member, updating `issue_key`/`issue_slug` fields). Add ALL cluster members to `fix_queue`. Mark cluster status `"investigated"`. **Cross-binary check:** After writing investigation, extract primary symbol from `culprit_commits`. Check if other pending clusters (in different binaries) share the same `(error_category, symbol)` pair. If match found, copy `culprit_commits` and `root_cause_summary` to matched cluster's representative investigation file — matched clusters skip their own semantic search. |
 | Investigator | `reproduced` (non-cluster) | Add to `fix_queue` |
 | Investigator | `not_repro` | Mark `not_repro`. If cluster representative, mark ALL members `not_repro`. |
+| Investigator | `flaky` | Mark `flaky` (terminal state). If cluster representative, mark ALL members `flaky`. Print `⚠ Flaky: ${TEST_NAME} (${flaky_pass_rate} pass)`. Do not retry. |
 | Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked`. If cluster representative fails, fall back to investigating members individually. |
 | Builder/Tester | `fixed` | → Commit Staging (verify build + GN check BEFORE spawning Reviewer) |
-| Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. If `fast_path_failed: true` AND issue has NOT already been through full investigation: delete `.antlia/investigation/${ISSUE_SLUG}.json` and fall back to full investigation. If already investigated or not fast-path: retry (max `${MAX_ATTEMPTS}`) or mark `blocked` |
+| Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. Check `failure_mode`: **`"build_failure"`** → fix broke compilation, block immediately (no retries). **`"test_still_failing"`** → fix didn't work, retry with full investigation (delete prior investigation, re-investigate). **`"fast_path_failed"`** → if not already fully investigated, delete investigation and fall back to full investigation; if already investigated, retry or block. **`null`/missing** → retry (max `${MAX_ATTEMPTS}`) or `blocked`. |
 | Reviewer | `approved` | → Commit Staging |
 | Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
 
@@ -194,7 +205,15 @@ Collect all completed agent results first. Then fill slots — investigators and
 
 **Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. Pass cluster metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (which includes build verification, GN check, and Reviewer dispatch). Pass → commit. Fail → re-queue.
 
-**Fast-path:** Formatting, SourceScan, and other `fastPathCategories` from `errorClassification` config → skip Investigator, add to `fix_queue`. Also: simple compiler errors with existing investigation → skip Investigator.
+**Test failures (parallel Tester):** When dispatching Testers for different test binaries, assign each Tester a separate out directory to avoid build conflicts:
+- Tester slot 0 → `out/${OUT_DIR}` (primary, already built)
+- Tester slot 1+ → `out/${OUT_DIR}_tester${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_tester${SLOT}` for hardlink copy, then `autoninja`)
+
+**Same-binary** tests MUST still be serial (shared obj files). **Different-binary** tests CAN be parallel (independent build graphs). Max parallel testers = `${MAX_PARALLEL_TESTERS}` from config. Pass `OUT_DIR=${TESTER_OUT_DIR}` to the Tester agent template.
+
+When dispatching a Tester for a cluster, also pass `CLUSTER_TEST_FILTER` — all test names in the cluster joined by `:` (e.g. `"Test1.Case1:Test2.Case2:Test3.Case3"`) — so the Tester can verify ALL cluster tests in one run after fixing.
+
+**Fast-path:** Formatting, SourceScan, and other `fastPathCategories` from `errorClassification` config → skip Investigator, add to `fix_queue`. For test failures, also check `testFailureFastPathPatterns` from config. Simple compiler errors with existing investigation → skip Investigator.
 
 **Investigators:** Fill remaining slots. **Spawn one Investigator per cluster** (using the representative issue), not one per individual issue. For single-issue clusters (or unclustered issues), spawn normally. Spawn all in one message.
 

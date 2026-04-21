@@ -28,6 +28,8 @@
     "suggested_fix_direction": { "type": "string" },
     "cluster_id": { "type": "string", "description": "Cluster key (obj_target::error_category) if investigating on behalf of a cluster" },
     "cluster_members": { "type": "array", "items": { "type": "string" }, "description": "Issue keys of all cluster members" },
-    "cluster_fix_pattern": { "type": "string", "description": "Fix pattern applicable to all cluster members" }
+    "cluster_fix_pattern": { "type": "string", "description": "Fix pattern applicable to all cluster members" },
+    "flaky": { "type": "boolean", "description": "True if test showed intermittent pass/fail behavior" },
+    "flaky_pass_rate": { "type": "string", "description": "Pass rate during flaky detection, e.g. 1/3" }
   }
 }

@@ -183,13 +183,20 @@ For test failures (`ISSUE_TYPE = "test_failure"`):
 
     autoninja -C out/${OUT_DIR} <test_binary>
 
-  Then run the failing test:
-
-    out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name>
-
   Extract test_binary and test_name from the issue details in `ISSUE_JSON`.
-  - If the test PASSES: write not-repro findings and return `"not_repro"`.
-  - If the test FAILS: capture the full error output and proceed to Step 5.
+
+  **Flaky test detection:** Run the failing test 3 times to distinguish deterministic failures from flaky tests:
+
+    PASS_COUNT=0
+    FAIL_COUNT=0
+    for i in 1 2 3; do
+      out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name>
+      if [ $? -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
+    done
+
+  - If all 3 PASS: write not-repro findings and return `"not_repro"`.
+  - If all 3 FAIL: deterministic failure. Capture the full error output and proceed to Step 5.
+  - If mixed results (some pass, some fail): **flaky test detected**. Write investigation findings with `"reproduced": false, "flaky": true, "flaky_pass_rate": "${PASS_COUNT}/3"` and return `{ "status": "flaky", "notes_path": "..." }`. Do NOT proceed to investigation — flaky tests should be handled separately (disabled or tracked), not investigated for upstream root cause.
 
 ## Step 5: Investigate
 

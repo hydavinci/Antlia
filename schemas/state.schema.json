@@ -65,8 +65,8 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": ["pending", "in_progress", "fixed", "not_repro", "blocked", "skipped", "skip-already-assigned", "api-error"],
-            "description": "Lifecycle: pending → in_progress → fixed|not_repro|blocked|skipped"
+            "enum": ["pending", "in_progress", "fixed", "not_repro", "blocked", "skipped", "skip-already-assigned", "api-error", "flaky"],
+            "description": "Lifecycle: pending → in_progress → fixed|not_repro|blocked|skipped|flaky"
           },
           "issue_type": { "type": "string", "enum": ["build_break", "test_failure"] },
           "pipeline_group": { "type": "string", "description": "Values come from pipeline-definition-map.json; not constrained to a fixed set" },
