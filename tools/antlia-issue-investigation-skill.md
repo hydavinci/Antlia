@@ -47,6 +47,54 @@ The `git antlia semantic-search-commits` command is your **primary method** for 
 - When you have a clear error message and know the failing function/symbol
 - To get a ranked list of the top 3 most relevant commits
 
+### Semantic Search Cache
+
+Before running `git antlia semantic-search-commits`, check the cache to avoid redundant API calls. Issues with the same error category, file path, and branch often share culprit commits.
+
+**Cache check:**
+
+```bash
+# Compute cache key from search parameters
+CACHE_KEY=$(vpython3 -c "
+import hashlib, json
+key = hashlib.sha256(json.dumps({
+    'branch': '${BRANCH}',
+    'error_category': '${ERROR_CATEGORY}',
+    'file_path': '${FILE_PATH}',
+    'symbol': '${SYMBOL}'
+}, sort_keys=True).encode()).hexdigest()[:16]
+print(key)
+")
+
+CACHE_DIR="${REPO_ROOT}/.antlia/cache/semantic_search"
+CACHE_FILE="${CACHE_DIR}/${CACHE_KEY}.json"
+mkdir -p "${CACHE_DIR}"
+
+# Check if cached result exists and is fresh (< 4 hours old)
+if [ -f "${CACHE_FILE}" ]; then
+    AGE_MINUTES=$(vpython3 -c "
+import json, os, time
+mtime = os.path.getmtime('${CACHE_FILE}')
+print(int((time.time() - mtime) / 60))
+")
+    if [ "$AGE_MINUTES" -lt 240 ]; then
+        echo "Cache hit: using cached semantic search results"
+        SEMANTIC_RESULTS=$(cat "${CACHE_FILE}")
+        # Skip to reviewing the cached results
+    fi
+fi
+```
+
+**Cache write (after successful search):**
+
+After `git antlia semantic-search-commits` returns results, write them to the cache:
+
+```bash
+echo "${SEMANTIC_RESULTS}" > "${CACHE_FILE}"
+```
+
+This is especially effective when multiple issues in the same cluster share the same error category and affected file — the first investigation populates the cache, subsequent ones reuse it.
+
 **How to use it:**
 
 Run `git antlia semantic-search-commits` with the following arguments:

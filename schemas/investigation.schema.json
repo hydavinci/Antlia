@@ -25,6 +25,9 @@
       }
     },
     "affected_files": { "type": "array", "items": { "type": "string" }, "description": "Files mentioned in error or modified by culprit commits" },
-    "suggested_fix_direction": { "type": "string" }
+    "suggested_fix_direction": { "type": "string" },
+    "cluster_id": { "type": "string", "description": "Cluster key (obj_target::error_category) if investigating on behalf of a cluster" },
+    "cluster_members": { "type": "array", "items": { "type": "string" }, "description": "Issue keys of all cluster members" },
+    "cluster_fix_pattern": { "type": "string", "description": "Fix pattern applicable to all cluster members" }
   }
 }

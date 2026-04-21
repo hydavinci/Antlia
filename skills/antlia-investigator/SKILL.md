@@ -209,9 +209,16 @@ e. Read the affected source files to understand the root cause.
 
 Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 
-**When reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (true), `build_target`, `error_output`, `culprit_commits` (array of {hash, author, message, relevance}), `affected_files`, `root_cause_summary`, `suggested_fix_direction`.
+**Truncate error_output at write time:** Before writing, if `error_output` exceeds 200 lines, truncate it to: first 50 lines + `"\n\n... [N lines truncated] ...\n\n"` + last 150 lines. This avoids repeated truncation on every read.
 
-**When NOT reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (false).
+**When reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (true), `build_target`, `error_output` (truncated), `culprit_commits` (array of {hash, author, message, relevance}), `affected_files`, `root_cause_summary`, `suggested_fix_direction`.
+
+**Cluster metadata (if investigating on behalf of a cluster):** If `CLUSTER_ID` and `CLUSTER_MEMBERS` were provided by the conductor, also include:
+- `cluster_id`: the cluster key (e.g. `"toolbar_view.obj::type_conversion"`)
+- `cluster_members`: array of all issue keys in this cluster
+- `cluster_fix_pattern`: a concise description of the fix pattern that applies to all cluster members (e.g. `"Add static_cast<ToolbarViewBase*> to match new upstream API"`)
+
+**When NOT reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (false). If cluster representative, also include `cluster_id` and `cluster_members` so the conductor can mark all members as not_repro.
 
 ## Step 7: Return
 

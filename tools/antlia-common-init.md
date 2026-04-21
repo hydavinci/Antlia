@@ -96,7 +96,7 @@ When spawned by the Conductor (`${SKIP_SYNC}` is `"true"` or `.antlia/state.json
 
 ## Investigation Data Loading
 
-When loading investigation findings, use the following vpython3 script to read and auto-truncate:
+When loading investigation findings, use the following vpython3 script to read them. Error output is already truncated at write time by the Investigator, so no truncation is needed here.
 
 ```bash
 INVESTIGATION_BLOCK=$(vpython3 << 'PYEOF'
@@ -113,16 +113,6 @@ except (FileNotFoundError, json.JSONDecodeError):
     print('')
     sys.exit(0)
 
-# Smart truncation for error_output
-if 'error_output' in data and data['error_output']:
-    lines = data['error_output'].split('\n')
-    if len(lines) > 200:
-        data['error_output'] = (
-            '\n'.join(lines[:50])
-            + f'\n\n... [{len(lines) - 200} lines truncated] ...\n\n'
-            + '\n'.join(lines[-150:])
-        )
-
 print(json.dumps(data))
 PYEOF
 )
@@ -130,7 +120,7 @@ PYEOF
 
 If `INVESTIGATION_BLOCK` is empty, the investigation file does not exist — proceed without it.
 
-All agents that load investigation data (Builder, Tester, Reviewer) MUST use this script. Do not implement truncation separately.
+All agents that load investigation data (Builder, Tester, Reviewer) MUST use this script.
 
 ## Retry Context
 

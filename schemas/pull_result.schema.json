@@ -21,7 +21,8 @@
             "type": "object",
             "properties": {
               "target": { "type": "string", "description": "Path-like target from uniqueLookup" },
-              "error": { "type": "string", "description": "Short error category from description" }
+              "error": { "type": "string", "description": "Short error category from description" },
+              "error_category": { "type": "string", "description": "Classified error category (e.g. type_conversion, missing_include, unknown)" }
             }
           },
           "raw": { "type": "object" }

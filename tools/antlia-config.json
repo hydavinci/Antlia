@@ -50,6 +50,37 @@
     "description": "Maximum number of lines to display in error output before truncation"
   },
 
+  "errorClassification": {
+    "categories": {
+      "type_conversion": ["cannot convert", "cannot initialize", "no viable conversion", "no matching function", "type conversion"],
+      "missing_include": ["missing include", "no such file or directory", "file not found"],
+      "undefined_reference": ["undefined reference", "undeclared identifier", "no member named", "use of undeclared"],
+      "link_error": ["lld-link", "link error", "unresolved external"],
+      "format_check": ["Formatting Checks", "clang-format"],
+      "source_scan": ["SourceScan", "PRESUBMIT"],
+      "redefinition": ["redefinition", "already defined"],
+      "static_assert": ["static_assert"],
+      "incomplete_type": ["incomplete type"],
+      "ambiguous": ["ambiguous"]
+    },
+    "fastPathCategories": ["format_check", "source_scan"],
+    "description": "Error pattern classification for pre-dispatch clustering and fast-path routing"
+  },
+
+  "cache": {
+    "semanticSearch": {
+      "enabled": true,
+      "ttlMinutes": 240,
+      "description": "Cache semantic search results; key = hash(branch + error_category + file_path + symbol)"
+    },
+    "fixKnowledge": {
+      "enabled": true,
+      "maxPatterns": 50,
+      "description": "Historical fix pattern knowledge base, sorted by success_count"
+    },
+    "description": "Caching configurations for investigation and fix workflows"
+  },
+
   "fixer": {
     "gnCheckBatchThreshold": 3,
     "maxParallelWorkers": 10,

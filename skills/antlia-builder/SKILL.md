@@ -38,6 +38,40 @@ Only load these if needed:
 - `AUTOGN_SKILL` — only if OUT_DIR is empty
 - `SHERIFF_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/sheriff.md` exists
 
+**Load fix knowledge base (if available):**
+
+```bash
+KB_PATH=${REPO_ROOT}/.antlia/cache/fix_knowledge.json
+if [ -f "${KB_PATH}" ]; then
+    FIX_KNOWLEDGE=$(vpython3 << PYEOF
+import json
+# Read error_category for this issue from pull_result
+error_category = 'unknown'
+try:
+    with open('${REPO_ROOT}/.antlia/pull_result.json') as f:
+        pr = json.load(f)
+    for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
+        if item.get('uniqueLookup', '').lower() == '${ISSUE_KEY}'.lower():
+            error_category = item.get('build_target_hint', {}).get('error_category', 'unknown')
+            break
+except Exception:
+    pass
+
+# Filter knowledge base for matching error_category
+with open('${KB_PATH}') as f:
+    kb = json.load(f)
+matches = [p for p in kb.get('patterns', []) if p.get('error_category') == error_category]
+if matches:
+    print(json.dumps(matches[:5], indent=2))
+else:
+    print('')
+PYEOF
+)
+fi
+```
+
+If `FIX_KNOWLEDGE` is non-empty, use it as reference context: "Historical fix patterns for similar `${error_category}` errors:" followed by the matched patterns. These are proven fix approaches — prefer them when the current error matches a known pattern.
+
 Wiki files are optional runtime knowledge bases placed by the user.
 
 Follow the coding standards in EDGE_DOWNSTREAM_STYLE.

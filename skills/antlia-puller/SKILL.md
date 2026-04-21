@@ -177,7 +177,15 @@ def classify_platform(item, current_platform):
                 break
     return current_platform in canonical
 
-# Extract build target hint from raw item fields
+# Load error classification categories from config
+try:
+    with open(plugin_refs + '/antlia-config.json') as f:
+        _cfg = json.load(f)
+    ERROR_CATEGORIES = _cfg.get('errorClassification', {}).get('categories', {})
+except Exception:
+    ERROR_CATEGORIES = {}
+
+# Extract build target hint from raw item fields, with error category classification
 def extract_target_hint(item):
     desc = item.get('description', '') or item.get('errorMessage', '')
 
@@ -191,21 +199,28 @@ def extract_target_hint(item):
             obj_target = parts[1]
 
     error_hint = ''
+    error_category = 'unknown'
     error_src = (desc or '').lower()
-    for pattern in ['cannot initialize', 'cannot convert', 'type conversion',
-                     'no matching function', 'no viable conversion',
-                     'undeclared identifier', 'undefined reference', 'no member named',
-                     'missing include', 'link error', 'Formatting Checks',
-                     'SourceScan', 'PRESUBMIT', 'redefinition',
-                     'incomplete type', 'ambiguous', 'static_assert',
-                     'expanded from']:
-        if pattern.lower() in error_src:
-            error_hint = pattern
+
+    # Classify error using config-driven categories
+    for category, patterns in ERROR_CATEGORIES.items():
+        for pattern in patterns:
+            if pattern.lower() in error_src:
+                error_hint = pattern
+                error_category = category
+                break
+        if error_category != 'unknown':
             break
+
+    # Fallback: use first 60 chars of description if no pattern matched
     if not error_hint:
         error_hint = desc[:60].strip()
 
-    return {'target': obj_target, 'error': error_hint}
+    return {
+        'target': obj_target,
+        'error': error_hint,
+        'error_category': error_category,
+    }
 
 # Build output lists
 def classify_item(item):

@@ -138,15 +138,42 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Completion:** When both build breaks and test failures are all terminal → termination.
 
+### Pre-Dispatch Clustering
+
+After issue selection (or auto-selection), cluster all selected pending issues by `(obj_target, error_category)` before entering the dispatch cycle. This reduces redundant investigations — issues with the same obj AND same error category likely share a root cause.
+
+**Clustering algorithm:**
+
+1. For each selected issue, read `build_target_hint.target` and `build_target_hint.error_category` from `pull_result.json`.
+2. Group issues into clusters keyed by `"${obj_target}::${error_category}"` (e.g. `"toolbar_view.obj::type_conversion"`).
+3. For each cluster with >1 member, pick the **representative issue** — the one whose `description` is longest (most diagnostic detail).
+4. Write cluster mapping to `state.json` under `"clusters"` key:
+
+```json
+"clusters": {
+  "toolbar_view.obj::type_conversion": {
+    "representative": "issue_key_abc",
+    "members": ["issue_key_abc", "issue_key_def", "issue_key_ghi"],
+    "error_category": "type_conversion",
+    "obj_target": "toolbar_view.obj",
+    "status": "pending"
+  }
+}
+```
+
+5. Single-member clusters are treated normally (no special handling).
+
+**UI is unchanged:** Users still see obj-grouped options via `AskUserQuestion`. Clustering is internal to the dispatch layer.
+
 ### Dispatch Cycle
 
 Increment `cycle_count` in state (starts at 0). Set `session_start_time` on first cycle if not already set.
 
 **Progress header:** At the start of each dispatch cycle, print:
 ```
-[C${cycle_count} | ${ELAPSED}] ${PHASE} — ${INV_COUNT} inv · ${FIX_COUNT} fix · ${REV_COUNT} rev · Q: ${QUEUE_SIZE}
+[C${cycle_count} | ${ELAPSED}] ${PHASE} — ${INV_COUNT} inv · ${FIX_COUNT} fix · ${REV_COUNT} rev · Q: ${QUEUE_SIZE} · clusters: ${CLUSTER_COUNT}
 ```
-Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`/`REV_COUNT` = busy slots by agent_type, `QUEUE_SIZE` = fix_queue length.
+Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`/`REV_COUNT` = busy slots by agent_type, `QUEUE_SIZE` = fix_queue length, `CLUSTER_COUNT` = number of active clusters.
 
 #### Step A: Collect Results + Fill Slots (parallel where possible)
 
@@ -154,9 +181,10 @@ Collect all completed agent results first. Then fill slots — investigators and
 
 | Agent | Status | Action |
 |-------|--------|--------|
-| Investigator | `reproduced` | Add to `fix_queue` |
-| Investigator | `not_repro` | Mark `not_repro` |
-| Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked` |
+| Investigator | `reproduced` | **If cluster representative:** copy investigation file to all cluster members (write identical `.antlia/investigation/${MEMBER_SLUG}.json` for each member, updating `issue_key`/`issue_slug` fields). Add ALL cluster members to `fix_queue`. Mark cluster status `"investigated"`. |
+| Investigator | `reproduced` (non-cluster) | Add to `fix_queue` |
+| Investigator | `not_repro` | Mark `not_repro`. If cluster representative, mark ALL members `not_repro`. |
+| Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked`. If cluster representative fails, fall back to investigating members individually. |
 | Builder/Tester | `fixed` | → Commit Staging (verify build + GN check BEFORE spawning Reviewer) |
 | Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. If `fast_path_failed: true` AND issue has NOT already been through full investigation: delete `.antlia/investigation/${ISSUE_SLUG}.json` and fall back to full investigation. If already investigated or not fast-path: retry (max `${MAX_ATTEMPTS}`) or mark `blocked` |
 | Reviewer | `approved` | → Commit Staging |
@@ -164,11 +192,11 @@ Collect all completed agent results first. Then fill slots — investigators and
 
 #### Step B: Fill Slots + GN Check (parallel)
 
-**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. After Builder returns `"fixed"`, proceed to **Commit Staging** (which includes build verification, GN check, and Reviewer dispatch). Pass → commit. Fail → re-queue.
+**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. Pass cluster metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (which includes build verification, GN check, and Reviewer dispatch). Pass → commit. Fail → re-queue.
 
-**Fast-path:** Formatting, SourceScan, simple compiler errors, existing investigation → skip Investigator, add to `fix_queue`.
+**Fast-path:** Formatting, SourceScan, and other `fastPathCategories` from `errorClassification` config → skip Investigator, add to `fix_queue`. Also: simple compiler errors with existing investigation → skip Investigator.
 
-**Investigators:** Fill remaining slots. Spawn all in one message.
+**Investigators:** Fill remaining slots. **Spawn one Investigator per cluster** (using the representative issue), not one per individual issue. For single-issue clusters (or unclustered issues), spawn normally. Spawn all in one message.
 
 **GN Check (async):** Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). When counter reaches threshold, read notes for all committed issues — if notes file is missing for any issue, assume GN check is needed (safe default). **Only run `gn check` if any has `gn_files_modified: true` or notes are missing.** Can run in parallel with investigator dispatch.
 
@@ -195,6 +223,68 @@ Wait for any agent. Check re-pull timer.
 7. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
 8. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
 9. Update state, log, write metrics. Increment `fixes_since_last_gn_check`. Add issue key to `committed_since_last_gn_check`.
+10. **Update fix knowledge base:** Append the successful fix pattern to `.antlia/cache/fix_knowledge.json` for future reference:
+
+```bash
+mkdir -p ${REPO_ROOT}/.antlia/cache
+vpython3 << PYEOF
+import json, os
+
+kb_path = '${REPO_ROOT}/.antlia/cache/fix_knowledge.json'
+notes_path = '${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json'
+
+try:
+    with open(notes_path) as f:
+        notes = json.load(f)
+except Exception:
+    exit(0)  # No notes, skip
+
+kb = {"patterns": []}
+if os.path.exists(kb_path):
+    try:
+        with open(kb_path) as f:
+            kb = json.load(f)
+    except Exception:
+        kb = {"patterns": []}
+
+# Read error_category from pull_result if available
+error_category = 'unknown'
+try:
+    with open('${REPO_ROOT}/.antlia/pull_result.json') as f:
+        pr = json.load(f)
+    for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
+        if item.get('uniqueLookup', '').lower() == '${ISSUE_KEY}'.lower():
+            error_category = item.get('build_target_hint', {}).get('error_category', 'unknown')
+            break
+except Exception:
+    pass
+
+# Deduplicate: if same error_category + similar fix_summary exists, increment success_count
+merged = False
+for p in kb['patterns']:
+    if p.get('error_category') == error_category and p.get('fix_summary') == notes.get('fix_summary', ''):
+        p['success_count'] = p.get('success_count', 1) + 1
+        merged = True
+        break
+
+if not merged:
+    kb['patterns'].append({
+        'error_category': error_category,
+        'error_sample': (notes.get('error_output', '') or '')[:100],
+        'fix_summary': notes.get('fix_summary', ''),
+        'files_changed': notes.get('files_changed', []),
+        'approach': notes.get('approach', ''),
+        'success_count': 1,
+    })
+
+# Keep top 50 by success_count
+kb['patterns'].sort(key=lambda x: x.get('success_count', 0), reverse=True)
+kb['patterns'] = kb['patterns'][:50]
+
+with open(kb_path, 'w') as f:
+    json.dump(kb, f, indent=2)
+PYEOF
+```
 
 **Never push.** Human pushes.
 
