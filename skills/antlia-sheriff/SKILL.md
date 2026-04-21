@@ -149,7 +149,14 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Phase order:** Fix GN errors first (already done in GN Check Phase), then build breaks, then test failures.
 
-**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths from the error message and show the diagnostic (e.g. `"cannot convert 'EdgeToolbarViewBase' to 'ToolbarViewBase'"` not `"C:\src\edge\browser\ui\toolbar_view.cc:123: cannot convert..."`). Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round. After batch resolves, show next top 4. Repeat until all build breaks are terminal (fixed/blocked/not_repro/skipped).
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths from the error message and show the diagnostic (e.g. `"cannot convert 'EdgeToolbarViewBase' to 'ToolbarViewBase'"` not `"C:\src\edge\browser\ui\toolbar_view.cc:123: cannot convert..."`). Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
+
+**Re-pull after each batch completes:** After all selected issues in the current batch reach a terminal state (fixed/blocked/not_repro/skipped), **always re-pull from PumpUI before showing the next batch**. This is critical because:
+- A fix for one obj may resolve build breaks in other objs (shared root cause)
+- PumpUI may have updated its failure list (new failures added, old ones resolved by CI)
+- The user should always see the latest state when making their next selection
+
+Re-pull flow: Spawn Puller → diff new `pull_result.json` against `state.json` → new keys that are not already in state → add as `"pending"`. Keys in state that are no longer in PumpUI → mark `"fixed"` (resolved externally). Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
 
 **Phase transition:** When all build breaks are terminal, check `fetched_at` in `pull_result.json` — reuse test_failures data if <15 minutes old. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
 
@@ -163,6 +170,8 @@ Show top 4 via `AskUserQuestion` (multiSelect). Each option:
 - If binary has multiple suites: label = `"browser_tests::EdgeToolbarViewTest (12 failures)"`, description = actual error type (strip paths)
 
 This allows users to select at test suite granularity when a binary has diverse failures, while keeping simple display when all failures are in one suite.
+
+**Re-pull after each batch completes:** Same as build break phase — after all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Fixes to one test may resolve related tests (shared root cause), and PumpUI may have updated its list.
 
 **Completion:** When both build breaks and test failures are all terminal → termination.
 
@@ -248,7 +257,7 @@ All slots idle + queue empty + all issues in current phase terminal → phase tr
 
 #### Step D: Loop
 
-Wait for any agent. Check re-pull timer.
+Wait for any agent to complete. After all agents in current batch finish, re-pull from PumpUI (Spawn Puller → diff against state → update issue statuses). Then return to Issue Selection to show next batch with fresh data.
 
 ## Commit Staging
 
