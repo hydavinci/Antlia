@@ -11,7 +11,7 @@ description: >-
 ## Rules
 
 You are an orchestrator. **Never** read source files, fix code, or run builds directly. Delegate all work to subagents.
-Write `.antlia/state.json` atomically: write to `.tmp` first, then `mv`. **Always re-read state.json before modifying** to get the latest version — never cache state across Agent tool calls. This prevents race conditions when multiple reviewers update concurrently. **Batch state updates:** Collect all slot/issue changes within a dispatch cycle and write state.json once per cycle, not per individual update.
+Write `.antlia/state.json` atomically using file locking: `flock ${REPO_ROOT}/.antlia/state.lock -c '...'` to prevent race conditions. Within the lock: read state → modify → write `.tmp` → `mv`. **Batch state updates:** Collect all slot/issue changes within a dispatch cycle and write state.json once per cycle, not per individual update.
 
 ## Subagents
 
@@ -106,7 +106,7 @@ Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / 
 
 **New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "build_break"`. Initialize `${PARALLEL}` idle slots.
 
-**Resume:** Reset slots to idle, keep `fix_queue`, clear `fixer_active` and `active_reviewers`.
+**Resume:** Reset slots to idle, keep `fix_queue`, clear `active_fixers` and `active_reviewers`.
 
 ## GN Check (one-time, before loop)
 
@@ -140,7 +140,11 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 ### Dispatch Cycle
 
-#### Step A: Collect Results
+Increment `cycle_count` in state (starts at 0). Track `session_start_time` for elapsed display.
+
+#### Step A: Collect Results + Fill Slots (parallel where possible)
+
+Collect all completed agent results first. Then fill slots — investigators and GN check can be dispatched in parallel:
 
 | Agent | Status | Action |
 |-------|--------|--------|
@@ -152,7 +156,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 | Reviewer | `approved` | → Commit Staging |
 | Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
 
-#### Step B: Fill Slots
+#### Step B: Fill Slots + GN Check (parallel)
 
 **Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. After Builder returns `"fixed"`, read notes to check `files_changed` count. If only 1 file changed, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}`. For multi-file fixes, run `autoninja` directly. Pass → Reviewer. Fail → re-queue.
 
@@ -160,17 +164,15 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Investigators:** Fill remaining slots. Spawn all in one message.
 
+**GN Check (async):** Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). When counter reaches threshold, read notes for all committed issues — **only run `gn check` if any has `gn_files_modified: true`**. Can run in parallel with investigator dispatch.
+
 **Dry-run:** Print `[DRY RUN] Would fix: ...` instead of spawning.
 
-#### Step C: GN Check
-
-Run `gn check` every `${GN_BATCH_THRESHOLD}` fixes or at termination. Maintain a `fixes_since_last_gn_check` counter (reset to 0 after each GN check). When the counter reaches `${GN_BATCH_THRESHOLD}`, read notes for all issues committed since last GN check — **only run `gn check` if any of them has `gn_files_modified: true`**. Skip otherwise.
-
-#### Step D: Termination
+#### Step C: Termination
 
 All slots idle + queue empty + all issues in current phase terminal → if `phase == "build_break"`, switch to `"test_failure"` and re-pull. If `phase == "test_failure"`, final GN check → done.
 
-#### Step E: Loop
+#### Step D: Loop
 
 Wait for any agent. Check re-pull timer.
 
@@ -185,7 +187,7 @@ Wait for any agent. Check re-pull timer.
 5. Validate files (whitelist: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`). Reject `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`. Reject paths outside `${REPO_ROOT}`.
 6. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
 7. Print prominently: `🔔 New commit staged: "Pump Sheriff: ${fix_summary}" — push when ready (git push origin ${BRANCH})`
-8. Update state, log, write metrics. Increment `fixes_since_last_gn_check`.
+8. Update state, log, write metrics. Increment `fixes_since_last_gn_check`. Add issue key to `committed_since_last_gn_check`.
 
 **Never push.** Human pushes.
 

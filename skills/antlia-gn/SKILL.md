@@ -63,7 +63,7 @@ After fixing, re-run:
 
     gn check out/${OUT_DIR}
 
-Repeat until no errors remain.
+Repeat until no errors remain. **Maximum 5 iterations** — if not clean after 5 attempts, return `{ "status": "failed", "reason": "gn_check_failed" }`.
 
 ## Step 5: Return
 

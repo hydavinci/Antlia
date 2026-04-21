@@ -53,63 +53,42 @@ If `GIT_DIFF` is empty, tell the user: "No uncommitted changes found. The fixer 
 
 Analyze the fix along each dimension below. For each dimension, provide a brief conclusion (pass/concern/fail) and specific observations.
 
-### Fix Accuracy
+### Fix Accuracy + Correctness (40% weight)
 
 - Does the fix actually resolve the reported issue in `ISSUE_DESCRIPTION`?
 - If investigation findings are available in `INVESTIGATION`, does the fix address the identified root cause?
 - Is it a real fix or a workaround (e.g., disabling a test instead of fixing it)?
-
-### Correctness
-
 - Is the logic correct? Are edge cases handled?
 - Are there any obvious bugs introduced by the fix?
 - For build breaks: does the fix align with the upstream Chromium API change?
 - For test failures: does the fix address the actual test regression or just suppress it?
 
-### Minimality
+### Safety (25% weight)
+
+Covers memory safety, thread safety, and side effects in a single dimension:
+- Could this fix break other functionality? Assess blast radius.
+- Use-after-free, dangling pointers, raw pointer misuse? (C++ only)
+- Proper use of `base::raw_ref`, `base::SafeRef`, smart pointers? (C++ only)
+- Are shared resources properly guarded? Correct use of sequences, `base::Lock`? (multi-threaded code only)
+- For changes to shared/upstream code: assess the blast radius.
+
+### Minimality (15% weight)
 
 - Does the diff contain ONLY changes needed to fix the issue?
 - Are there unrelated refactors, formatting changes, or feature additions?
 - Flag any file in `files_changed` that seems unrelated to the issue.
 
-### Readability & Style
+### Readability & Style (10% weight)
 
 - Does the fix follow the Edge downstream coding standards in `EDGE_DOWNSTREAM_STYLE`?
 - Are naming, structure, and comments clear?
 - Does it follow the Chromium style guide and project conventions?
 
-### Safety & Side Effects
+### Build & Platform (10% weight)
 
-- Could this fix break other functionality?
-- Are there any regressions in related code paths?
-- For changes to shared/upstream code: assess the blast radius.
-
-### Memory Safety (C++ changes only)
-
-- Use-after-free, dangling pointers, raw pointer misuse?
-- Proper use of `base::raw_ref`, `base::SafeRef`, smart pointers where appropriate?
-- Skip this dimension if the fix does not touch C++ code.
-
-### Thread Safety (C++ changes only)
-
-- Are shared resources properly guarded?
-- Correct use of sequences, `base::Lock`, `SEQUENCE_CHECKER`?
-- Skip this dimension if the fix does not touch multi-threaded code.
-
-### Platform Compatibility
-
-- Does the fix work across the platforms affected by the issue?
-- Are platform-specific `#if` guards correct and complete?
-- Could it break on platforms NOT affected by this issue?
-
-### GN / Build System
-
-- If `.gn`/`.gni` files were changed: are dependencies correct?
-- Does the change follow the Edge BUILD_edge.gni overlay pattern from `EDGE_DOWNSTREAM_STYLE`?
-- Skip this dimension if no build files were changed.
-
-### Test Impact
-
+Covers GN/build system, platform compatibility, and test impact:
+- If `.gn`/`.gni` files were changed: are dependencies correct? Does it follow the Edge BUILD_edge.gni overlay pattern?
+- Does the fix work across the platforms affected by the issue? Are `#if` guards correct?
 - For build break fixes: are any tests affected by the change?
 - For test failure fixes: does the fix properly restore test coverage (not just disable)?
 - If a test is being disabled: is the justification clear and a tracking reference provided?
@@ -146,10 +125,10 @@ Score the fix on a 100-point scale:
 
 **Scoring weights:**
 1. Fix Accuracy + Correctness: 40%
-2. Safety + Side Effects: 25%
+2. Safety: 25%
 3. Minimality: 15%
 4. Readability & Style: 10%
-5. Other dimensions: 10%
+5. Build & Platform: 10%
 
 ## Step 6: Return
 
@@ -167,16 +146,11 @@ Return a JSON object as your final message (no other text after it):
   "nits": ["list of nit items, empty if none"],
   "risk_level": "low" | "medium" | "high",
   "dimensions": {
-    "fix_accuracy": "pass" | "concern" | "fail",
-    "correctness": "pass" | "concern" | "fail",
+    "fix_accuracy_correctness": "pass" | "concern" | "fail",
+    "safety": "pass" | "concern" | "fail",
     "minimality": "pass" | "concern" | "fail",
     "readability_style": "pass" | "concern" | "fail",
-    "safety_side_effects": "pass" | "concern" | "fail",
-    "memory_safety": "pass" | "concern" | "fail" | "n/a",
-    "thread_safety": "pass" | "concern" | "fail" | "n/a",
-    "platform_compatibility": "pass" | "concern" | "fail" | "n/a",
-    "gn_build_system": "pass" | "concern" | "fail" | "n/a",
-    "test_impact": "pass" | "concern" | "fail" | "n/a"
+    "build_platform": "pass" | "concern" | "fail"
   }
 }
 ```

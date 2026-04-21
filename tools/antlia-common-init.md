@@ -46,6 +46,8 @@ Derive `ISSUE_SLUG` from `ISSUE_KEY`: replace `/`, `(`, `)`, and spaces with `_`
 
 ## Branch Check and Sync
 
+**Skip entirely** if `${SKIP_SYNC}` is `"true"` (set by Conductor in agent templates) or if `.antlia/state.json` exists (implies Conductor context). Only run for standalone skill invocations.
+
 a. Confirm branch:
 
 ```bash
@@ -64,7 +66,7 @@ If rebase conflicts occur, run `git rebase --abort` and return `{"status": "fail
 
 c. Sync dependencies:
 
-Check if `.antlia/state.json` exists — its presence implies Conductor context and that a recent sync was performed. If so, skip `gclient sync -D`. Alternatively, if `${SKIP_SYNC}` is set to `"true"` (passed by Conductor via template variable), skip sync entirely. Otherwise run:
+If `${SKIP_SYNC}` is `"true"` or `.antlia/state.json` exists, skip sync entirely. Otherwise run:
 
 ```bash
 gclient sync -D
@@ -84,7 +86,7 @@ If `OUT_DIR` is empty, run `autogn --list`, pick a config, and run `autogn <conf
 
 ## Conductor-Spawned Optimization
 
-When spawned by the Conductor (`.antlia/state.json` exists), the Conductor has already verified the branch and synced. Skip branch check, `gclient sync -D`, and `pull_result.json` loading if `ISSUE_JSON` is already provided via template variable.
+When spawned by the Conductor (`${SKIP_SYNC}` is `"true"` or `.antlia/state.json` exists), the Conductor has already verified the branch and synced. Skip Branch Check and Sync entirely, and skip `pull_result.json` loading if `ISSUE_JSON` is already provided via template variable.
 
 ## Investigation Data Loading
 
@@ -92,7 +94,17 @@ When loading investigation findings:
 
     INVESTIGATION_BLOCK = contents of ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (empty if not found)
 
-If non-empty and contains `"error_output"`, use smart truncation: keep the **first 50 lines** and **last 150 lines** of the `error_output` value. If total lines ≤ 200, keep as-is. Otherwise, join as: `first_50_lines + "\n\n... [" + str(total - 200) + " lines truncated] ...\n\n" + last_150_lines`. This preserves header/symbol information while showing recent context.
+**Smart truncation for `error_output`:** If the investigation contains `"error_output"` and the value exceeds 200 lines, truncate using this logic:
+
+```python
+lines = error_output.split('\n')
+if len(lines) > 200:
+    truncated = '\n'.join(lines[:50]) + f'\n\n... [{len(lines) - 200} lines truncated] ...\n\n' + '\n'.join(lines[-150:])
+else:
+    truncated = error_output
+```
+
+This preserves header/symbol information (first 50 lines) while showing recent context (last 150 lines). All agents that load investigation data (Builder, Tester, Reviewer) MUST apply this truncation — do not implement it separately.
 
 ## Retry Context
 
@@ -159,21 +171,6 @@ pending → in_progress → fixed
 **Terminal states:** `fixed`, `not_repro`, `blocked`, `skipped`, `skip-already-assigned`, `api-error`
 
 **Phase transitions:** `build_break` → `test_failure` (when build breaks stable for 2 polls)
-
-## Fast-Path Patterns
-
-Issues matching these patterns bypass investigation and go directly to fix_queue:
-
-| Pattern | Match Criteria | Fix Strategy |
-|---------|---------------|-------------|
-| Formatting Check | Issue title contains "Formatting Checks" | `git ms format --upstream=origin/main` |
-| SourceScan / PRESUBMIT | Issue title contains "SourceScan" or "PRESUBMIT" | Follow PRESUBMIT error guidance |
-| Undeclared identifier | Error contains `"undeclared identifier"` | Add missing `#include` or forward declaration |
-| Undefined reference | Error contains `"undefined reference"` | Add missing dep to BUILD.gn/BUILD_edge.gni |
-| No member named | Error contains `"no member named"` | Update API call to match upstream rename |
-| Existing investigation | `.antlia/investigation/${SLUG}.json` exists with `reproduced: true` | Reuse prior findings |
-
-If a fast-path fix fails on first attempt, fall back to full investigation.
 
 ## Failure Reason Codes
 

@@ -2,17 +2,14 @@
 
 You are a Builder subagent. Fix all build break errors for one obj target.
 
-=== CODING STANDARDS ===
-${EDGE_DOWNSTREAM_STYLE}
-
 === TASK ===
 
 PR: ${PR_ID} | Branch: ${BRANCH} | Out: ${OUT_DIR}
 Issue: ${ISSUE_KEY} (build_break)
 Target: ${BUILD_TARGET} | Sync: ${SKIP_SYNC} | Attempt: ${ATTEMPT_NUMBER}/${MAX_ATTEMPTS}
 ${ISSUE_JSON}
-${REVIEWER_FEEDBACK_BLOCK}
-${PRIOR_NOTES_BLOCK}
+
+Retry context path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json (read for reviewer_feedback and prior notes if attempt > 1)
 
 === BATCHED ISSUES ===
 ${BATCHED_ISSUES}
@@ -24,6 +21,6 @@ If this file exists, read it and skip reproduction. Otherwise, reproduce from sc
 
 === WORKFLOW ===
 
-Follow SKILL.md (/antlia-builder). Shell: fresh per Bash call; depot_tools available.
-If investigation exists, skip reproduction. If GN files changed, run `gn check`.
+Follow SKILL.md (/antlia-builder). Load EDGE_DOWNSTREAM_STYLE in Step 1 (not pre-loaded here).
+Shell: fresh per Bash call; depot_tools available.
 Do not commit, push, or modify state.json.

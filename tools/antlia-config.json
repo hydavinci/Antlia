@@ -74,6 +74,21 @@
 
   "paths": {
     "workingDirectory": ".antlia",
-    "description": "Working directory for Antlia operations"
+    "investigations": ".antlia/investigation",
+    "notes": ".antlia/notes",
+    "logs": ".antlia/logs",
+    "description": "Working directories for Antlia operations"
+  },
+
+  "defaults": {
+    "outDir": "Release",
+    "testTimeoutSeconds": 300,
+    "description": "Default values when auto-detection fails"
+  },
+
+  "logging": {
+    "level": "info",
+    "redactTokens": true,
+    "description": "Logging configuration"
   }
 }

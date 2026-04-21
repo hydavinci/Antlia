@@ -27,18 +27,13 @@
     "risk_level": { "type": "string", "enum": ["low", "medium", "high"] },
     "dimensions": {
       "type": "object",
-      "required": ["fix_accuracy", "correctness", "minimality", "readability_style", "safety_side_effects"],
+      "required": ["fix_accuracy_correctness", "safety", "minimality", "readability_style", "build_platform"],
       "properties": {
-        "fix_accuracy": { "$ref": "#/$defs/dimension_result" },
-        "correctness": { "$ref": "#/$defs/dimension_result" },
+        "fix_accuracy_correctness": { "$ref": "#/$defs/dimension_result" },
+        "safety": { "$ref": "#/$defs/dimension_result" },
         "minimality": { "$ref": "#/$defs/dimension_result" },
         "readability_style": { "$ref": "#/$defs/dimension_result" },
-        "safety_side_effects": { "$ref": "#/$defs/dimension_result" },
-        "memory_safety": { "$ref": "#/$defs/dimension_result_optional" },
-        "thread_safety": { "$ref": "#/$defs/dimension_result_optional" },
-        "platform_compatibility": { "$ref": "#/$defs/dimension_result_optional" },
-        "gn_build_system": { "$ref": "#/$defs/dimension_result_optional" },
-        "test_impact": { "$ref": "#/$defs/dimension_result_optional" }
+        "build_platform": { "$ref": "#/$defs/dimension_result" }
       }
     }
   },
@@ -46,10 +41,6 @@
     "dimension_result": {
       "type": "string",
       "enum": ["pass", "concern", "fail"]
-    },
-    "dimension_result_optional": {
-      "type": "string",
-      "enum": ["pass", "concern", "fail", "n/a"]
     }
   }
 }

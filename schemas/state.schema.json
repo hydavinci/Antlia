@@ -13,10 +13,12 @@
     "build_break_stable_count": { "type": "integer", "minimum": 0 },
     "build_break_count_last_poll": { "type": "integer", "minimum": 0 },
     "gn_check_passed": { "type": "boolean" },
+    "cycle_count": { "type": "integer", "minimum": 0, "description": "Number of dispatch cycles completed" },
+    "session_start_time": { "type": ["string", "null"], "format": "date-time", "description": "When the sheriff session started" },
     "parallel": { "type": "integer", "minimum": 1, "maximum": 10 },
     "orchestrator": {
       "type": "object",
-      "required": ["slots", "fix_queue", "fixer_active", "active_reviewers"],
+      "required": ["slots", "fix_queue", "active_fixers", "active_reviewers"],
       "properties": {
         "slots": {
           "type": "array",
@@ -35,10 +37,23 @@
           "type": "array",
           "items": { "type": "string", "description": "Issue keys (uniqueLookup) awaiting fix" }
         },
-        "fixer_active": { "type": "boolean" },
+        "active_fixers": {
+          "type": "object",
+          "description": "Currently active fixer agents, keyed by type",
+          "properties": {
+            "builder": { "type": "array", "items": { "type": "string" }, "description": "Issue keys being fixed by builders" },
+            "tester": { "type": "array", "items": { "type": "string" }, "description": "Issue keys being fixed by testers" }
+          }
+        },
         "active_reviewers": {
           "type": "array",
           "items": { "type": "string", "description": "Issue keys currently being reviewed" }
+        },
+        "fixes_since_last_gn_check": { "type": "integer", "minimum": 0, "description": "Counter tracking commits since last gn check" },
+        "committed_since_last_gn_check": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Issue keys committed since last gn check, used to read notes for gn_files_modified flag"
         }
       }
     },
@@ -59,8 +74,7 @@
           "investigation_completed_at": { "type": ["string", "null"], "format": "date-time" },
           "fast_path_pattern": { "type": ["string", "null"], "description": "Set when issue bypassed investigation" },
           "reviewer_confidence": { "type": ["string", "null"], "enum": ["high", "medium", "low", null] },
-          "verification_failed": { "type": "boolean", "description": "Set when pre-commit build verification failed" },
-          "fixes_since_last_gn_check": { "type": "integer", "minimum": 0, "description": "Counter tracking commits since last gn check" }
+          "verification_failed": { "type": "boolean", "description": "Set when pre-commit build verification failed" }
         }
       }
     }
