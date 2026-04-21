@@ -26,6 +26,20 @@ claude plugin install antlia
 | Edge Chromium repo | Checked out and on a pump branch |
 | PumpUI & Azure DevOps access | API access for failure data |
 
+### External Dependencies (Edge Repo)
+
+These tools must exist in the Edge repository or PATH:
+
+| Dependency | Used by | Purpose |
+|---|---|---|
+| `vpython3` (depot_tools) | All agents | Python 3 runtime |
+| `autoninja` (depot_tools) | Builder, Tester, Investigator | Build system |
+| `gclient` (depot_tools) | Common-init | Dependency sync |
+| `git antlia semantic-search-commits` | Investigator | AI-powered commit search |
+| `git antlia get-payload-commit-range` | Investigator | Upstream commit range |
+| `git ms format` | Builder | Edge code formatting |
+| `autogn` | Common-init, GN agent | GN out directory setup |
+
 ## Installation
 
 ### Option A: Load from local directory (development)
@@ -65,12 +79,12 @@ claude plugin marketplace remove antlia-marketplace  # Remove marketplace
 
 | Skill | Usage | Description |
 |-------|-------|-------------|
-| `/antlia-sheriff` | `<pr_id> [--auto-continue] [--parallel N] [--skip-assignment-check] [--dry-run]` | Main orchestrator |
+| `/antlia-sheriff` | `<pr_id> [flags]` | Main orchestrator — coordinates all agents |
 | `/antlia-puller` | `<pr_id> [--pump-token] [--ado-token]` | Fetch failures from PumpUI |
-| `/antlia-investigator` | `<issue_key> [--pr-id] [--branch] [--issue-type]` | Reproduce & find root cause |
+| `/antlia-investigator` | `<issue_key> [--pr-id] [--branch] [--issue-type]` | Reproduce & find root cause (read-only) |
 | `/antlia-builder` | `<issue_key> [--pr-id] [--branch] [--attempt N]` | Fix build breaks (per obj target) |
 | `/antlia-tester` | `<issue_key> [--pr-id] [--branch] [--attempt N]` | Fix test failures |
-| `/antlia-reviewer` | `<issue_key> [--issue-type]` | Review fixes (read-only) |
+| `/antlia-reviewer` | `<issue_key> [--issue-type]` | Review fixes (read-only, multi-dimensional scoring) |
 | `/antlia-gn` | `[--branch] [--out-dir]` | Fix GN dependency errors |
 
 ### Sheriff Flags
@@ -84,23 +98,38 @@ claude plugin marketplace remove antlia-marketplace  # Remove marketplace
 
 ## Workflow
 
+### Three-Phase Process
+
 ```
-Init → Pull Failures → Select .obj targets → Fix → Review → Commit → Next target
-                                                                         ↓
-                                              All build breaks done → Pull test failures → Fix → ...
+Phase 1: GN Check     Phase 2: Build Breaks     Phase 3: Test Failures
+─────────────────     ────────────────────       ─────────────────────
+gn check out/Release  Select .obj targets        Select test suites
+  ↓ errors?           Cluster by error type      Cluster by error type
+GN agent fixes        Investigate (1 per cluster) Detect flaky tests (3x run)
+  ↓                   Fix → verify → review      Fix → verify all cluster tests
+Re-pull PumpUI        Commit locally              Commit locally
+(GN fixes may         Re-pull PumpUI              Re-pull PumpUI
+ resolve BB)          Next batch                  Next batch
 ```
 
-1. **Init** — Fetch tokens + resolve branch + pull failures (parallel)
-2. **Confirm** — Show summary, select Start/Cancel
-3. **Build break phase:**
+### Detailed Flow
+
+1. **Init** — Load config, fetch AAD tokens, resolve branch, pull failures (parallel)
+2. **GN Check Phase** — Run `gn check` unconditionally before any fixes. GN dependency errors are fixed first because they often cause downstream build breaks
+3. **Build Break Phase:**
    - Group by `.obj` target, show top 4 for user selection
-   - For each selected obj: batch all errors → Builder → verify build → Reviewer → commit
-   - Same-pattern errors fixed in bulk (fix first → extract pattern → apply to all)
-   - Repeat until all build breaks resolved
-4. **Test failure phase:**
-   - Re-pull from PumpUI for latest test failures
-   - Group by test binary, show top 4 for selection
-   - Fix → verify → review → commit
+   - **Pre-dispatch clustering:** Group issues by `(obj, error_category)` — one investigation per cluster instead of per issue
+   - **Semantic search with caching** (4-hour TTL) to find culprit upstream commits
+   - **Cross-binary cache sharing** — same error in different binaries reuses investigation
+   - Batch fix: fix first error → extract pattern → apply to all cluster members
+   - Build verification → GN check → Reviewer → commit
+   - **Re-pull from PumpUI** after each batch (fixes may resolve related issues)
+4. **Test Failure Phase:**
+   - Group by test binary, sub-group by test suite for finer selection
+   - **Flaky test detection** — run 3x, mixed results → mark flaky (skip investigation)
+   - **Parallel Testers** — different binaries use separate out dirs (max 2)
+   - **Batch gtest_filter** — verify all cluster tests in one run (`Test1:Test2:Test3`)
+   - **Build-once optimization** — `ninja -n` dry-run to skip redundant builds
 5. **Completion** — Final GN check, print summary
 
 ### Interactive Controls
@@ -111,68 +140,130 @@ All decisions are selectable options:
 |---|---|
 | Start session | Start / Cancel |
 | Select targets to fix | Top 4 `.obj` targets by error count (multi-select) |
-| Blocked issue | Skip / Retry with guidance / Fix manually |
+| Blocked issue (N/M attempts) | Skip / Retry with guidance / Fix manually |
+| PumpUI unreachable (30 min) | Continue waiting / Abort |
+| Session overwrite | Continue (discard old) / Cancel |
 
-### Safety
+### Safety & Security
 
 - **No remote pushes** — commits staged locally with `Pump Sheriff:` prefix
-- **Resumable** — state in `.antlia/state.json`
-- **File whitelist** — only `.cc`, `.h`, `.gn`, `.gni`, etc.
-- **Logged** — `.antlia/session.log`
+- **Resumable** — state in `.antlia/state.json` with session validation on resume
+- **File whitelist** — only allowed extensions (`.cc`, `.h`, `.gn`, `.gni`, etc.) from config
+- **Path sanitization** — `files_changed` validated (realpath under repo root, no symlinks)
+- **Template escaping** — `${` and backticks sanitized before agent template substitution
+- **Token security** — AAD tokens wrapped in `set +x`, expiry-based refresh (not timestamp)
+- **Schema validation** — JSON files validated against schemas before write
+- **flock with timeout** — stale locks auto-cleaned after configurable timeout
+- **Circuit breaker** — PumpUI polling backs off after 5 consecutive failures
 
 ## Architecture
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│   antlia-sheriff (Conductor)                             │
-│   Dispatch Cycle: N parallel slots                       │
-│   Fixer: sequential | Reviewer: exempt from pool cap     │
-└────────┬─────────────────────────────────────────────────┘
-         │
-    ┌────┼──────────┬──────────────┬────────────┬──────────┐
-    ▼    ▼          ▼              ▼            ▼          ▼
- Puller  Investigator  Builder    Tester     Reviewer   GN
- (fetch  (reproduce &  (fix       (fix test  (review    (fix GN
- data)   root cause)   build      failures)  fixes,     deps)
-         [parallel]    breaks)               read-only)
-                       [sequential]          [exempt]
+┌──────────────────────────────────────────────────────────────┐
+│  antlia-sheriff (Conductor)                                  │
+│  Phase: gn_check → build_break → test_failure                │
+│  Dispatch: N parallel investigators, M parallel testers      │
+│  Clustering: (target, error_category) → 1 investigation each │
+└──────┬───────────────────────────────────────────────────────┘
+       │ spawns
+  ┌────┼──────────┬──────────────┬────────────┬──────────┐
+  ▼    ▼          ▼              ▼            ▼          ▼
+Puller Investigator Builder    Tester     Reviewer    GN
+(fetch  (reproduce & (fix       (fix test  (review    (fix GN
+data)   root cause)  build      failures)  fixes,     deps)
+        [parallel]   breaks)   [parallel]  read-only)
+        [clustering] [batched]  [flaky     [scoring]
+        [caching]              detection]
 ```
 
 Each sub-agent works standalone (`/antlia-*`) or orchestrated by Sheriff.
+
+## Key Optimizations
+
+| Optimization | Effect |
+|---|---|
+| **Error classification** | Config-driven pattern matching categorizes errors at pull time |
+| **Pre-dispatch clustering** | Issues with same `(target, error_category)` share one investigation |
+| **Semantic search caching** | Cache key = `hash(branch, category, file, symbol)`, 4-hour TTL |
+| **Cross-binary sharing** | Same upstream API change across binaries shares investigation results |
+| **Fix knowledge base** | Historical fix patterns (top 50 by success count) guide future fixes |
+| **Flaky test detection** | Run 3x before investigating — mixed results → terminal state |
+| **Batch gtest_filter** | Verify all cluster tests in one run after fixing representative |
+| **Build-once** | `ninja -n` dry-run skips redundant binary builds |
+| **Failure mode routing** | `build_failure` → block immediately; `test_still_failing` → re-investigate |
+| **GN-first strategy** | Fix GN deps before build breaks — reduces total failure count |
+| **Re-pull after batch** | Fresh PumpUI data between batches catches resolved/new issues |
 
 ## Directory Structure
 
 ```
 Antlia/
 ├── .claude-plugin/          # Plugin manifest + marketplace config
-├── agents/                  # Agent templates (Conductor dispatch)
-├── tools/                   # Shared knowledge base + config
-│   ├── antlia-common-init.md
-│   ├── antlia-config.json
-│   ├── progress-display-skill.md
-│   └── ...
-├── schemas/                 # JSON schemas for runtime state
-└── skills/                  # Independent skills (auto-discovered)
-    ├── antlia-sheriff/
-    ├── antlia-puller/
-    ├── antlia-investigator/
-    ├── antlia-builder/
-    ├── antlia-tester/
-    ├── antlia-reviewer/
-    └── antlia-gn/
+├── agents/                  # Agent templates (thin wrappers for Conductor dispatch)
+│   ├── antlia-builder.md
+│   ├── antlia-gn.md
+│   ├── antlia-investigator.md
+│   ├── antlia-puller.md
+│   ├── antlia-reviewer.md
+│   ├── antlia-sheriff.md
+│   └── antlia-tester.md
+├── schemas/                 # JSON schemas for runtime files
+│   ├── investigation.schema.json
+│   ├── notes.schema.json
+│   ├── pull_result.schema.json
+│   ├── review.schema.json
+│   └── state.schema.json
+├── skills/                  # Skill definitions (auto-discovered, full workflow logic)
+│   ├── antlia-sheriff/SKILL.md
+│   ├── antlia-puller/SKILL.md
+│   ├── antlia-investigator/SKILL.md
+│   ├── antlia-builder/SKILL.md
+│   ├── antlia-tester/SKILL.md
+│   ├── antlia-reviewer/SKILL.md
+│   └── antlia-gn/SKILL.md
+├── tools/                   # Shared config, reference materials, helpers
+│   ├── antlia-common-init.md            # Shared init logic for all agents
+│   ├── antlia-config.json               # Centralized configuration
+│   ├── antlia-issue-investigation-skill.md  # Investigation methodology
+│   ├── build-gn-edge-wiki.md            # BUILD.gn overlay patterns
+│   ├── edge-downstream-style-skill.md   # Edge coding standards
+│   ├── gncheck-skill.md                 # GN error fixing methodology
+│   ├── pipeline-definition-map.json     # ADO pipeline → PumpUI group mapping
+│   └── progress-display-skill.md        # Console output conventions
+├── CLAUDE.md                # Project instructions for Claude Code
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+└── LICENSE
 ```
 
 ## Communication
 
 Agents communicate via `.antlia/` files:
 
-| File | Writer → Reader | Purpose |
-|------|-----------------|---------|
-| `state.json` | Conductor → All | Session state |
-| `pull_result.json` | Puller → Conductor | Failure list |
-| `investigation/<slug>.json` | Investigator → Builder/Tester | Root cause |
-| `notes/<slug>.json` | Builder/Tester → Reviewer | Fix details |
-| `session.log` | Conductor → Human | Event log |
+| File | Writer → Reader | Persistence |
+|------|-----------------|-------------|
+| `state.json` | Sheriff (exclusive, file-locked) → All agents | Session-only |
+| `pull_result.json` | Puller → Sheriff | Session-only |
+| `investigation/<slug>.json` | Investigator → Builder/Tester/Reviewer | Session-only |
+| `notes/<slug>.json` | Builder/Tester → Sheriff/Reviewer | Session-only |
+| `cache/semantic_search/*.json` | Investigator → Investigator | Persists (TTL-based) |
+| `cache/fix_knowledge.json` | Sheriff → Builder/Tester | Persists (accumulates) |
+| `wikis/*.md` | User (optional) → Builder/Tester/Reviewer | User-managed |
+
+### Configuration
+
+All tunable values are centralized in `tools/antlia-config.json`:
+
+| Section | Key settings |
+|---|---|
+| `api` | PumpUI and ADO endpoints |
+| `authentication` | AAD resource IDs, token refresh threshold (45 min) |
+| `retry` | Assignment check: 10 attempts, 60s total, exponential backoff |
+| `errorClassification` | 15 error categories, fast-path patterns, test-specific patterns |
+| `cache` | Semantic search TTL (240 min), fix knowledge max (50 patterns) |
+| `fixer` | GN batch threshold (3), max parallel workers (10), testers (2), timeouts |
+| `polling` | Adaptive intervals (15/30/45 min), circuit breaker (5 failures) |
+| `paths` | Working dir, lock timeout (60s), cache quota (100 MB) |
 
 ## License
 
