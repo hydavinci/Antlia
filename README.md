@@ -9,11 +9,11 @@ Orchestrate the Edge pump process with a multi-agent architecture — pulls fail
 claude plugin marketplace add https://github.com/yhe_microsoft/Antlia
 claude plugin install antlia
 
-# Run the main orchestrator (from Edge Chromium src/ directory)
+# Run — automatically fixes everything, only asks when it needs help
 /antlia-sheriff <pr_id>
 
-# Or run in auto mode with parallel investigators
-/antlia-sheriff <pr_id> --auto-continue --parallel 5
+# Dry run — preview without fixing
+/antlia-sheriff <pr_id> --dry-run
 ```
 
 ## Prerequisites
@@ -79,7 +79,7 @@ claude plugin marketplace remove antlia-marketplace  # Remove marketplace
 
 | Skill | Usage | Description |
 |-------|-------|-------------|
-| `/antlia-sheriff` | `<pr_id> [flags]` | Main orchestrator — coordinates all agents |
+| `/antlia-sheriff` | `<pr_id> [--dry-run] [--skip-assignment-check]` | Main orchestrator — auto-fixes all, asks only when needed |
 | `/antlia-puller` | `<pr_id> [--pump-token] [--ado-token]` | Fetch failures from PumpUI |
 | `/antlia-investigator` | `<issue_key> [--pr-id] [--branch] [--issue-type]` | Reproduce & find root cause (read-only) |
 | `/antlia-builder` | `<issue_key> [--pr-id] [--branch] [--attempt N]` | Fix build breaks (per obj target) |
@@ -91,10 +91,15 @@ claude plugin marketplace remove antlia-marketplace  # Remove marketplace
 
 | Flag | Default | Effect |
 |------|---------|--------|
-| `--auto-continue` | false | Skip issue selection, fix all automatically |
-| `--parallel <N>` | 1 (max 10) | Parallel investigator slots |
 | `--skip-assignment-check` | false | Skip PumpUI self-assignment |
 | `--dry-run` | false | Preview only — no fixers, no commits |
+
+**Smart mode (no flags needed):** Sheriff runs with full parallelism from config. Each batch, it shows top 4 targets for user selection, then auto-fixes selected targets. It also pauses when:
+- An issue is blocked after max retries
+- A fix has low reviewer confidence
+- PumpUI is unreachable for extended period
+
+Commits are staged locally — user reviews and pushes manually.
 
 ## Workflow
 
@@ -132,17 +137,18 @@ Re-pull PumpUI        Commit locally              Commit locally
    - **Build-once optimization** — `ninja -n` dry-run to skip redundant builds
 5. **Completion** — Final GN check, print summary
 
-### Interactive Controls
+### User Prompts
 
-All decisions are selectable options:
+Sheriff runs with full parallelism but pauses for these decisions:
 
-| Prompt | Options |
+| When | Prompt |
 |---|---|
-| Start session | Start / Cancel |
-| Select targets to fix | Top 4 `.obj` targets by error count (multi-select) |
-| Blocked issue (N/M attempts) | Skip / Retry with guidance / Fix manually |
+| Session start | "Start fixing 50 issues on branch X?" → Start / Cancel |
+| Select targets to fix | Top 4 `.obj` targets or test suites by error count (multi-select) |
+| Issue blocked (3/3 attempts) | Skip / Retry with guidance / Fix manually |
+| Low-confidence fix (score < 70) | Commit anyway / Skip / Review diff manually |
 | PumpUI unreachable (30 min) | Continue waiting / Abort |
-| Session overwrite | Continue (discard old) / Cancel |
+| Session overwrite | "Discard progress on PR 123?" → Continue / Cancel |
 
 ### Safety & Security
 

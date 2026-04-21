@@ -1,9 +1,11 @@
 ---
 name: antlia-sheriff
 description: >-
-  Orchestrate the Edge pump process. Pulls PumpUI for build breaks and
-  test failures, spawns subagents to fix them, stages approved fixes as local commits.
-  Usage: /antlia-sheriff <pr_id> [--auto-continue] [--parallel <N>] [--skip-assignment-check] [--dry-run]
+  Orchestrate the Edge pump process. Automatically fixes all build breaks and
+  test failures — pulls PumpUI data, dispatches subagents in parallel, and stages
+  approved fixes as local commits. Only pauses for user input when issues are
+  blocked or fixes have low confidence.
+  Usage: /antlia-sheriff <pr_id> [--skip-assignment-check] [--dry-run]
 ---
 
 # Antlia Sheriff — Conductor
@@ -34,14 +36,18 @@ Follow `${PLUGIN_TOOLS}/progress-display-skill.md`.
 
 ## Invocation
 
-`/antlia-sheriff <pr_id> [--auto-continue] [--parallel <N>] [--skip-assignment-check] [--dry-run]`
+`/antlia-sheriff <pr_id> [--skip-assignment-check] [--dry-run]`
 
 | Flag | Default | Effect |
 |------|---------|--------|
-| `--auto-continue` | false | Skip issue selection, fix all automatically |
-| `--parallel <N>` | 1 (max from config `fixer.maxParallelWorkers`) | Parallel investigator slots |
 | `--skip-assignment-check` | false | Skip PumpUI self-assignment |
 | `--dry-run` | false | Preview only — no fixers, no commits |
+
+**Smart mode:** Sheriff automatically fixes all issues with full parallelism (from config `fixer.maxParallelWorkers`). It only pauses for user input when:
+- Session start confirmation
+- Issues are blocked (max attempts exceeded)
+- Reviewer returns low-confidence verdict
+- PumpUI is unreachable for extended period
 
 ## Step 0: Initialize
 
@@ -109,12 +115,9 @@ Check `.antlia/state.json` for existing session:
 
 **Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures, print `✔ No failures found for PR ${PR_ID}. All clear!` If a stale `state.json` exists for a different PR, ask via `AskUserQuestion`: "No failures for PR ${PR_ID}. Clean up stale session for PR ${OLD_ID}? Yes / Keep" — do not silently delete.
 
-If AUTO_CONTINUE: print `Auto-continue mode: fixing all issues automatically.`
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
 
 Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / Cancel.
-
-**Single-issue shortcut:** If `--auto-continue` is ON and only 1 pending issue exists in the current phase, auto-select it without showing `AskUserQuestion`. If `--auto-continue` is OFF, always show `AskUserQuestion` even for a single issue (user may want to skip it).
 
 ## Step 3: Initialize State
 
@@ -164,33 +167,25 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Adaptive interval:** Use values from config (`polling.adaptiveIntervals`): `pending_unassigned` / `default` / `all_in_progress` min / immediate (after fixer cycle).
 
-### Issue Selection (if not AUTO_CONTINUE)
+### Issue Selection
 
 **Phase order:** Fix GN errors first (already done in GN Check Phase), then build breaks, then test failures.
 
-**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths from the error message and show the diagnostic, limited to 100 chars (e.g. `"cannot convert 'EdgeToolbarViewBase' to 'ToolbarViewBase'"` not full compiler output). Never merge or rename targets. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths and limit to 100 chars. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
 
-**Re-pull after each batch completes:** After all selected issues in the current batch reach a terminal state (fixed/blocked/not_repro/skipped), **always re-pull from PumpUI before showing the next batch**. This is critical because:
-- A fix for one obj may resolve build breaks in other objs (shared root cause)
-- PumpUI may have updated its failure list (new failures added, old ones resolved by CI)
-- The user should always see the latest state when making their next selection
-
-Re-pull flow: Spawn Puller → diff new `pull_result.json` against `state.json` → new keys that are not already in state → add as `"pending"`. Keys in state that are no longer in PumpUI → mark `"fixed"` (resolved externally). Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
+**Re-pull after each batch completes:** After all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Print: `🔄 Re-polling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
 
 **Phase transition:** When all build breaks are terminal, check `fetched_at` in `pull_result.json` — reuse test_failures data if <15 minutes old. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
 
-**Test failure phase:** Group pending test failures in two levels for finer-grained selection:
-
+**Test failure phase:** Group pending test failures in two levels:
 1. First group by test binary (from `build_target_hint.target`).
-2. Within each binary, sub-group by **test suite** — extract suite name from the test name by splitting on `"."` and taking the first part (e.g. `"EdgeToolbarViewTest.VerifyLayout"` → suite `"EdgeToolbarViewTest"`).
+2. Within each binary, sub-group by **test suite** (split test name on `"."`, take first part).
 
 Show top 4 via `AskUserQuestion` (multiSelect). Each option:
-- If binary has only 1 suite with failures: label = `"browser_tests (5 failures)"`, description = suite name + actual error type
-- If binary has multiple suites: label = `"browser_tests::EdgeToolbarViewTest (12 failures)"`, description = actual error type (strip paths)
+- If binary has only 1 suite: label = `"browser_tests (5 failures)"`, description = suite + error type
+- If binary has multiple suites: label = `"browser_tests::EdgeToolbarViewTest (12 failures)"`, description = error type (strip paths)
 
-This allows users to select at test suite granularity when a binary has diverse failures, while keeping simple display when all failures are in one suite.
-
-**Re-pull after each batch completes:** Same as build break phase — after all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Fixes to one test may resolve related tests (shared root cause), and PumpUI may have updated its list.
+**Re-pull after each batch completes:** Same as build break phase.
 
 **Completion:** When both build breaks and test failures are all terminal → termination.
 
@@ -306,7 +301,7 @@ Wait for any agent to complete. After all agents in current batch finish, print 
    done
    ```
 
-6. **Spawn Reviewer** with timeout `${TIMEOUT_REVIEWER}` minutes (from config `fixer.timeouts.reviewerMinutes`). On `approved` → proceed to step 7. On `rejected` → re-queue with feedback (max `${MAX_ATTEMPTS}`). On timeout → re-queue.
+6. **Spawn Reviewer** with timeout `${TIMEOUT_REVIEWER}` minutes (from config `fixer.timeouts.reviewerMinutes`). On `approved` with `high` or `medium` confidence → proceed to step 7. On `approved` with `low` confidence → ask user via `AskUserQuestion`: "${ISSUE_KEY} fix approved but with low confidence (${SCORE}/100). Commit anyway? / Skip / Review diff manually" — only proceed on explicit user confirmation. On `rejected` → re-queue with feedback (max `${MAX_ATTEMPTS}`). On timeout → re-queue.
 7. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
 8. Print prominently: `🔔 Committed: ${ISSUE_KEY} — "${fix_summary}" (push when ready: git push origin ${BRANCH})`
 9. Update state, log, write metrics. Increment `fixes_since_last_gn_check`. Add issue key to `committed_since_last_gn_check`.
