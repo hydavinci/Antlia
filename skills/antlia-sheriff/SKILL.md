@@ -140,7 +140,13 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 ### Dispatch Cycle
 
-Increment `cycle_count` in state (starts at 0). Track `session_start_time` for elapsed display.
+Increment `cycle_count` in state (starts at 0). Set `session_start_time` on first cycle if not already set.
+
+**Progress header:** At the start of each dispatch cycle, print:
+```
+[C${cycle_count} | ${ELAPSED}] ${PHASE} — ${INV_COUNT} inv · ${FIX_COUNT} fix · ${REV_COUNT} rev · Q: ${QUEUE_SIZE}
+```
+Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`/`REV_COUNT` = busy slots by agent_type, `QUEUE_SIZE` = fix_queue length.
 
 #### Step A: Collect Results + Fill Slots (parallel where possible)
 

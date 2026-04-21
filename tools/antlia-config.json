@@ -74,10 +74,7 @@
 
   "paths": {
     "workingDirectory": ".antlia",
-    "investigations": ".antlia/investigation",
-    "notes": ".antlia/notes",
-    "logs": ".antlia/logs",
-    "description": "Working directories for Antlia operations"
+    "description": "Base working directory. Subdirectories (investigation/, notes/, logs/) are created automatically."
   },
 
   "defaults": {

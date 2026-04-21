@@ -20,12 +20,22 @@ Parse `<pr_id>` from the args. If missing, ask: "Please provide a PR ID. Usage: 
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
+**Conductor fast-path:** If ALL four of `--pump-token`, `--ado-token`, `--repo-root`, and `--plugin-tools` are provided via args (or pre-filled in the agent template), use them directly and **skip the rest of Step 0**. Proceed to Step 1 immediately.
+
+**Standalone path (any arg missing):** Follow common-init for token acquisition.
+
 If `--pump-token` was provided, use it. Otherwise fetch per common-init Token Acquisition (PumpUI resource ID from `antlia-config.json`).
 If `--ado-token` was provided, use it. Otherwise fetch per common-init Token Acquisition (ADO resource ID from `antlia-config.json`).
 
 If either token is empty, tell the user: "Token fetch failed. Please run `az login` or pass tokens via `--pump-token` / `--ado-token`." and stop.
 
-Store `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMP_TOKEN`, `ADO_TOKEN` in memory.
+Load PumpUI base URL from config:
+
+```bash
+PUMPUI_BASE=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['api']['endpoints']['pumpui']['baseUrl'])")
+```
+
+Store `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMP_TOKEN`, `ADO_TOKEN`, `PUMPUI_BASE` in memory.
 
 ## Step 1: Ensure output directory exists
 
@@ -37,18 +47,20 @@ mkdir -p ${REPO_ROOT}/.antlia
 
 ```bash
 curl -s \
-  "https://pumpui.azurewebsites.net/api/issues/active-build-break-items?pullRequestId=${PR_ID}" \
+  "${PUMPUI_BASE}/api/issues/active-build-break-items?pullRequestId=${PR_ID}" \
   -H "Authorization: Bearer ${PUMP_TOKEN}" \
   -H "x-sheriffui-enable-related-active-issues: Disabled" \
   -H "x-sheriffui-enable-min-confidence-inspect: Enabled" \
-  > ${REPO_ROOT}/.antlia/bb_items.json
+  > ${REPO_ROOT}/.antlia/bb_items.json &
 
 curl -s \
-  "https://pumpui.azurewebsites.net/api/issues/active-test-failure-items?pullRequestId=${PR_ID}" \
+  "${PUMPUI_BASE}/api/issues/active-test-failure-items?pullRequestId=${PR_ID}" \
   -H "Authorization: Bearer ${PUMP_TOKEN}" \
   -H "x-sheriffui-enable-related-active-issues: Disabled" \
   -H "x-sheriffui-enable-min-confidence-inspect: Enabled" \
-  > ${REPO_ROOT}/.antlia/tf_items.json
+  > ${REPO_ROOT}/.antlia/tf_items.json &
+
+wait
 ```
 
 ## Step 3: Classify and write pull_result.json

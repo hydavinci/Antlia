@@ -141,13 +141,13 @@ set -x
 
 If either token is empty, tell the user: "Token fetch failed. Please run `az login`." and stop.
 
-## GN Check Post-Fix Validation
-
-**Skip this step** if none of the files changed are `BUILD.gn`, `BUILD_edge.gni`, or other `.gn`/`.gni` files.
-
 ## File Write Safety
 
 Before writing any source file, verify it matches allowed extensions: `.cc`, `.cpp`, `.h`, `.mm`, `.m`, `.gn`, `.gni`, `.grd`, `.grdp`, `.py`, `.pyl`, `.mojom`, `.idl`, `.proto`, `.typemap`, `.patch`, `.ts`, `.js`. **Never modify** `.env`, `credentials.json`, `*.key`, `*.pem`, `*.pfx`, `secrets.*`, or any file outside `${REPO_ROOT}`. If a fix requires modifying a disallowed file type, return `{"status": "failed", "reason": "disallowed_file_type"}`.
+
+## GN Check Post-Fix Validation
+
+**Skip this step** if none of the files changed are `BUILD.gn`, `BUILD_edge.gni`, or other `.gn`/`.gni` files.
 
 If any GN files were changed:
 
