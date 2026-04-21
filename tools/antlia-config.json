@@ -79,7 +79,6 @@
 
   "defaults": {
     "outDir": "Release",
-    "testTimeoutSeconds": 300,
     "description": "Default values when auto-detection fails"
   },
 

@@ -29,13 +29,19 @@ If `--ado-token` was provided, use it. Otherwise fetch per common-init Token Acq
 
 If either token is empty, tell the user: "Token fetch failed. Please run `az login` or pass tokens via `--pump-token` / `--ado-token`." and stop.
 
-Load PumpUI base URL from config:
+Load API base URLs from config:
 
 ```bash
-PUMPUI_BASE=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['api']['endpoints']['pumpui']['baseUrl'])")
+eval $(vpython3 -c "
+import json
+c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))
+print(f'PUMPUI_BASE={c[\"api\"][\"endpoints\"][\"pumpui\"][\"baseUrl\"]}')
+print(f'ADO_BASE={c[\"api\"][\"endpoints\"][\"ado\"][\"baseUrl\"]}')
+print(f'ADO_API_VER={c[\"api\"][\"endpoints\"][\"ado\"][\"apiVersion\"]}')
+")
 ```
 
-Store `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMP_TOKEN`, `ADO_TOKEN`, `PUMPUI_BASE` in memory.
+Store `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMP_TOKEN`, `ADO_TOKEN`, `PUMPUI_BASE`, `ADO_BASE`, `ADO_API_VER` in memory.
 
 ## Step 1: Ensure output directory exists
 
@@ -87,6 +93,8 @@ from datetime import datetime, timezone
 repo_root = '${REPO_ROOT}'
 plugin_refs = '${PLUGIN_TOOLS}'
 ado_token = '${ADO_TOKEN}'
+ado_base = '${ADO_BASE}'
+ado_api_ver = '${ADO_API_VER}'
 platform = '$PLATFORM'
 
 # Load raw API responses
@@ -130,8 +138,8 @@ unique_build_ids = list({i.get('buildId','') for _, i in all_items if i.get('bui
 build_id_to_def = {}
 if unique_build_ids:
     ids_param = ','.join(unique_build_ids)
-    url = ('https://dev.azure.com/microsoft/Edge/_apis/build/builds?buildIds='
-           + ids_param + '&api-version=7.1')
+    url = (ado_base + '/_apis/build/builds?buildIds='
+           + ids_param + '&api-version=' + ado_api_ver)
     req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + ado_token})
     for attempt in range(3):
         try:

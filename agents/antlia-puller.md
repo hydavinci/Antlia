@@ -14,7 +14,7 @@ PLUGIN_TOOLS: ${PLUGIN_TOOLS}
 
 === WORKFLOW ===
 
-Follow SKILL.md (/antlia-puller) for the complete workflow:
+Follow SKILL.md (/antlia-puller) starting from Step 1 (Step 0 is skipped):
 1. Ensure `.antlia/` directory exists
 2. Fetch build-break-items and test-failure-items from PumpUI API (in parallel)
 3. Classify items using vpython3 script (pipeline groups from pipeline-definition-map.json, platform detection, build target hints)

@@ -51,7 +51,7 @@ Derive `ISSUE_SLUG` from `ISSUE_KEY`: replace `/`, `(`, `)`, and spaces with `_`
 a. Confirm branch:
 
 ```bash
-git branch --show-current
+git branch --show-current 2>/dev/null
 ```
 
 If not on `${BRANCH}`, run: `git checkout ${BRANCH}`
@@ -188,7 +188,7 @@ If gn check reports errors, fix them and re-run. Maximum 5 iterations — if not
 ```
 pending → in_progress → fixed
                       → not_repro
-                      → blocked (after 3 failed attempts)
+                      → blocked (after `maxAttemptsBeforeBlocked` from config)
                       → skipped (user chose to skip)
        → skip-already-assigned (another user owns it)
        → api-error (PumpUI unreachable)
