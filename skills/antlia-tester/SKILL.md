@@ -60,17 +60,18 @@ Then run the failing test using the binary you just built:
 - If the test PASSES: return `"not_repro"`.
 - If the test FAILS: proceed to fix.
 
-**Flaky detection on retry (ATTEMPT_NUMBER > 1):** Before fixing, re-run the test 3 times to check for flakiness:
+**Flaky detection on retry (ATTEMPT_NUMBER > 1):** Before fixing, re-run the test `flakyDetection.runs` times (from config, default 3) to check for flakiness:
 
+    FLAKY_RUNS=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json')).get('flakyDetection',{}).get('runs',3))")
     PASS_COUNT=0; FAIL_COUNT=0
-    for i in 1 2 3; do
+    for i in $(seq 1 $FLAKY_RUNS); do
       out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${TEST_NAME}
       if [ $? -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
     done
 
-- All 3 PASS → return `"not_repro"` (previous fix or upstream change resolved it).
-- Mixed results → set `"flaky": true, "flaky_pass_rate": "${PASS_COUNT}/3"` in notes and return `{"status": "failed", "failure_mode": "flaky"}`. Sheriff marks as `"flaky"` (terminal).
-- All 3 FAIL → deterministic failure, proceed to fix.
+- All PASS → return `"not_repro"` (previous fix or upstream change resolved it).
+- Mixed results → set `"flaky": true, "flaky_pass_rate": "${PASS_COUNT}/${FLAKY_RUNS}"` in notes and return `{"status": "failed", "failure_mode": "flaky"}`. Sheriff marks as `"flaky"` (terminal).
+- All FAIL → deterministic failure, proceed to fix.
 
 ## Step 3: Fix
 
@@ -87,7 +88,7 @@ When investigation findings are available:
 
 Apply a minimal fix. Run the test again to confirm it passes.
 
-**Batch verification:** If `BATCH_TEST_FILTER` is provided (multiple tests in batch), after fixing the representative test, verify ALL batch tests in one run:
+**Batch verification:** For batched test failures (when `BATCH_TEST_FILTER` contains multiple tests separated by `:`), after fixing the representative test, verify ALL batch tests in one run:
 
     out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${BATCH_TEST_FILTER}
 

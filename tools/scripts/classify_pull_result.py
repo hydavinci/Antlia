@@ -1,0 +1,193 @@
+"""Classify PumpUI build breaks and test failures into pull_result.json.
+
+Usage:
+    vpython3 ${PLUGIN_TOOLS}/scripts/classify_pull_result.py \
+        --repo-root <path> --plugin-tools <path> --ado-token <token> \
+        --ado-base <url> --ado-api-ver <ver> --platform <windows|mac|linux>
+
+Reads: .antlia/bb_items.json, .antlia/tf_items.json (from PumpUI curl responses)
+Writes: .antlia/pull_result.json
+Returns: 'ok' on success, 'error: <reason>' on failure
+"""
+import argparse
+import json
+import sys
+import urllib.request
+import urllib.error
+from datetime import datetime, timezone
+
+
+PLATFORM_PREFIX_MAP = {
+    'android': 'android', 'ios': 'ios',
+    'win': 'windows', 'windows': 'windows',
+    'mac': 'mac', 'macos': 'mac',
+    'linux': 'linux',
+}
+
+
+def classify_platform(item, current_platform):
+    values = item.get('platform', {}).get('value', [])
+    if not values:
+        return True  # unknown platform -> treat as on-platform
+    canonical = set()
+    for v in values:
+        for prefix, name in PLATFORM_PREFIX_MAP.items():
+            if v.lower().startswith(prefix):
+                canonical.add(name)
+                break
+    return current_platform in canonical
+
+
+def extract_target_hint(item, error_categories):
+    desc = item.get('description', '') or item.get('errorMessage', '')
+    obj_target = item.get('target', '')
+
+    if not obj_target:
+        lookup = item.get('uniqueLookup', '')
+        parts = lookup.split(';', 1)
+        if len(parts) > 1:
+            obj_target = parts[1]
+
+    error_hint = ''
+    error_category = 'unknown'
+    error_src = (desc or '').lower()
+
+    # Classify error using config-driven categories
+    # Use pattern specificity: prefer longest matching pattern
+    best_match = None
+    best_len = 0
+    for category, patterns in error_categories.items():
+        for pattern in patterns:
+            if pattern.lower() in error_src and len(pattern) > best_len:
+                best_match = (category, pattern)
+                best_len = len(pattern)
+
+    if best_match:
+        error_category, error_hint = best_match
+
+    if not error_hint:
+        error_hint = desc[:60].strip()
+
+    return {
+        'target': obj_target,
+        'error': error_hint,
+        'error_category': error_category,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--repo-root', required=True)
+    parser.add_argument('--plugin-tools', required=True)
+    parser.add_argument('--ado-token', required=True)
+    parser.add_argument('--ado-base', required=True)
+    parser.add_argument('--ado-api-ver', required=True)
+    parser.add_argument('--platform', required=True)
+    args = parser.parse_args()
+
+    # Load raw API responses
+    try:
+        with open(args.repo_root + '/.antlia/bb_items.json') as f:
+            bb_raw = json.load(f)
+    except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
+        print('error: failed to parse build-break response: ' + str(e))
+        sys.exit(1)
+    try:
+        with open(args.repo_root + '/.antlia/tf_items.json') as f:
+            tf_raw = json.load(f)
+    except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
+        print('error: failed to parse test-failure response: ' + str(e))
+        sys.exit(1)
+
+    if bb_raw is not None and 'items' not in bb_raw:
+        print('error: build-break response missing items key: ' + str(bb_raw)[:200])
+        sys.exit(1)
+    if tf_raw is not None and 'items' not in tf_raw:
+        print('error: test-failure response missing items key: ' + str(tf_raw)[:200])
+        sys.exit(1)
+
+    bb_items = bb_raw.get('items') or [] if bb_raw else []
+    tf_items = tf_raw.get('items') or [] if tf_raw else []
+
+    # Load pipeline definition map
+    try:
+        with open(args.plugin_tools + '/pipeline-definition-map.json') as f:
+            def_map_raw = json.load(f)
+        def_map = {}
+        for group_name, group_data in def_map_raw.get('filterGroups', {}).items():
+            for pipeline in group_data.get('pipelines', []):
+                def_map[str(pipeline['definitionId'])] = group_name
+    except Exception as e:
+        print('error: cannot read pipeline-definition-map.json: ' + str(e))
+        sys.exit(1)
+
+    # Resolve buildId -> definitionId via ADO batch API
+    all_items = [('build_break', i) for i in bb_items] + [('test_failure', i) for i in tf_items]
+    unique_build_ids = list({i.get('buildId', '') for _, i in all_items if i.get('buildId', '')})
+
+    build_id_to_def = {}
+    if unique_build_ids:
+        ids_param = ','.join(unique_build_ids)
+        url = (args.ado_base + '/_apis/build/builds?buildIds='
+               + ids_param + '&api-version=' + args.ado_api_ver)
+        req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + args.ado_token})
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    batch_data = json.loads(resp.read())
+                for build in batch_data.get('value', []):
+                    bid = str(build.get('id', ''))
+                    def_id = str(build.get('definition', {}).get('id', ''))
+                    if bid:
+                        build_id_to_def[bid] = def_id
+                break
+            except Exception as e:
+                if attempt == 2:
+                    print('error: ADO builds batch API failed after 3 attempts: ' + str(e))
+                    sys.exit(1)
+                import time
+                time.sleep(2 ** attempt)
+
+    # Load error classification categories from config
+    try:
+        with open(args.plugin_tools + '/antlia-config.json') as f:
+            _cfg = json.load(f)
+        error_categories = _cfg.get('errorClassification', {}).get('categories', {})
+    except Exception:
+        error_categories = {}
+
+    # Classify items
+    def classify_item(item):
+        bid = item.get('buildId', '')
+        def_id = build_id_to_def.get(bid, '')
+        pipeline_group = def_map.get(def_id, 'Unknown')
+        hint = extract_target_hint(item, error_categories)
+        return {
+            'uniqueLookup': item.get('uniqueLookup', '').lower(),
+            'description': item.get('description', ''),
+            'buildId': bid,
+            'pipeline_group': pipeline_group,
+            'platform_match': classify_platform(item, args.platform),
+            'build_target_hint': hint,
+            'raw': item,
+        }
+
+    result = {
+        'platform': args.platform,
+        'fetched_at': datetime.now(timezone.utc).isoformat(),
+        'build_breaks': [classify_item(i) for i in bb_items],
+        'test_failures': [classify_item(i) for i in tf_items],
+    }
+
+    if not result['build_breaks'] and not result['test_failures']:
+        print('No failures found', file=sys.stderr)
+
+    out_path = args.repo_root + '/.antlia/pull_result.json'
+    with open(out_path, 'w') as f:
+        json.dump(result, f, indent=2)
+
+    print('ok')
+
+
+if __name__ == '__main__':
+    main()

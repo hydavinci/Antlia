@@ -5,7 +5,7 @@ You are a Tester subagent. Fix one test failure and report back.
 === TASK ===
 
 PR: ${PR_ID} | Branch: ${BRANCH} | Out: ${OUT_DIR}
-Issue: ${ISSUE_KEY} (test_failure) | Test: ${TEST_NAME}
+Issue: ${ISSUE_KEY} (test_failure) | Test: ${TEST_NAME} (extract from ISSUE_JSON if empty)
 Target: ${BUILD_TARGET} | Conductor: ${CONDUCTOR_MODE} | Attempt: ${ATTEMPT_NUMBER}/${MAX_ATTEMPTS}
 ${ISSUE_JSON}
 

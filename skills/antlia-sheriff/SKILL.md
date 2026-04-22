@@ -97,48 +97,9 @@ Print: `[2/3] Fetching tokens... ✔`
 **Cache cleanup (non-blocking):**
 
 ```bash
-vpython3 << 'PYEOF'
-import json, os, time
-
-repo_root = os.environ.get('REPO_ROOT', '.')
-config_path = os.environ.get('PLUGIN_TOOLS', '.') + '/antlia-config.json'
-
-try:
-    with open(config_path) as f:
-        cfg = json.load(f)
-    ttl_minutes = cfg.get('cache', {}).get('semanticSearch', {}).get('ttlMinutes', 240)
-    quota_mb = cfg.get('paths', {}).get('cacheDiskQuotaMB', 100)
-except Exception:
-    ttl_minutes, quota_mb = 240, 100
-
-cache_dir = os.path.join(repo_root, '.antlia', 'cache', 'semantic_search')
-if os.path.isdir(cache_dir):
-    ttl_secs = ttl_minutes * 60
-    now = time.time()
-    total_size = 0
-    files_by_age = []
-    for f in os.listdir(cache_dir):
-        path = os.path.join(cache_dir, f)
-        if not os.path.isfile(path):
-            continue
-        mtime = os.path.getmtime(path)
-        size = os.path.getsize(path)
-        # Evict expired entries
-        if now - mtime > ttl_secs:
-            os.remove(path)
-            continue
-        files_by_age.append((mtime, size, path))
-        total_size += size
-    # Enforce disk quota (evict oldest first)
-    quota_bytes = quota_mb * 1024 * 1024
-    if total_size > quota_bytes:
-        files_by_age.sort()  # oldest first
-        for mtime, size, path in files_by_age:
-            if total_size <= quota_bytes:
-                break
-            os.remove(path)
-            total_size -= size
-PYEOF
+vpython3 ${PLUGIN_TOOLS}/scripts/cleanup_cache.py \
+  --repo-root "${REPO_ROOT}" --config-path "${PLUGIN_TOOLS}/antlia-config.json"
+```
 ```
 
 ## Step 1: Resolve Branch + Fetch Failures (parallel)
@@ -149,7 +110,7 @@ Run both concurrently:
 
 **Branch:** `curl -s "${ADO_BASE}/_apis/git/repositories/${ADO_REPO}/pullRequests/${PR_ID}?api-version=${ADO_API_VER}" -H "Authorization: Bearer $ADO_TOKEN"` → parse `sourceRefName` → `BRANCH`, `title`, `createdBy`.
 
-**Puller:** Spawn with substituted `agents/antlia-puller.md`. On `"ok"` → read `.antlia/pull_result.json`. On error → stop.
+**Puller:** Spawn with substituted `agents/antlia-puller.md`. On `"ok"` → read `.antlia/pull_result.json`. On `"error: <reason>"` → increment `puller_consecutive_failures` in state, apply circuit breaker logic (see Pull Loop section). If this is the initial pull (Step 1), stop and tell user: "PumpUI data fetch failed: ${reason}. Check network and try again."
 
 ## Step 2: Session Check + Confirm
 
@@ -311,7 +272,7 @@ Collect all completed agent results. **Print a status line for each result** usi
 | Investigator | `flaky` | Mark `flaky` (terminal state). If batch representative, mark ALL members `flaky`. Print `⚠ Flaky: ${TEST_NAME} (${flaky_pass_rate} pass)`. Do not retry. |
 | Investigator | `failed` | Check failure reason: **`api-error`** → mark ALL batch members `api-error` (don't retry individually — same API failure will recur). **`timeout`** → retry representative once with 2× timeout before falling back to individual investigation. **Other** → retry (max `${MAX_ATTEMPTS}`) or `blocked`. If representative exhausts retries, fall back to investigating members individually. |
 | Builder/Tester | `fixed` | → Commit Staging (verify build + GN check BEFORE spawning Reviewer) |
-| Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. Check `failure_mode`: **`"build_failure"`** → fix broke compilation, block immediately (no retries). **`"test_still_failing"`** → fix didn't work, retry with full investigation (delete prior investigation, re-investigate). **`"fast_path_failed"`** → if not already fully investigated, delete investigation and fall back to full investigation; if already investigated, retry or block. **`null`/missing** → retry (max `${MAX_ATTEMPTS}`) or `blocked`. |
+| Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. Check `failure_mode`: **`"build_failure"`** → fix broke compilation, mark issue `status: "blocked"` immediately with no retries (fixer introduced a new error — dangerous to retry). **`"test_still_failing"`** → fix didn't work, retry with full investigation (delete prior investigation, re-investigate). **`"fast_path_failed"`** → if not already fully investigated, delete investigation and fall back to full investigation; if already investigated, retry or mark `"blocked"`. **`"flaky"`** → mark issue `status: "flaky"` (terminal). **`null`/missing** → retry (max `${MAX_ATTEMPTS}`) or mark `"blocked"`. |
 | Reviewer | `approved` | → Commit Staging |
 | Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
 

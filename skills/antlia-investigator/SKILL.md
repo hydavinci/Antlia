@@ -134,7 +134,7 @@ Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 **Batch metadata (if investigating on behalf of a batch):** If `BATCH_ID` and `BATCH_MEMBERS` were provided by the conductor, also include:
 - `batch_id`: the batch key (e.g. `"toolbar_view.obj::type_conversion"`)
 - `batch_members`: array of all issue keys in this batch
-- `batch_fix_pattern`: a concise description of the fix pattern that applies to all batch members (e.g. `"Add static_cast<ToolbarViewBase*> to match new upstream API"`)
+- `batch_fix_pattern`: a concise, actionable fix pattern that applies to all batch members. Derive this from the root cause analysis — describe the specific code transformation needed (e.g. `"Add static_cast<ToolbarViewBase*> to match new upstream API"`, `"Replace removed GetWidget() calls with GetWidget().get()"`). The Builder will try to apply this pattern directly before deriving its own.
 
 **When NOT reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (false). If batch representative, also include `batch_id` and `batch_members` so the conductor can mark all members as not_repro.
 
