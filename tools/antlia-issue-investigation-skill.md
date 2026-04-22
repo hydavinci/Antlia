@@ -30,6 +30,23 @@ You're working on a Chromium-based project called Microsoft Edge and have direct
 4. Leveraging your understanding of the issue and changes in the identified commits, come up with a list of options for how to fix the issue.
 5. Present your plan, then stop and ask for feedback.
 
+## Capturing Code Snippets for Builder/Tester
+
+After identifying the root cause, capture code context so the Builder/Tester doesn't need to re-read the same files:
+
+1. **affected_code_snippets** (max 5): For each affected call site or declaration, extract the relevant snippet (max 50 lines) with an annotation explaining what needs to change. Focus on:
+   - The exact call sites that produce the error
+   - The upstream API declaration/signature that changed
+   - Any Edge-specific wrapper or override that needs adaptation
+
+2. **upstream_diff_summary** (max 100 lines): Extract the key diff from the culprit commit:
+   ```bash
+   git diff ${CULPRIT_HASH}~1..${CULPRIT_HASH} -- <relevant_files> | head -100
+   ```
+   Focus on API/type/signature changes. Omit unrelated hunks from large commits.
+
+These fields save the Builder/Tester 5-10 minutes of redundant code exploration per issue.
+
 ## Semantic Search Fallback: Getting Upstream Chromium Commit Range
 
 Use this section when semantic search doesn't find relevant commits and you need to fall back to traditional git commands to find the blame commit.

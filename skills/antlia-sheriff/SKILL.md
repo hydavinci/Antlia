@@ -21,7 +21,7 @@ Write `.antlia/state.json` atomically using file locking with timeout: `flock -w
 |-------|----------|-------------|
 | Puller | `agents/antlia-puller.md` | On-demand |
 | Investigator | `agents/antlia-investigator.md` | Up to N parallel |
-| Builder | `agents/antlia-builder.md` | 1 at a time |
+| Builder | `agents/antlia-builder.md` | Up to `${MAX_PARALLEL_BUILDERS}` parallel (different obj targets use separate out dirs; same-obj serial) |
 | Tester | `agents/antlia-tester.md` | Up to `${MAX_PARALLEL_TESTERS}` parallel (different binaries use separate out dirs; same-binary tests serial) |
 | Reviewer | `agents/antlia-reviewer.md` | Max `${MAX_PARALLEL}` concurrent |
 | GN | `agents/antlia-gn.md` | One-time / batch |
@@ -78,6 +78,7 @@ Print startup steps:
     print(f'TIMEOUT_TESTER={c[\"fixer\"][\"timeouts\"][\"testerMinutes\"]}')
     print(f'TIMEOUT_REVIEWER={c[\"fixer\"][\"timeouts\"][\"reviewerMinutes\"]}')
     print(f'MAX_PARALLEL_TESTERS={c[\"fixer\"].get(\"maxParallelTesters\", 2)}')
+    print(f'MAX_PARALLEL_BUILDERS={c[\"fixer\"].get(\"maxParallelBuilders\", 2)}')
     print(f'TOKEN_REFRESH_THRESHOLD={c[\"authentication\"][\"tokenRefreshThresholdMinutes\"]}')
     ")
 
@@ -291,7 +292,13 @@ Collect all completed agent results first. **Print a status line for each result
 
 #### Step B: Fill Slots + GN Check (parallel)
 
-**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. Pass batch metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (which includes build verification, GN check, and Reviewer dispatch). Pass → commit. Fail → re-queue.
+**Build breaks (obj-level batching, parallel):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. Pass batch metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (via `commit-staging.md`). Pass → commit. Fail → re-queue.
+
+**Builder parallelism:** When dispatching Builders for different obj targets, assign each Builder a separate out directory to avoid build conflicts:
+- Builder slot 0 → `out/${OUT_DIR}` (primary, already built)
+- Builder slot 1+ → `out/${OUT_DIR}_builder${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_builder${SLOT}` for hardlink copy, then `autoninja`)
+
+**Same-obj** Builders MUST still be serial (shared object files). **Different-obj** Builders CAN be parallel (independent build graphs). Max parallel builders = `${MAX_PARALLEL_BUILDERS}` from config. Pass `OUT_DIR=${BUILDER_OUT_DIR}` to the Builder agent template.
 
 **Test failures (parallel Tester):** When dispatching Testers for different test binaries, assign each Tester a separate out directory to avoid build conflicts:
 - Tester slot 0 → `out/${OUT_DIR}` (primary, already built)
@@ -321,98 +328,7 @@ Wait for any agent to complete. After all agents in current batch finish, print 
 
 ## Commit Staging
 
-**Dry-run:** Print `[DRY RUN] Would commit: "Pump Sheriff: ${fix_summary}" (files: ${files_changed})` and skip.
-
-1. Read notes → extract `files_changed`, `fix_summary`.
-2. Run `git diff --name-only`. If no changes, print `⚠ ${ISSUE_KEY} returned 'fixed' but no uncommitted changes found — fixer may have failed silently`, mark issue `"failed"` (reason: no_changes), free the slot, and **skip Reviewer dispatch and commit**.
-3. **Build verification:** For single-file fixes, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja`. For multi-file or test failures: run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` directly. Fail → **rollback** changes with `git checkout -- <files_changed>`, re-queue issue.
-4. **If `.gn`/`.gni` files in `files_changed`:** Run `gn check out/${OUT_DIR}`. Fail → re-queue.
-5. **Path safety validation (CRITICAL):** For every path in `files_changed`:
-   a. Resolve to absolute path and verify it is under `${REPO_ROOT}` (reject `../` traversal).
-   b. Check that path is NOT a symlink (`test -L <path>` → reject if true).
-   c. Verify extension matches the allowed whitelist from config (`fixer.allowedFileExtensions`).
-   d. Reject if path matches blocklist patterns: `.env`, `credentials`, `secrets`, `.key`, `.pem`, `token`.
-   If any path fails validation, mark issue `"failed"` (reason: `disallowed_file_type`), revert changes with `git checkout -- <files>`, and skip commit.
-
-   ```bash
-   # Path sanitization
-   for f in ${files_changed}; do
-     REAL=$(realpath "$f" 2>/dev/null)
-     if [[ "$REAL" != "${REPO_ROOT}/"* ]]; then
-       echo "REJECTED: $f is outside REPO_ROOT"; exit 1
-     fi
-     if [ -L "$f" ]; then
-       echo "REJECTED: $f is a symlink"; exit 1
-     fi
-   done
-   ```
-
-6. **Spawn Reviewer** with timeout `${TIMEOUT_REVIEWER}` minutes (from config `fixer.timeouts.reviewerMinutes`). On `approved` with `high` or `medium` confidence → proceed to step 7. On `approved` with `low` confidence → ask user via `AskUserQuestion`: "${ISSUE_KEY} fix approved but with low confidence (${SCORE}/100). Commit anyway? / Skip / Review diff manually" — only proceed on explicit user confirmation. On `rejected` → re-queue with feedback (max `${MAX_ATTEMPTS}`). On timeout → re-queue.
-7. `git add <files>` (never `-A`) → `git commit -m "Pump Sheriff: ${fix_summary}"`. Low confidence → append `[low-confidence — please verify]`.
-8. Print prominently: `🔔 Committed: ${ISSUE_KEY} — "${fix_summary}" (push when ready: git push origin ${BRANCH})`
-9. Update state, log, write metrics. Increment `fixes_since_last_gn_check`. Add issue key to `committed_since_last_gn_check`.
-10. **Update fix knowledge base:** Append the successful fix pattern to `.antlia/cache/fix_knowledge.json` for future reference:
-
-```bash
-mkdir -p ${REPO_ROOT}/.antlia/cache
-vpython3 << PYEOF
-import json, os
-
-kb_path = '${REPO_ROOT}/.antlia/cache/fix_knowledge.json'
-notes_path = '${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json'
-
-try:
-    with open(notes_path) as f:
-        notes = json.load(f)
-except Exception:
-    exit(0)  # No notes, skip
-
-kb = {"patterns": []}
-if os.path.exists(kb_path):
-    try:
-        with open(kb_path) as f:
-            kb = json.load(f)
-    except Exception:
-        kb = {"patterns": []}
-
-# Read error_category from pull_result if available
-error_category = 'unknown'
-try:
-    with open('${REPO_ROOT}/.antlia/pull_result.json') as f:
-        pr = json.load(f)
-    for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
-        if item.get('uniqueLookup', '').lower() == '${ISSUE_KEY}'.lower():
-            error_category = item.get('build_target_hint', {}).get('error_category', 'unknown')
-            break
-except Exception:
-    pass
-
-# Deduplicate: if same error_category + similar fix_summary exists, increment success_count
-merged = False
-for p in kb['patterns']:
-    if p.get('error_category') == error_category and p.get('fix_summary') == notes.get('fix_summary', ''):
-        p['success_count'] = p.get('success_count', 1) + 1
-        merged = True
-        break
-
-if not merged:
-    kb['patterns'].append({
-        'error_category': error_category,
-        'error_sample': (notes.get('error_output', '') or '')[:100],
-        'fix_summary': notes.get('fix_summary', ''),
-        'files_changed': notes.get('files_changed', []),
-        'approach': notes.get('approach', ''),
-        'success_count': 1,
-    })
-
-# Keep top 50 by success_count
-kb['patterns'].sort(key=lambda x: x.get('success_count', 0), reverse=True)
-kb['patterns'] = kb['patterns'][:50]
-
-with open(kb_path, 'w') as f:
-    json.dump(kb, f, indent=2)
-PYEOF
-```
+> **Follow `${PLUGIN_TOOLS}/commit-staging.md`** for the complete commit staging workflow: pre-commit validation (via `scripts/commit_staging.py`), build verification, GN check, review routing (skip/spawn decision), git commit, and fix knowledge update (via `scripts/update_fix_knowledge.py`).
 
 **Never push.** Human pushes.
 

@@ -1,0 +1,107 @@
+# Commit Staging — Shared Reference
+
+This reference defines the complete commit staging workflow used by the Sheriff after a Builder/Tester returns `"fixed"`.
+
+## Prerequisites
+
+- `ISSUE_KEY`, `ISSUE_SLUG`, `OUT_DIR`, `OBJ_TARGET`, `BRANCH` must be set
+- `.antlia/notes/${ISSUE_SLUG}.json` must exist (written by Builder/Tester)
+
+## Step 1: Pre-Commit Validation
+
+Run the validation script:
+
+```bash
+STAGING_RESULT=$(vpython3 ${PLUGIN_TOOLS}/scripts/commit_staging.py \
+  --repo-root "${REPO_ROOT}" \
+  --issue-key "${ISSUE_KEY}" \
+  --issue-slug "${ISSUE_SLUG}" \
+  --out-dir "${OUT_DIR}" \
+  --config-path "${PLUGIN_TOOLS}/antlia-config.json" \
+  --obj-target "${OBJ_TARGET}")
+```
+
+Parse the JSON result:
+- `status: "no_changes"` → print `⚠ ${ISSUE_KEY} returned 'fixed' but no uncommitted changes found`, mark issue `"failed"` (reason: no_changes), free slot, **stop**.
+- `status: "failed"` → revert changes with `git checkout -- <files>`, mark issue `"failed"` (reason from result), re-queue, **stop**.
+- `status: "ready"` → proceed to Step 2.
+
+**Dry-run:** Print `[DRY RUN] Would commit: "Pump Sheriff: ${fix_summary}" (files: ${files_changed})` and skip all remaining steps.
+
+## Step 2: Build Verification
+
+For single-file fixes, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja`. For multi-file or test failures: run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` directly.
+
+Fail → **rollback** changes with `git checkout -- <files_changed>`, re-queue issue, **stop**.
+
+## Step 3: GN Check (conditional)
+
+Only if `has_gn_files` is true in the staging result:
+
+```bash
+gn check out/${OUT_DIR}
+```
+
+Fail → re-queue, **stop**.
+
+## Step 4: Review Routing
+
+Decide whether to spawn an independent Reviewer based on fix complexity:
+
+```
+error_category = result.error_category
+file_count     = result.file_count
+diff_lines     = result.diff_lines
+
+IF error_category ∈ config.reviewBypass.categories (format_check, source_scan):
+  → SKIP review. Commit with tag [auto-reviewed].
+  
+ELIF file_count <= config.reviewBypass.autoMaxFiles (1)
+  AND diff_lines <= config.reviewBypass.autoMaxDiffLines (10):
+  → SKIP review. Commit with tag [auto-reviewed].
+  
+ELIF error_category ∈ config.reviewBypass.lightCategories (missing_include, undefined_reference, redefinition)
+  AND file_count <= config.reviewBypass.lightMaxFiles (3)
+  AND diff_lines <= config.reviewBypass.lightMaxDiffLines (30):
+  → SKIP review. Commit with tag [light-review].
+  
+ELSE:
+  → SPAWN independent Reviewer agent (Step 5).
+```
+
+When review is skipped, log `review_skipped: true` and `review_skip_reason` in state.json issue entry. Print: `⏩ Review skipped (${reason}) — committing directly.`
+
+## Step 5: Independent Review (when triggered)
+
+Spawn Reviewer with timeout `${TIMEOUT_REVIEWER}` minutes (from config `fixer.timeouts.reviewerMinutes`).
+
+- `approved` with `high` or `medium` confidence → proceed to Step 6.
+- `approved` with `low` confidence → ask user via `AskUserQuestion`: "${ISSUE_KEY} fix approved but with low confidence (${SCORE}/100). Commit anyway? / Skip / Review diff manually" — only proceed on explicit confirmation.
+- `rejected` → re-queue with feedback (max `${MAX_ATTEMPTS}`), **stop**.
+- Timeout → re-queue, **stop**.
+
+## Step 6: Commit
+
+```bash
+git add <files>   # never -A
+git commit -m "Pump Sheriff: ${fix_summary}"
+```
+
+If review was skipped, append the skip tag: `[auto-reviewed]` or `[light-review]`.
+If low confidence, append: `[low-confidence — please verify]`.
+
+Print: `🔔 Committed: ${ISSUE_KEY} — "${fix_summary}" (push when ready: git push origin ${BRANCH})`
+
+## Step 7: Post-Commit
+
+1. Update state.json: mark issue status, increment `fixes_since_last_gn_check`, add to `committed_since_last_gn_check`.
+2. Update fix knowledge base:
+
+```bash
+vpython3 ${PLUGIN_TOOLS}/scripts/update_fix_knowledge.py \
+  --repo-root "${REPO_ROOT}" \
+  --issue-key "${ISSUE_KEY}" \
+  --issue-slug "${ISSUE_SLUG}"
+```
+
+**Never push.** Human pushes.

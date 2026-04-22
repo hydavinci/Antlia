@@ -68,6 +68,11 @@ Diagnose why the test fails. Common causes during a pump:
 - Missing policy coverage: add the required test entry
 - Flaky test: disable with a comment explaining why and a tracking reference
 
+When investigation findings are available:
+- Use `affected_code_snippets` directly — **do not re-read these files** unless you need context beyond the snippets.
+- Use `upstream_diff_summary` to understand the upstream change without running git log/diff.
+- Use `suggested_fix_direction` as your starting approach.
+
 Apply a minimal fix. Run the test again to confirm it passes.
 
 **Batch verification:** If `BATCH_TEST_FILTER` is provided (multiple tests in batch), after fixing the representative test, verify ALL batch tests in one run:

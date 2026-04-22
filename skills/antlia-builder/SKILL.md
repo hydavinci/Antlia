@@ -67,7 +67,11 @@ For all other build breaks:
 
 Diagnose the root cause. Apply a minimal fix. Build again to confirm the error is resolved.
 
-When investigation findings are available, use the culprit commits and root cause summary as a starting point.
+When investigation findings are available:
+- Use `root_cause_summary` and `culprit_commits` to understand what changed upstream.
+- Use `affected_code_snippets` directly — these are the exact code locations that need modification. **Do not re-read these files** unless you need additional context beyond what the snippets provide.
+- Use `upstream_diff_summary` to understand the upstream API/type change without running git log/diff yourself.
+- Use `suggested_fix_direction` as your starting approach.
 
 **Fast-path fallback:** If this was a fast-path fix (formatting, undeclared identifier, undefined reference, etc.) and the build still fails after your fix attempt, set `"fast_path_failed": true` in notes and return `{"status": "failed", "reason": "fast_path_failed"}`. Sheriff will re-queue the issue for full investigation instead of retrying the same approach.
 

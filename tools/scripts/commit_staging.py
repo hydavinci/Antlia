@@ -1,0 +1,146 @@
+"""Pre-commit validation: read notes, check diff, validate paths, verify build.
+
+Usage:
+    vpython3 ${PLUGIN_TOOLS}/scripts/commit_staging.py \
+        --repo-root <path> --issue-key <key> --issue-slug <slug> \
+        --out-dir <dir> --config-path <path> [--obj-target <target>]
+
+Returns JSON to stdout:
+    {"status": "ready"|"failed"|"no_changes", "files": [...], "fix_summary": "...", "reason": "..."}
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--repo-root', required=True)
+    parser.add_argument('--issue-key', required=True)
+    parser.add_argument('--issue-slug', required=True)
+    parser.add_argument('--out-dir', required=True)
+    parser.add_argument('--config-path', required=True)
+    parser.add_argument('--obj-target', default='')
+    args = parser.parse_args()
+
+    result = {'status': 'failed', 'files': [], 'fix_summary': '', 'reason': ''}
+
+    # 1. Read notes
+    notes_path = os.path.join(args.repo_root, '.antlia', 'notes', f'{args.issue_slug}.json')
+    try:
+        with open(notes_path) as f:
+            notes = json.load(f)
+    except Exception as e:
+        result['reason'] = f'cannot_read_notes: {e}'
+        print(json.dumps(result))
+        return
+
+    files_changed = notes.get('files_changed', [])
+    fix_summary = notes.get('fix_summary', '')
+    result['files'] = files_changed
+    result['fix_summary'] = fix_summary
+
+    # 2. Check git diff
+    try:
+        diff_output = subprocess.check_output(
+            ['git', 'diff', '--name-only'], cwd=args.repo_root,
+            text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except Exception:
+        diff_output = ''
+
+    if not diff_output:
+        result['status'] = 'no_changes'
+        result['reason'] = 'no_uncommitted_changes'
+        print(json.dumps(result))
+        return
+
+    # 3. Load config for validation
+    try:
+        with open(args.config_path) as f:
+            config = json.load(f)
+    except Exception:
+        config = {}
+
+    allowed_ext = config.get('fixer', {}).get('allowedFileExtensions', [])
+    blocked_patterns = config.get('fixer', {}).get('blockedFilePatterns', [])
+
+    # 4. Path safety validation
+    for f in files_changed:
+        full_path = os.path.join(args.repo_root, f)
+
+        # Resolve and check repo boundary
+        try:
+            real_path = os.path.realpath(full_path)
+        except Exception:
+            real_path = full_path
+
+        repo_real = os.path.realpath(args.repo_root)
+        if not real_path.startswith(repo_real + os.sep):
+            result['reason'] = f'path_violation: {f} outside repo root'
+            print(json.dumps(result))
+            return
+
+        # Reject symlinks
+        if os.path.islink(full_path):
+            result['reason'] = f'path_violation: {f} is a symlink'
+            print(json.dumps(result))
+            return
+
+        # Extension whitelist
+        _, ext = os.path.splitext(f)
+        if ext and allowed_ext and ext not in allowed_ext:
+            result['reason'] = f'disallowed_file_type: {ext}'
+            print(json.dumps(result))
+            return
+
+        # Blocked patterns
+        basename = os.path.basename(f)
+        for pattern in blocked_patterns:
+            if pattern in basename:
+                result['reason'] = f'blocked_pattern: {pattern} in {f}'
+                print(json.dumps(result))
+                return
+
+    # 5. Check for GN files
+    gn_files = [f for f in files_changed if f.endswith(('.gn', '.gni'))]
+    result['has_gn_files'] = bool(gn_files)
+
+    # 6. Compute diff stats for review routing
+    try:
+        diff_stat = subprocess.check_output(
+            ['git', 'diff', '--stat', '--numstat'], cwd=args.repo_root,
+            text=True, stderr=subprocess.DEVNULL
+        ).strip()
+        diff_lines = len(subprocess.check_output(
+            ['git', 'diff'], cwd=args.repo_root,
+            text=True, stderr=subprocess.DEVNULL
+        ).splitlines())
+    except Exception:
+        diff_lines = 999  # assume large on error
+
+    result['diff_lines'] = diff_lines
+    result['file_count'] = len(files_changed)
+
+    # 7. Read error_category from pull_result for review routing
+    error_category = 'unknown'
+    try:
+        pr_path = os.path.join(args.repo_root, '.antlia', 'pull_result.json')
+        with open(pr_path) as f:
+            pr = json.load(f)
+        for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
+            if item.get('uniqueLookup', '').lower() == args.issue_key.lower():
+                error_category = item.get('build_target_hint', {}).get('error_category', 'unknown')
+                break
+    except Exception:
+        pass
+    result['error_category'] = error_category
+
+    result['status'] = 'ready'
+    print(json.dumps(result))
+
+
+if __name__ == '__main__':
+    main()

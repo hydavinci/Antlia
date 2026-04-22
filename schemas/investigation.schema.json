@@ -26,6 +26,24 @@
     },
     "affected_files": { "type": "array", "items": { "type": "string" }, "description": "Files mentioned in error or modified by culprit commits" },
     "suggested_fix_direction": { "type": "string" },
+    "affected_code_snippets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": { "type": "string", "description": "File path relative to repo root" },
+          "line_range": { "type": "string", "description": "e.g. 120-145" },
+          "content": { "type": "string", "description": "Relevant code snippet, max 50 lines" },
+          "annotation": { "type": "string", "description": "What needs to change here and why" }
+        },
+        "required": ["file", "content"]
+      },
+      "description": "Code snippets Investigator already read, so Builder/Tester can skip re-reading. Max 5 snippets."
+    },
+    "upstream_diff_summary": {
+      "type": "string",
+      "description": "Key parts of the upstream commit diff that caused the break, max 100 lines. Helps Builder understand the API change without running git log."
+    },
     "batch_id": { "type": "string", "description": "Batch key (obj_target::error_category) if investigating on behalf of a batch" },
     "batch_members": { "type": "array", "items": { "type": "string" }, "description": "Issue keys of all batch members" },
     "batch_fix_pattern": { "type": "string", "description": "Fix pattern applicable to all batch members" },

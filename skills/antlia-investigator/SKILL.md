@@ -118,6 +118,19 @@ Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 
 **When reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (true), `build_target`, `error_output` (truncated), `culprit_commits` (array of {hash, author, message, relevance}), `affected_files`, `root_cause_summary`, `suggested_fix_direction`.
 
+**Code snippets for Builder/Tester (IMPORTANT):** Also include `affected_code_snippets` and `upstream_diff_summary` to reduce redundant code reading by the fixer:
+
+- `affected_code_snippets`: Array of up to 5 code snippets from affected files. For each snippet include `file` (relative path), `line_range` (e.g. "120-145"), `content` (the actual code, max 50 lines), and `annotation` (what needs to change and why). Focus on:
+  - The call sites that need updating
+  - The upstream API declaration that changed
+  - Any related Edge-specific code that may need adaptation
+
+- `upstream_diff_summary`: The key parts of the culprit upstream commit's diff (max 100 lines). Extract using:
+  ```bash
+  git diff ${CULPRIT_HASH}~1..${CULPRIT_HASH} -- <relevant_files> | head -100
+  ```
+  Focus on the API/type/signature changes, not unrelated parts of the commit.
+
 **Batch metadata (if investigating on behalf of a batch):** If `BATCH_ID` and `BATCH_MEMBERS` were provided by the conductor, also include:
 - `batch_id`: the batch key (e.g. `"toolbar_view.obj::type_conversion"`)
 - `batch_members`: array of all issue keys in this batch
