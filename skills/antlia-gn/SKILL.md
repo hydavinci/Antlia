@@ -63,7 +63,11 @@ After fixing, re-run:
 
     gn check out/${OUT_DIR}
 
-Repeat until no errors remain. **Maximum 5 iterations** — if not clean after 5 attempts, return `{ "status": "failed", "reason": "gn_check_failed" }`.
+Repeat until no errors remain. **Maximum 5 iterations** (from config `fixer.gnCheckMaxIterations`).
+
+**Oscillation detection:** Track the hash of error output each iteration. If the same error hash appears twice, the fixes are oscillating — stop immediately and return `{ "status": "failed", "reason": "gn_check_oscillating" }`.
+
+If not clean after max iterations, return `{ "status": "failed", "reason": "gn_check_failed" }`.
 
 ## Step 5: Return
 

@@ -13,9 +13,12 @@ If this fails, tell the user: "Error: Not inside a git repository. Run this comm
 ## Plugin Path Resolution
 
 ```bash
-PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
-if [ -z "$PLUGIN_DIR" ]; then
-  PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
+# Prefer environment variable if already set (e.g., by conductor)
+if [ -z "${PLUGIN_DIR}" ]; then
+  PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
+  if [ -z "$PLUGIN_DIR" ]; then
+    PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
+  fi
 fi
 ```
 
@@ -53,6 +56,52 @@ validate_antlia_json() {
   vpython3 << PYEOF
 import json, sys
 
+TYPE_MAP = {
+    'string': str, 'integer': int, 'boolean': bool,
+    'array': list, 'object': dict, 'number': (int, float),
+}
+
+def validate(data, schema, path=''):
+    errors = []
+    # Required fields
+    for r in schema.get('required', []):
+        if r not in data:
+            errors.append(f'{path}.{r}: missing required field')
+    # Property validation
+    props = schema.get('properties', {})
+    for key, prop in props.items():
+        if key not in data:
+            continue
+        val = data[key]
+        field_path = f'{path}.{key}'
+        # Enum check
+        if 'enum' in prop and val not in prop['enum']:
+            errors.append(f'{field_path}={val} not in {prop["enum"]}')
+        # Type check (supports union types via list)
+        type_spec = prop.get('type')
+        if type_spec:
+            types = type_spec if isinstance(type_spec, list) else [type_spec]
+            allowed_types = tuple(
+                t for name in types if name != 'null'
+                for t in (TYPE_MAP.get(name, ()),)
+                if t  # skip unknown type names
+            )
+            allow_null = 'null' in types
+            if val is None and not allow_null:
+                errors.append(f'{field_path}: got null but null not allowed')
+            elif val is not None and allowed_types and not isinstance(val, allowed_types):
+                errors.append(f'{field_path}: expected {types}, got {type(val).__name__}')
+        # Recurse into nested objects
+        if isinstance(val, dict) and 'properties' in prop:
+            errors.extend(validate(val, prop, field_path))
+        # Validate array items
+        if isinstance(val, list) and 'items' in prop:
+            item_schema = prop['items']
+            for i, item in enumerate(val):
+                if isinstance(item, dict) and 'properties' in item_schema:
+                    errors.extend(validate(item, item_schema, f'{field_path}[{i}]'))
+    return errors
+
 try:
     with open('${file}') as f:
         data = json.load(f)
@@ -62,21 +111,11 @@ except Exception as e:
     print(f'VALIDATION_ERROR: Cannot read files: {e}', file=sys.stderr)
     sys.exit(1)
 
-# Validate required fields exist
-required = schema.get('required', [])
-missing = [r for r in required if r not in data]
-if missing:
-    print(f'VALIDATION_ERROR: Missing required fields: {missing}', file=sys.stderr)
+errors = validate(data, schema)
+if errors:
+    for e in errors[:10]:
+        print(f'VALIDATION_ERROR: {e}', file=sys.stderr)
     sys.exit(1)
-
-# Validate enum fields
-props = schema.get('properties', {})
-for key, prop in props.items():
-    if key in data and 'enum' in prop:
-        allowed = prop['enum']
-        if data[key] not in allowed:
-            print(f'VALIDATION_ERROR: {key}={data[key]} not in {allowed}', file=sys.stderr)
-            sys.exit(1)
 
 print('ok')
 PYEOF
@@ -147,26 +186,11 @@ When spawned by the Conductor (`${SKIP_SYNC}` is `"true"` or `.antlia/state.json
 
 ## Investigation Data Loading
 
-When loading investigation findings, use the following vpython3 script to read them. Error output is already truncated at write time by the Investigator, so no truncation is needed here.
+When loading investigation findings, use the extracted script:
 
 ```bash
-INVESTIGATION_BLOCK=$(vpython3 << 'PYEOF'
-import json, sys
-
-slug = '${ISSUE_SLUG}'
-repo = '${REPO_ROOT}'
-path = f'{repo}/.antlia/investigation/{slug}.json'
-
-try:
-    with open(path) as f:
-        data = json.load(f)
-except (FileNotFoundError, json.JSONDecodeError):
-    print('')
-    sys.exit(0)
-
-print(json.dumps(data))
-PYEOF
-)
+INVESTIGATION_BLOCK=$(vpython3 ${PLUGIN_TOOLS}/scripts/load_investigation.py \
+  --issue-slug "${ISSUE_SLUG}" --repo-root "${REPO_ROOT}")
 ```
 
 If `INVESTIGATION_BLOCK` is empty, the investigation file does not exist — proceed without it.
@@ -212,6 +236,90 @@ If either token is empty, tell the user: "Error: AAD token fetch failed. Run `az
 
 Before writing any source file, verify it matches allowed extensions from config (`fixer.allowedFileExtensions`). **Never modify** files matching blocked patterns from config (`fixer.blockedFilePatterns`), or any file outside `${REPO_ROOT}`. If a fix requires modifying a disallowed file type, return `{"status": "failed", "reason": "disallowed_file_type"}`.
 
+### Path Safety Validation Function
+
+Use this function to validate every file path before writing:
+
+```bash
+validate_path_safety() {
+  local file="$1"
+  local repo_root="${REPO_ROOT}"
+  local config_path="${PLUGIN_TOOLS}/antlia-config.json"
+
+  # Resolve to absolute path and check repo boundary
+  REAL=$(realpath -m "$file" 2>/dev/null || echo "$file")
+  if [[ "$REAL" != "${repo_root}/"* ]]; then
+    echo "PATH_VIOLATION: $file is outside REPO_ROOT"
+    return 1
+  fi
+
+  # Reject symlinks
+  if [ -L "$file" ]; then
+    echo "PATH_VIOLATION: $file is a symlink"
+    return 1
+  fi
+
+  # Extension whitelist + blocklist check
+  vpython3 -c "
+import json, sys, os
+ext = os.path.splitext('$file')[1]
+c = json.load(open('$config_path'))
+allowed = c['fixer']['allowedFileExtensions']
+blocked = c['fixer']['blockedFilePatterns']
+if ext and ext not in allowed:
+    print('BLOCKED_EXT: ' + ext); sys.exit(1)
+for b in blocked:
+    if b in os.path.basename('$file'):
+        print('BLOCKED_PATTERN: ' + b); sys.exit(1)
+print('ok')
+"
+}
+```
+
+Call `validate_path_safety <file>` for every file in `files_changed` before committing. If any file fails, mark issue `"failed"` (reason: `disallowed_file_type`), revert changes, and skip commit.
+
+## Token Refresh
+
+For long-running sessions (Sheriff), tokens may expire mid-operation. Use this helper to refresh tokens proactively:
+
+```bash
+refresh_token_if_needed() {
+  local resource="$1"
+  local threshold="${2:-45}"  # minutes before expiry to refresh (default from config)
+  set +x
+  local current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv 2>/dev/null)
+  if [ -z "$current_token" ]; then
+    echo "TOKEN_REFRESH_FAILED"
+    set -x
+    return 1
+  fi
+  local expiry=$(az account get-access-token --resource "$resource" --query expiresOn -o tsv 2>/dev/null)
+  local now=$(date +%s)
+  local exp_epoch
+  # Handle both Unix timestamp and ISO format
+  if echo "$expiry" | grep -qE '^[0-9]+$'; then
+    exp_epoch=$expiry
+  else
+    exp_epoch=$(date -d "$expiry" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$expiry" +%s 2>/dev/null || echo 0)
+  fi
+  local remaining=$(( (exp_epoch - now) / 60 ))
+  if [ "$remaining" -lt "$threshold" ]; then
+    # Force refresh
+    current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv --force 2>/dev/null)
+    if [ -z "$current_token" ]; then
+      echo "TOKEN_REFRESH_FAILED"
+      set -x
+      return 1
+    fi
+  fi
+  echo "$current_token"
+  set -x
+  return 0
+}
+```
+
+Sheriff should call this before each dispatch cycle that requires API access. On failure, retry once; if still failing, stop and tell user to `az login`.
+
 ## GN Check Post-Fix Validation
 
 **Skip this step** if none of the files changed are `BUILD.gn`, `BUILD_edge.gni`, or other `.gn`/`.gni` files.
@@ -219,10 +327,34 @@ Before writing any source file, verify it matches allowed extensions from config
 If any GN files were changed:
 
 ```bash
-gn check out/${OUT_DIR}
+GN_ERROR_HASHES=""
+for i in $(seq 1 ${GN_MAX_ITERATIONS:-5}); do
+  GN_OUTPUT=$(gn check out/${OUT_DIR} 2>&1)
+  if [ $? -eq 0 ]; then
+    echo "GN check clean after $i iteration(s)"
+    break
+  fi
+
+  # Oscillation detection: hash the error output and check for repeats
+  GN_HASH=$(echo "$GN_OUTPUT" | sort | md5sum | cut -d' ' -f1)
+  if echo "$GN_ERROR_HASHES" | grep -q "$GN_HASH"; then
+    echo "GN check oscillating (same errors repeating). Stopping."
+    # Return failed with oscillation reason
+    echo '{"status": "failed", "reason": "gn_check_oscillating"}'
+    break
+  fi
+  GN_ERROR_HASHES="$GN_ERROR_HASHES $GN_HASH"
+
+  # Fix the errors...
+  # (agent applies fixes here)
+
+  if [ $i -eq ${GN_MAX_ITERATIONS:-5} ]; then
+    echo '{"status": "failed", "reason": "gn_check_failed"}'
+  fi
+done
 ```
 
-If gn check reports errors, fix them and re-run. Maximum iterations from config (`fixer.gnCheckMaxIterations`) — if not clean after max attempts, return `{"status": "failed", "reason": "gn_check_failed"}`.
+Maximum iterations from config (`fixer.gnCheckMaxIterations`) — if not clean after max attempts or if oscillation detected, return with appropriate failure reason.
 
 ## Issue Lifecycle (State Machine)
 

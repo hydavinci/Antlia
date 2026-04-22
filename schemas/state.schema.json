@@ -76,18 +76,18 @@
           "reviewer_confidence": { "type": ["string", "null"], "enum": ["high", "medium", "low", null] },
           "verification_failed": { "type": "boolean", "description": "Set when pre-commit build verification failed" },
           "error_category": { "type": "string", "description": "Classified error category from puller" },
-          "cluster_id": { "type": ["string", "null"], "description": "Cluster key (obj_target::error_category)" },
+          "batch_id": { "type": ["string", "null"], "description": "Batch key (obj_target::error_category)" },
           "cache_hit": { "type": "boolean", "description": "Whether semantic search cache was used" }
         }
       }
     },
-    "clusters": {
+    "batches": {
       "type": "object",
-      "description": "Internal clustering of issues by (obj_target, error_category) for dispatch optimization",
+      "description": "Internal batching of issues by (obj_target, error_category) for dispatch optimization",
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "representative": { "type": "string", "description": "Issue key of the cluster representative" },
+          "representative": { "type": "string", "description": "Issue key of the batch representative" },
           "members": { "type": "array", "items": { "type": "string" } },
           "error_category": { "type": "string" },
           "obj_target": { "type": "string" },

@@ -96,7 +96,7 @@ After `git antlia semantic-search-commits` returns results, write them to the ca
 echo "${SEMANTIC_RESULTS}" > "${CACHE_FILE}"
 ```
 
-This is especially effective when multiple issues in the same cluster share the same error category and affected file — the first investigation populates the cache, subsequent ones reuse it.
+This is especially effective when multiple issues in the same batch share the same error category and affected file — the first investigation populates the cache, subsequent ones reuse it.
 
 **How to use it:**
 

@@ -18,13 +18,11 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Branch Check & Sync (skip if conductor-spawned), OUT_DIR, Shell Environment, Investigation Data Loading, Retry Context.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Branch Check & Sync (skip if conductor-spawned), OUT_DIR, Shell Environment.
 
-Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/state.json`. Parse `--attempt` as `ATTEMPT_NUMBER` (default 1).
+> **Follow `${PLUGIN_TOOLS}/fixer-common.md`** for: Context Resolution (args, ISSUE_SLUG, pull_result lookup, Investigation Data Loading, Retry Context), Fix Knowledge Base Loading.
 
-Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`. If `pull_result.json` does not exist, tell the user: "No pull_result.json found. Run `/antlia-puller <pr_id>` first or invoke via `/antlia-sheriff`." and stop.
-
-Load investigation using the vpython3 script from common-init (Investigation Data Loading section) → stores result in `INVESTIGATION_BLOCK`. Derive `BUILD_TARGET` from investigation or `ISSUE_JSON`. Load prior notes and retry context per common-init.
+Set `ISSUE_TYPE = "build_break"`.
 
 ## Step 1: Load Reference Materials
 
@@ -37,40 +35,6 @@ Only load these if needed:
 - `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
 - `AUTOGN_SKILL` — only if OUT_DIR is empty
 - `SHERIFF_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/sheriff.md` exists
-
-**Load fix knowledge base (if available):**
-
-```bash
-KB_PATH=${REPO_ROOT}/.antlia/cache/fix_knowledge.json
-if [ -f "${KB_PATH}" ]; then
-    FIX_KNOWLEDGE=$(vpython3 << PYEOF
-import json
-# Read error_category for this issue from pull_result
-error_category = 'unknown'
-try:
-    with open('${REPO_ROOT}/.antlia/pull_result.json') as f:
-        pr = json.load(f)
-    for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
-        if item.get('uniqueLookup', '').lower() == '${ISSUE_KEY}'.lower():
-            error_category = item.get('build_target_hint', {}).get('error_category', 'unknown')
-            break
-except Exception:
-    pass
-
-# Filter knowledge base for matching error_category
-with open('${KB_PATH}') as f:
-    kb = json.load(f)
-matches = [p for p in kb.get('patterns', []) if p.get('error_category') == error_category]
-if matches:
-    print(json.dumps(matches[:5], indent=2))
-else:
-    print('')
-PYEOF
-)
-fi
-```
-
-If `FIX_KNOWLEDGE` is non-empty, use it as reference context: "Historical fix patterns for similar `${error_category}` errors:" followed by the matched patterns. These are proven fix approaches — prefer them when the current error matches a known pattern.
 
 Wiki files are optional runtime knowledge bases placed by the user.
 
@@ -109,25 +73,11 @@ When investigation findings are available, use the culprit commits and root caus
 
 **Batch fix for same-pattern errors:** When the obj has multiple errors with the same root cause (e.g. 59 errors all caused by `EdgeToolbarViewBase` type change), fix the first error, identify the fix pattern (e.g. a type cast, an API rename, a missing include), then apply the same pattern to all remaining files in the batch using search-and-replace or scripted edits. Do NOT fix each file individually — derive the pattern from the first fix and apply it in bulk.
 
-## Step 4: GN Check
+## Steps 4–6: GN Check, Notes, Return
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** — GN Check Post-Fix Validation. Skip if no `.gn`/`.gni` files changed.
+> **Follow `${PLUGIN_TOOLS}/fixer-common.md`** for: GN Check Post-Fix, Notes Writing (set `ISSUE_TYPE = "build_break"`), Return Format, Security Boundaries.
 
-## Step 5: Write Notes
-
-Before returning, write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json` with fields: `issue_key`, `issue_slug`, `issue_type` ("build_break"), `branch`, `reproduced` (bool), `fix_summary` (string), `files_changed` (array), `approach` (string), `reviewer_feedback` (array, default []), `attempt` (${ATTEMPT_NUMBER}), `gn_files_modified` (bool — true if any `.gn`/`.gni` files were changed).
-
-If investigation findings were present, set `"reproduced": true` and copy `"error_output"` from investigation.
-
-## Step 6: Return
-
-Return a JSON object as your final message (no other text after it):
-
-    { "status": "fixed" | "failed" | "not_repro", "notes_path": "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json" }
-
-Do not commit. Do not push. Do not modify state.json. Only fix the code and write notes.
-
-## Security Boundaries
-
-- **CAN**: Read/edit source files, run builds, write `.antlia/notes/*.json`
-- **CANNOT**: Commit, push, modify `.antlia/state.json`, delete files outside `.antlia/`
+**Builder-specific `failure_mode` values:** When returning `"failed"`, set `failure_mode` to:
+- `"build_still_failing"` — build break fix applied but the same error persists
+- `"build_failure"` — fix broke compilation (a different error appeared)
+- `"unrelated_break"` — a completely unrelated build break appeared after fix

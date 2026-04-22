@@ -32,7 +32,7 @@ Write `.antlia/state.json` atomically using file locking with timeout: `flock -w
 
 ## Progress Display
 
-Follow `${PLUGIN_TOOLS}/progress-display-skill.md`.
+Follow `${PLUGIN_TOOLS}/progress-display-reference.md`.
 
 ## Invocation
 
@@ -53,7 +53,7 @@ Follow `${PLUGIN_TOOLS}/progress-display-skill.md`.
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
-Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-skill.md` once into memory.
+Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-reference.md` once into memory.
 
 **Load config + fetch tokens + alias in parallel:**
 
@@ -92,6 +92,53 @@ If either token is empty → `"AAD token fetch failed. Run az login."` and stop.
 If USER_ALIAS is empty → set `SKIP_ASSIGNMENT_CHECK = true`.
 
 Print: `[2/3] Fetching tokens... ✔`
+
+**Cache cleanup (non-blocking):**
+
+```bash
+vpython3 << 'PYEOF'
+import json, os, time
+
+repo_root = os.environ.get('REPO_ROOT', '.')
+config_path = os.environ.get('PLUGIN_TOOLS', '.') + '/antlia-config.json'
+
+try:
+    with open(config_path) as f:
+        cfg = json.load(f)
+    ttl_minutes = cfg.get('cache', {}).get('semanticSearch', {}).get('ttlMinutes', 240)
+    quota_mb = cfg.get('paths', {}).get('cacheDiskQuotaMB', 100)
+except Exception:
+    ttl_minutes, quota_mb = 240, 100
+
+cache_dir = os.path.join(repo_root, '.antlia', 'cache', 'semantic_search')
+if os.path.isdir(cache_dir):
+    ttl_secs = ttl_minutes * 60
+    now = time.time()
+    total_size = 0
+    files_by_age = []
+    for f in os.listdir(cache_dir):
+        path = os.path.join(cache_dir, f)
+        if not os.path.isfile(path):
+            continue
+        mtime = os.path.getmtime(path)
+        size = os.path.getsize(path)
+        # Evict expired entries
+        if now - mtime > ttl_secs:
+            os.remove(path)
+            continue
+        files_by_age.append((mtime, size, path))
+        total_size += size
+    # Enforce disk quota (evict oldest first)
+    quota_bytes = quota_mb * 1024 * 1024
+    if total_size > quota_bytes:
+        files_by_age.sort()  # oldest first
+        for mtime, size, path in files_by_age:
+            if total_size <= quota_bytes:
+                break
+            os.remove(path)
+            total_size -= size
+PYEOF
+```
 
 ## Step 1: Resolve Branch + Fetch Failures (parallel)
 
@@ -155,7 +202,7 @@ GN dependency errors must be fixed BEFORE attempting build break fixes — many 
 
 ### Pull + Diff
 
-**Token refresh:** Only re-fetch tokens when the next operation needs them (Puller spawn, Investigator assignment). Check token expiry using `az account get-access-token --query expiresOn -o tsv` — refresh if token expires within `${TOKEN_REFRESH_THRESHOLD}` minutes. Do NOT rely solely on `token_fetched_at` timestamp (vulnerable to clock skew). Use `set +x` around token commands. On refresh failure, retry once; if still failing → stop and tell user to `az login`.
+**Token refresh:** Use `refresh_token_if_needed` from `${PLUGIN_TOOLS}/antlia-common-init.md` — Token Refresh section. Call before each operation needing API access (Puller spawn, Investigator assignment). Pass the resource ID and `${TOKEN_REFRESH_THRESHOLD}` minutes. On `TOKEN_REFRESH_FAILED`, retry once; if still failing → stop and tell user to `az login`.
 
 Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`.
 
@@ -189,19 +236,19 @@ Show top 4 via `AskUserQuestion` (multiSelect). Each option:
 
 **Completion:** When both build breaks and test failures are all terminal → termination.
 
-### Pre-Dispatch Clustering
+### Pre-Dispatch Batching
 
-After issue selection (or auto-selection), cluster all selected pending issues by `(obj_target, error_category)` before entering the dispatch cycle. This reduces redundant investigations — issues with the same obj AND same error category likely share a root cause.
+After issue selection (or auto-selection), batch all selected pending issues by `(obj_target, error_category)` before entering the dispatch cycle. This reduces redundant investigations — issues with the same obj AND same error category likely share a root cause.
 
-**Clustering algorithm:**
+**Batching algorithm:**
 
 1. For each selected issue, read `build_target_hint.target` and `build_target_hint.error_category` from `pull_result.json`.
-2. Group issues into clusters keyed by `"${obj_target}::${error_category}"` (e.g. `"toolbar_view.obj::type_conversion"`).
-3. For each cluster with >1 member, pick the **representative issue** — the one whose `description` (or `error_output` from PumpUI if available) is longest (most diagnostic detail). Prefer issues with non-empty error messages over those with truncated or generic descriptions.
-4. Write cluster mapping to `state.json` under `"clusters"` key:
+2. Group issues into batches keyed by `"${obj_target}::${error_category}"` (e.g. `"toolbar_view.obj::type_conversion"`).
+3. For each batch with >1 member, pick the **representative issue** — the one whose `description` (or `error_output` from PumpUI if available) is longest (most diagnostic detail). Prefer issues with non-empty error messages over those with truncated or generic descriptions.
+4. Write batch mapping to `state.json` under `"batches"` key:
 
 ```json
-"clusters": {
+"batches": {
   "toolbar_view.obj::type_conversion": {
     "representative": "issue_key_abc",
     "members": ["issue_key_abc", "issue_key_def", "issue_key_ghi"],
@@ -212,9 +259,9 @@ After issue selection (or auto-selection), cluster all selected pending issues b
 }
 ```
 
-5. Single-member clusters are treated normally (no special handling).
+5. Single-member batches are treated normally (no special handling).
 
-**UI is unchanged:** Users still see obj-grouped options via `AskUserQuestion`. Clustering is internal to the dispatch layer.
+**UI is unchanged:** Users still see obj-grouped options via `AskUserQuestion`. Batching is internal to the dispatch layer.
 
 ### Dispatch Cycle
 
@@ -222,21 +269,21 @@ Increment `cycle_count` in state (starts at 0). Set `session_start_time` on firs
 
 **Progress header:** At the start of each dispatch cycle, print:
 ```
-[C${cycle_count} | ${ELAPSED}] ${PHASE} — ${INV_COUNT} inv · ${FIX_COUNT} fix · ${REV_COUNT} rev · Q: ${QUEUE_SIZE} · clusters: ${CLUSTER_COUNT}
+[C${cycle_count} | ${ELAPSED}] ${PHASE} — ${INV_COUNT} inv · ${FIX_COUNT} fix · ${REV_COUNT} rev · Q: ${QUEUE_SIZE} · batches: ${BATCH_COUNT}
 ```
-Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`/`REV_COUNT` = busy slots by agent_type, `QUEUE_SIZE` = fix_queue length, `CLUSTER_COUNT` = number of active clusters.
+Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`/`REV_COUNT` = busy slots by agent_type, `QUEUE_SIZE` = fix_queue length, `BATCH_COUNT` = number of active batches.
 
 #### Step A: Collect Results + Fill Slots (parallel where possible)
 
-Collect all completed agent results first. **Print a status line for each result** using progress-display-skill.md event prefixes, then fill slots — investigators and GN check can be dispatched in parallel:
+Collect all completed agent results first. **Print a status line for each result** using progress-display-reference.md event prefixes, then fill slots — investigators and GN check can be dispatched in parallel:
 
 | Agent | Status | Action |
 |-------|--------|--------|
-| Investigator | `reproduced` | **If cluster representative:** copy investigation file to all cluster members (write identical `.antlia/investigation/${MEMBER_SLUG}.json` for each member, updating `issue_key`/`issue_slug` fields). Add ALL cluster members to `fix_queue`. Mark cluster status `"investigated"`. **Cross-binary check:** After writing investigation, extract primary symbol from `culprit_commits`. Check if other pending clusters (in different binaries) share the same `(error_category, symbol)` pair. If match found, copy `culprit_commits` and `root_cause_summary` to matched cluster's representative investigation file — matched clusters skip their own semantic search. |
-| Investigator | `reproduced` (non-cluster) | Add to `fix_queue` |
-| Investigator | `not_repro` | Mark `not_repro`. If cluster representative, mark ALL members `not_repro`. |
-| Investigator | `flaky` | Mark `flaky` (terminal state). If cluster representative, mark ALL members `flaky`. Print `⚠ Flaky: ${TEST_NAME} (${flaky_pass_rate} pass)`. Do not retry. |
-| Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked`. If cluster representative fails, fall back to investigating members individually. |
+| Investigator | `reproduced` | **If batch representative:** copy investigation file to all batch members (write identical `.antlia/investigation/${MEMBER_SLUG}.json` for each member, updating `issue_key`/`issue_slug` fields). Add ALL batch members to `fix_queue`. Mark batch status `"investigated"`. **Cross-binary check:** After writing investigation, extract primary symbol from `culprit_commits`. Check if other pending batches (in different binaries) share the same `(error_category, symbol)` pair. If match found, copy `culprit_commits` and `root_cause_summary` to matched batch's representative investigation file — matched batches skip their own semantic search. |
+| Investigator | `reproduced` (non-batch) | Add to `fix_queue` |
+| Investigator | `not_repro` | Mark `not_repro`. If batch representative, mark ALL members `not_repro`. |
+| Investigator | `flaky` | Mark `flaky` (terminal state). If batch representative, mark ALL members `flaky`. Print `⚠ Flaky: ${TEST_NAME} (${flaky_pass_rate} pass)`. Do not retry. |
+| Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked`. If batch representative fails, fall back to investigating members individually. |
 | Builder/Tester | `fixed` | → Commit Staging (verify build + GN check BEFORE spawning Reviewer) |
 | Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. Check `failure_mode`: **`"build_failure"`** → fix broke compilation, block immediately (no retries). **`"test_still_failing"`** → fix didn't work, retry with full investigation (delete prior investigation, re-investigate). **`"fast_path_failed"`** → if not already fully investigated, delete investigation and fall back to full investigation; if already investigated, retry or block. **`null`/missing** → retry (max `${MAX_ATTEMPTS}`) or `blocked`. |
 | Reviewer | `approved` | → Commit Staging |
@@ -244,7 +291,7 @@ Collect all completed agent results first. **Print a status line for each result
 
 #### Step B: Fill Slots + GN Check (parallel)
 
-**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. Pass cluster metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (which includes build verification, GN check, and Reviewer dispatch). Pass → commit. Fail → re-queue.
+**Build breaks (obj-level batching):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. Pass batch metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (which includes build verification, GN check, and Reviewer dispatch). Pass → commit. Fail → re-queue.
 
 **Test failures (parallel Tester):** When dispatching Testers for different test binaries, assign each Tester a separate out directory to avoid build conflicts:
 - Tester slot 0 → `out/${OUT_DIR}` (primary, already built)
@@ -252,11 +299,11 @@ Collect all completed agent results first. **Print a status line for each result
 
 **Same-binary** tests MUST still be serial (shared obj files). **Different-binary** tests CAN be parallel (independent build graphs). Max parallel testers = `${MAX_PARALLEL_TESTERS}` from config. Pass `OUT_DIR=${TESTER_OUT_DIR}` to the Tester agent template.
 
-When dispatching a Tester for a cluster, also pass `CLUSTER_TEST_FILTER` — all test names in the cluster joined by `:` (e.g. `"Test1.Case1:Test2.Case2:Test3.Case3"`) — so the Tester can verify ALL cluster tests in one run after fixing.
+When dispatching a Tester for a batch, also pass `BATCH_TEST_FILTER` — all test names in the batch joined by `:` (e.g. `"Test1.Case1:Test2.Case2:Test3.Case3"`) — so the Tester can verify ALL batch tests in one run after fixing.
 
 **Fast-path:** Formatting, SourceScan, and other `fastPathCategories` from `errorClassification` config → skip Investigator, add to `fix_queue`. For test failures, also check `testFailureFastPathPatterns` from config. Simple compiler errors with existing investigation → skip Investigator.
 
-**Investigators:** Fill remaining slots. **Spawn one Investigator per cluster** (using the representative issue), not one per individual issue. For single-issue clusters (or unclustered issues), spawn normally. Spawn all in one message.
+**Investigators:** Fill remaining slots. **Spawn one Investigator per batch** (using the representative issue), not one per individual issue. For single-issue batches (or unbatched issues), spawn normally. Spawn all in one message.
 
 **GN Check (async, unconditional):** Run `gn check out/${OUT_DIR}` every `${GN_BATCH_THRESHOLD}` fixes or at termination — **unconditionally**, regardless of `gn_files_modified`. This catches upstream GN errors and cross-fix interactions. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). If errors found, spawn GN subagent to fix them. Can run in parallel with investigator dispatch.
 
@@ -264,10 +311,9 @@ When dispatching a Tester for a cluster, also pass `CLUSTER_TEST_FILTER` — all
 
 #### Step C: Termination
 
-All slots idle + queue empty + all issues in current phase terminal → phase transitions:
-- `phase == "gn_check"` → switch to `"build_break"`, re-pull from PumpUI (GN fixes may have resolved some build breaks). Print `✔ GN check done. Switching to build breaks...`
-- `phase == "build_break"` → switch to `"test_failure"` and re-pull.
-- `phase == "test_failure"` → final GN check → done.
+All slots idle + queue empty + all issues in current phase terminal → phase transitions.
+
+> **Follow `${PLUGIN_TOOLS}/phase-transitions.md`** for the complete phase transition rules (gn_check → build_break → test_failure → done), re-pull logic, and zero-failure handling.
 
 #### Step D: Loop
 

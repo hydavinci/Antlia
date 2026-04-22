@@ -54,7 +54,7 @@ Print after key state changes (dispatch cycle, commit, completion):
 One line at the top of each dispatch cycle:
 
 ```
-[C3 | 01:23:45] build_break — 2/5 inv · 1 fix · 1 rev · Q: 3 · clusters: 2
+[C3 | 01:23:45] build_break — 2/5 inv · 1 fix · 1 rev · Q: 3 · batches: 2
 ```
 
 No multi-line dashboards. No boxes.
@@ -91,7 +91,7 @@ When collecting agent results, print clear status to keep user informed:
   ◀ Reviewer: ${ISSUE_KEY} rejected (${SCORE}/100) — ${MUST_FIX_COUNT} must-fix issues
   ⚠ ${ISSUE_KEY} already assigned to ${FULL_NAME} — skipped
   ⚠ ${ISSUE_KEY} fast-path failed — re-investigating with full analysis
-  ⚠ Cluster ${CLUSTER_ID} investigation failed — investigating ${MEMBER_COUNT} members individually
+  ⚠ Batch ${BATCH_ID} investigation failed — investigating ${MEMBER_COUNT} members individually
 ```
 
 ## User Interaction

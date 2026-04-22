@@ -73,7 +73,7 @@
       { "pattern": "Formatting Checks", "action": "format_fix" },
       { "pattern": "PRESUBMIT", "action": "presubmit_fix" }
     ],
-    "description": "Error pattern classification for pre-dispatch clustering and fast-path routing"
+    "description": "Error pattern classification for pre-dispatch batching and fast-path routing"
   },
 
   "cache": {

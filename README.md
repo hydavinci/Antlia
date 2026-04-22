@@ -109,9 +109,9 @@ Commits are staged locally — user reviews and pushes manually.
 Phase 1: GN Check     Phase 2: Build Breaks     Phase 3: Test Failures
 ─────────────────     ────────────────────       ─────────────────────
 gn check out/Release  Select .obj targets        Select test suites
-  ↓ errors?           Cluster by error type      Cluster by error type
-GN agent fixes        Investigate (1 per cluster) Detect flaky tests (3x run)
-  ↓                   Fix → verify → review      Fix → verify all cluster tests
+  ↓ errors?           Batch by error type        Batch by error type
+GN agent fixes        Investigate (1 per batch)   Detect flaky tests (3x run)
+  ↓                   Fix → verify → review      Fix → verify all batch tests
 Re-pull PumpUI        Commit locally              Commit locally
 (GN fixes may         Re-pull PumpUI              Re-pull PumpUI
  resolve BB)          Next batch                  Next batch
@@ -123,17 +123,17 @@ Re-pull PumpUI        Commit locally              Commit locally
 2. **GN Check Phase** — Run `gn check` unconditionally before any fixes. GN dependency errors are fixed first because they often cause downstream build breaks
 3. **Build Break Phase:**
    - Group by `.obj` target, show top 4 for user selection
-   - **Pre-dispatch clustering:** Group issues by `(obj, error_category)` — one investigation per cluster instead of per issue
+   - **Pre-dispatch batching:** Group issues by `(obj, error_category)` — one investigation per batch instead of per issue
    - **Semantic search with caching** (4-hour TTL) to find culprit upstream commits
    - **Cross-binary cache sharing** — same error in different binaries reuses investigation
-   - Batch fix: fix first error → extract pattern → apply to all cluster members
+   - Batch fix: fix first error → extract pattern → apply to all batch members
    - Build verification → GN check → Reviewer → commit
    - **Re-pull from PumpUI** after each batch (fixes may resolve related issues)
 4. **Test Failure Phase:**
    - Group by test binary, sub-group by test suite for finer selection
    - **Flaky test detection** — run 3x, mixed results → mark flaky (skip investigation)
    - **Parallel Testers** — different binaries use separate out dirs (max 2)
-   - **Batch gtest_filter** — verify all cluster tests in one run (`Test1:Test2:Test3`)
+   - **Batch gtest_filter** — verify all batch tests in one run (`Test1:Test2:Test3`)
    - **Build-once optimization** — `ninja -n` dry-run to skip redundant builds
 5. **Completion** — Final GN check, print summary
 
@@ -169,7 +169,7 @@ Sheriff runs with full parallelism but pauses for these decisions:
 │  antlia-sheriff (Conductor)                                  │
 │  Phase: gn_check → build_break → test_failure                │
 │  Dispatch: N parallel investigators, M parallel testers      │
-│  Clustering: (target, error_category) → 1 investigation each │
+│  Batching: (target, error_category) → 1 investigation each  │
 └──────┬───────────────────────────────────────────────────────┘
        │ spawns
   ┌────┼──────────┬──────────────┬────────────┬──────────┐
@@ -178,7 +178,7 @@ Puller Investigator Builder    Tester     Reviewer    GN
 (fetch  (reproduce & (fix       (fix test  (review    (fix GN
 data)   root cause)  build      failures)  fixes,     deps)
         [parallel]   breaks)   [parallel]  read-only)
-        [clustering] [batched]  [flaky     [scoring]
+        [batching]  [batched]  [flaky     [scoring]
         [caching]              detection]
 ```
 
@@ -189,12 +189,12 @@ Each sub-agent works standalone (`/antlia-*`) or orchestrated by Sheriff.
 | Optimization | Effect |
 |---|---|
 | **Error classification** | Config-driven pattern matching categorizes errors at pull time |
-| **Pre-dispatch clustering** | Issues with same `(target, error_category)` share one investigation |
+| **Pre-dispatch batching** | Issues with same `(target, error_category)` share one investigation |
 | **Semantic search caching** | Cache key = `hash(branch, category, file, symbol)`, 4-hour TTL |
 | **Cross-binary sharing** | Same upstream API change across binaries shares investigation results |
 | **Fix knowledge base** | Historical fix patterns (top 50 by success count) guide future fixes |
 | **Flaky test detection** | Run 3x before investigating — mixed results → terminal state |
-| **Batch gtest_filter** | Verify all cluster tests in one run after fixing representative |
+| **Batch gtest_filter** | Verify all batch tests in one run after fixing representative |
 | **Build-once** | `ninja -n` dry-run skips redundant binary builds |
 | **Failure mode routing** | `build_failure` → block immediately; `test_still_failing` → re-investigate |
 | **GN-first strategy** | Fix GN deps before build breaks — reduces total failure count |
@@ -231,11 +231,17 @@ Antlia/
 │   ├── antlia-common-init.md            # Shared init logic for all agents
 │   ├── antlia-config.json               # Centralized configuration
 │   ├── antlia-issue-investigation-skill.md  # Investigation methodology
+│   ├── assignment-check.md              # PumpUI assignment check workflow
 │   ├── build-gn-edge-wiki.md            # BUILD.gn overlay patterns
 │   ├── edge-downstream-style-skill.md   # Edge coding standards
+│   ├── fixer-common.md                  # Shared workflow for Builder/Tester
 │   ├── gncheck-skill.md                 # GN error fixing methodology
+│   ├── phase-transitions.md             # Sheriff phase transition logic
 │   ├── pipeline-definition-map.json     # ADO pipeline → PumpUI group mapping
-│   └── progress-display-skill.md        # Console output conventions
+│   ├── progress-display-reference.md    # Console output conventions
+│   └── scripts/                         # Reusable Python helper scripts
+│       ├── load_fix_knowledge.py        # Load fix knowledge base entries
+│       └── load_investigation.py        # Load investigation findings
 ├── CLAUDE.md                # Project instructions for Claude Code
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
