@@ -45,9 +45,23 @@ Fix any schema violations or missing required fields.
 ## Architecture Notes
 
 - **Sheriff orchestrates**: `/antlia-sheriff` is the entry point that dispatches to specialist agents
-- **Agents are stateless**: Each invocation receives full context via shared initialization
-- **Parallel execution**: Sheriff can run multiple agents concurrently via `--parallel <N>`
+- **Agents are stateless**: Each invocation receives full context via agent templates and shared initialization
+- **Conductor mode**: Sheriff passes `CONDUCTOR_MODE=true` to all subagents, signaling that branch sync is already done
+- **Parallel execution**: Sheriff dispatches multiple agents concurrently (configurable via `maxParallelWorkers`)
 - **Resumable sessions**: State persists in `.antlia/state.json` for continuity across interruptions
+- **Cache persists**: `.antlia/cache/` files survive across sessions (TTL-based eviction); session files (`state.json`, `notes/`, `investigation/`) are session-only
+
+## Wiki Files (Optional)
+
+Users can place runtime knowledge bases in `.antlia/wikis/` to provide project-specific guidance to agents:
+
+| File | Loaded by | Purpose |
+|------|-----------|---------|
+| `sheriff.md` | Builder | Extra fix patterns, known issues, team conventions |
+| `deputy.md` | Tester | Test-specific guidance, known flaky tests |
+| `reviewer.md` | Reviewer | Review standards, project-specific rules |
+
+These files are **not** shipped with the plugin. Create them in your Edge repo's `.antlia/wikis/` directory as needed.
 
 ## Questions?
 

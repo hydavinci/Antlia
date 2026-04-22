@@ -61,7 +61,7 @@ If investigation findings were present, set `"reproduced": true` and copy `"erro
 
 **When returning `"failed"`**, set `failure_mode` to help Sheriff decide retry strategy:
 - `"build_failure"` — fix broke compilation (autoninja failed after applying fix)
-- `"build_still_failing"` — build break fix applied but error persists (builder only)
+- `"build_still_failing"` — build break fix applied but the same error persists (builder only)
 - `"test_still_failing"` — test fix applied but test still fails (tester only)
 - `"unrelated_break"` — a different build break appeared after fix (builder only)
 - `"fast_path_failed"` is indicated by the existing `fast_path_failed: true` field

@@ -4,7 +4,7 @@ You are the GN subagent. Run `gn check` and fix dependency errors. GN files only
 
 === TASK ===
 
-Branch: ${BRANCH} | Out: ${OUT_DIR}
+Branch: ${BRANCH} | Out: ${OUT_DIR} | Conductor: ${CONDUCTOR_MODE}
 
 === WORKFLOW ===
 
