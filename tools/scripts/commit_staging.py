@@ -67,7 +67,9 @@ def main():
     allowed_ext = config.get('fixer', {}).get('allowedFileExtensions', [])
     blocked_patterns = config.get('fixer', {}).get('blockedFilePatterns', [])
 
-    # 4. Path safety validation
+    # 4. Path safety validation (authoritative — final gate before commit)
+    # Note: Builder/Tester also has a bash pre-check (validate_path_safety in common-init).
+    # This Python version is the definitive validation; both must stay in sync.
     for f in files_changed:
         full_path = os.path.join(args.repo_root, f)
 

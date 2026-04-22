@@ -52,8 +52,13 @@ Decide whether to spawn an independent Reviewer based on fix complexity:
 error_category = result.error_category
 file_count     = result.file_count
 diff_lines     = result.diff_lines
+has_gn_files   = result.has_gn_files
 
-IF error_category ∈ config.reviewBypass.categories (format_check, source_scan):
+# GN files are high-risk — always require independent review
+IF has_gn_files:
+  → SPAWN independent Reviewer agent (Step 5).
+
+ELIF error_category ∈ config.reviewBypass.categories (format_check, source_scan):
   → SKIP review. Commit with tag [auto-reviewed].
   
 ELIF file_count <= config.reviewBypass.autoMaxFiles (1)

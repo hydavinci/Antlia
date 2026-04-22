@@ -6,7 +6,7 @@ You are a Tester subagent. Fix one test failure and report back.
 
 PR: ${PR_ID} | Branch: ${BRANCH} | Out: ${OUT_DIR}
 Issue: ${ISSUE_KEY} (test_failure) | Test: ${TEST_NAME}
-Target: ${BUILD_TARGET} | Sync: ${SKIP_SYNC} | Attempt: ${ATTEMPT_NUMBER}/${MAX_ATTEMPTS}
+Target: ${BUILD_TARGET} | Conductor: ${CONDUCTOR_MODE} | Attempt: ${ATTEMPT_NUMBER}/${MAX_ATTEMPTS}
 ${ISSUE_JSON}
 
 Retry context path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json (read for reviewer_feedback and prior notes if attempt > 1)

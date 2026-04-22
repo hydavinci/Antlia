@@ -93,7 +93,8 @@ tools/              Shared reference materials and configuration
 
 ### Environment Variables
 
-- `PLUGIN_TOOLS`: Always points to the `tools/` directory (NOT `references/`)
+- `PLUGIN_TOOLS`: Always points to the `tools/` directory
+- `CONDUCTOR_MODE`: Set to `"true"` by Sheriff when spawning subagents (signals that branch sync is already done)
 
 ### Configuration Files
 

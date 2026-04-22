@@ -60,6 +60,18 @@ Then run the failing test using the binary you just built:
 - If the test PASSES: return `"not_repro"`.
 - If the test FAILS: proceed to fix.
 
+**Flaky detection on retry (ATTEMPT_NUMBER > 1):** Before fixing, re-run the test 3 times to check for flakiness:
+
+    PASS_COUNT=0; FAIL_COUNT=0
+    for i in 1 2 3; do
+      out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${TEST_NAME}
+      if [ $? -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
+    done
+
+- All 3 PASS → return `"not_repro"` (previous fix or upstream change resolved it).
+- Mixed results → set `"flaky": true, "flaky_pass_rate": "${PASS_COUNT}/3"` in notes and return `{"status": "failed", "failure_mode": "flaky"}`. Sheriff marks as `"flaky"` (terminal).
+- All 3 FAIL → deterministic failure, proceed to fix.
+
 ## Step 3: Fix
 
 Diagnose why the test fails. Common causes during a pump:

@@ -9,13 +9,12 @@
     "phase": { "type": "string", "enum": ["gn_check", "build_break", "test_failure"], "description": "Phase order: gn_check → build_break → test_failure" },
     "last_poll": { "type": "string", "format": "date-time" },
     "last_sync_at": { "type": ["string", "null"], "format": "date-time", "description": "Timestamp of last git pull --rebase + gclient sync" },
-    "token_fetched_at": { "type": "string", "format": "date-time" },
-    "build_break_stable_count": { "type": "integer", "minimum": 0 },
-    "build_break_count_last_poll": { "type": "integer", "minimum": 0 },
+    "token_fetched_at": { "type": ["string", "null"], "format": "date-time", "description": "Updated on every token fetch/refresh" },
     "gn_check_passed": { "type": "boolean" },
     "cycle_count": { "type": "integer", "minimum": 0, "description": "Number of dispatch cycles completed" },
     "session_start_time": { "type": ["string", "null"], "format": "date-time", "description": "When the sheriff session started" },
     "parallel": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "puller_consecutive_failures": { "type": "integer", "minimum": 0, "default": 0, "description": "Consecutive Puller failures for circuit breaker. Reset to 0 on success." },
     "orchestrator": {
       "type": "object",
       "required": ["slots", "fix_queue", "active_fixers", "active_reviewers"],
@@ -74,10 +73,11 @@
           "investigation_completed_at": { "type": ["string", "null"], "format": "date-time" },
           "fast_path_pattern": { "type": ["string", "null"], "description": "Set when issue bypassed investigation" },
           "reviewer_confidence": { "type": ["string", "null"], "enum": ["high", "medium", "low", null] },
+          "review_skipped": { "type": "boolean", "description": "True when independent review was bypassed per reviewBypass config" },
+          "review_skip_reason": { "type": ["string", "null"], "description": "Why review was skipped (e.g. format_check, auto_small_diff)" },
           "verification_failed": { "type": "boolean", "description": "Set when pre-commit build verification failed" },
           "error_category": { "type": "string", "description": "Classified error category from puller" },
-          "batch_id": { "type": ["string", "null"], "description": "Batch key (obj_target::error_category)" },
-          "cache_hit": { "type": "boolean", "description": "Whether semantic search cache was used" }
+          "batch_id": { "type": ["string", "null"], "description": "Batch key (obj_target::error_category)" }
         }
       }
     },

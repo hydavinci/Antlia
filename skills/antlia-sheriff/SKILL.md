@@ -53,7 +53,7 @@ Follow `${PLUGIN_TOOLS}/progress-display-reference.md`.
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
-Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-reference.md` once into memory.
+Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-reference.md` once into memory. Ensure cache directory exists: `mkdir -p ${REPO_ROOT}/.antlia/cache/semantic_search`.
 
 **Load config + fetch tokens + alias in parallel:**
 
@@ -184,7 +184,8 @@ GN dependency errors must be fixed BEFORE attempting build break fixes — many 
 2. If `gn check` reports errors:
    - Spawn GN subagent (`agents/antlia-gn.md`) to fix all errors.
    - On `"clean"` → set `gn_check_passed = true` in state. Print `✔ GN check clean.`
-   - On `"failed"` → ask user via `AskUserQuestion`: "GN check has unfixable errors. Continue to build breaks anyway? / I'll fix manually / Abort"
+   - On `"failed"` with reason `"gn_check_oscillating"` → ask user via `AskUserQuestion`: "GN check is oscillating (same errors repeating in a loop). This requires manual intervention. Continue to build breaks anyway? / I'll fix manually / Abort"
+   - On `"failed"` (other reasons) → ask user via `AskUserQuestion`: "GN check has unfixable errors. Continue to build breaks anyway? / I'll fix manually / Abort"
 
 3. After GN fixes are applied, **re-pull from PumpUI** — some build breaks may now be resolved by the GN fixes. Diff against state to update issue statuses.
 
@@ -199,7 +200,7 @@ GN dependency errors must be fixed BEFORE attempting build break fixes — many 
 
 ### Sync
 
-`git pull --rebase origin ${BRANCH}` + `gclient sync -D`. Only if >10 min since `last_sync_at` in state.json. After sync, update `last_sync_at` in state. Pass `SKIP_SYNC = "true"` to subagents.
+`git pull --rebase origin ${BRANCH}` + `gclient sync -D`. Only if >10 min since `last_sync_at` in state.json. After sync, update `last_sync_at` in state. Pass `CONDUCTOR_MODE = "true"` to subagents.
 
 ### Pull + Diff
 

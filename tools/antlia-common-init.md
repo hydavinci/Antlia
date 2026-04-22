@@ -136,7 +136,9 @@ Derive `ISSUE_SLUG` from `ISSUE_KEY`: replace `/`, `(`, `)`, and spaces with `_`
 
 ## Branch Check and Sync
 
-**Skip entirely** if `${SKIP_SYNC}` is `"true"` (set by Conductor in agent templates) or if `.antlia/state.json` exists (implies Conductor context). Only run for standalone skill invocations.
+**Skip entirely** if `${CONDUCTOR_MODE}` is `"true"` (set by Conductor in agent templates). Only run for standalone skill invocations.
+
+**Note:** Previous versions used `SKIP_SYNC` and/or checked for `.antlia/state.json` existence. Use `CONDUCTOR_MODE` exclusively — it is the single, unambiguous signal that the Sheriff has already verified the branch and synced dependencies.
 
 a. Confirm branch:
 
@@ -156,7 +158,7 @@ If rebase conflicts occur, run `git rebase --abort` and return `{"status": "fail
 
 c. Sync dependencies:
 
-If `${SKIP_SYNC}` is `"true"` or `.antlia/state.json` exists, skip sync entirely. Otherwise run:
+If `${CONDUCTOR_MODE}` is `"true"`, skip sync entirely. Otherwise run:
 
 ```bash
 gclient sync -D
@@ -180,9 +182,18 @@ OUT_DIR=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia
 
 If still empty, run `autogn --list`, pick a config, and run `autogn <config>`.
 
+**Error check:** After all resolution attempts, verify OUT_DIR is set:
+
+```bash
+if [ -z "$OUT_DIR" ]; then
+  echo "Error: OUT_DIR could not be resolved. Run 'autogn --list' manually to configure a build output directory."
+  exit 1
+fi
+```
+
 ## Conductor-Spawned Optimization
 
-When spawned by the Conductor (`${SKIP_SYNC}` is `"true"` or `.antlia/state.json` exists), the Conductor has already verified the branch and synced. Skip Branch Check and Sync entirely, and skip `pull_result.json` loading if `ISSUE_JSON` is already provided via template variable.
+When spawned by the Conductor (`${CONDUCTOR_MODE}` is `"true"`), the Conductor has already verified the branch and synced. Skip Branch Check and Sync entirely, and skip `pull_result.json` loading if `ISSUE_JSON` is already provided via template variable.
 
 ## Investigation Data Loading
 
