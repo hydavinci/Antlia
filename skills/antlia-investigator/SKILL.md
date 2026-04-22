@@ -114,7 +114,7 @@ e. Read the affected source files to understand the root cause.
 
 Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 
-**Truncate error_output at write time:** Before writing, if `error_output` exceeds 200 lines, truncate it to: first 50 lines + `"\n\n... [N lines truncated] ...\n\n"` + last 150 lines. This avoids repeated truncation on every read.
+**Truncate error_output at write time:** Before writing, if `error_output` exceeds `output.errorTruncationLines` from config (default 200), truncate it to: first 50 lines + `"\n\n... [N lines truncated] ...\n\n"` + last 150 lines. This avoids repeated truncation on every read.
 
 **When reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (true), `build_target`, `error_output` (truncated), `culprit_commits` (array of {hash, author, message, relevance}), `affected_files`, `root_cause_summary`, `suggested_fix_direction`.
 

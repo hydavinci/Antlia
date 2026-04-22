@@ -144,11 +144,5 @@
   "defaults": {
     "outDir": "Release",
     "description": "Default values when auto-detection fails"
-  },
-
-  "logging": {
-    "level": "info",
-    "redactTokens": true,
-    "description": "Logging configuration"
   }
 }

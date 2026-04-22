@@ -4,7 +4,10 @@ Usage:
     vpython3 ${PLUGIN_TOOLS}/scripts/load_investigation.py \
         --issue-slug <slug> --repo-root <path>
 
-Returns the investigation JSON, or empty string if not found.
+Returns:
+    - Investigation JSON if file exists and is valid
+    - Empty string if file not found (not yet investigated)
+    - '{"error": "investigation_corrupted"}' if file exists but is invalid JSON
 """
 import argparse
 import json
@@ -22,8 +25,11 @@ def main():
         with open(path) as f:
             data = json.load(f)
         print(json.dumps(data))
-    except (FileNotFoundError, json.JSONDecodeError):
+    except FileNotFoundError:
         print('')
+    except json.JSONDecodeError:
+        print('{"error": "investigation_corrupted"}')
+        print(f'Warning: {path} exists but contains invalid JSON', file=sys.stderr)
 
 
 if __name__ == '__main__':

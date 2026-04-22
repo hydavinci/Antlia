@@ -204,7 +204,14 @@ GN dependency errors must be fixed BEFORE attempting build break fixes — many 
 
 ### Pull + Diff
 
-**Token refresh:** Use `refresh_token_if_needed` from `${PLUGIN_TOOLS}/antlia-common-init.md` — Token Refresh section. Call before each operation needing API access (Puller spawn, Investigator assignment). Pass the resource ID and `${TOKEN_REFRESH_THRESHOLD}` minutes. On `TOKEN_REFRESH_FAILED`, retry once; if still failing → stop and tell user to `az login`.
+**Token refresh:** Before each operation needing API access (Puller spawn, Investigator assignment), refresh tokens using the helper from `${PLUGIN_TOOLS}/antlia-common-init.md`:
+
+```bash
+PUMP_TOKEN=$(refresh_token_if_needed $PUMP_RESOURCE $TOKEN_REFRESH_THRESHOLD)
+ADO_TOKEN=$(refresh_token_if_needed $ADO_RESOURCE $TOKEN_REFRESH_THRESHOLD)
+```
+
+On `TOKEN_REFRESH_FAILED`, retry once; if still failing → stop and tell user to `az login`. Update `token_fetched_at` in state.json after successful refresh.
 
 Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`.
 
@@ -219,6 +226,8 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 ### Issue Selection
 
 **Phase order:** Fix GN errors first (already done in GN Check Phase), then build breaks, then test failures.
+
+**Platform filtering:** Before grouping, exclude issues where `platform_match` is `false` in `pull_result.json` — these are failures on other platforms (e.g., Android errors on a Windows build machine) that cannot be reproduced locally. Print: `ℹ Skipped ${COUNT} off-platform issues.`
 
 **Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths and limit to 100 chars. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
 
@@ -275,7 +284,7 @@ Increment `cycle_count` in state (starts at 0). Set `session_start_time` on firs
 ```
 Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`/`REV_COUNT` = busy slots by agent_type, `QUEUE_SIZE` = fix_queue length, `BATCH_COUNT` = number of active batches.
 
-#### Step A: Collect Results + Fill Slots (parallel where possible)
+#### Step A: Collect Completed Agent Results
 
 Collect all completed agent results first. **Print a status line for each result** using progress-display-reference.md event prefixes, then fill slots — investigators and GN check can be dispatched in parallel:
 
@@ -291,7 +300,7 @@ Collect all completed agent results first. **Print a status line for each result
 | Reviewer | `approved` | → Commit Staging |
 | Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
 
-#### Step B: Fill Slots + GN Check (parallel)
+#### Step B: Dispatch New Agents + GN Check (parallel)
 
 **Build breaks (obj-level batching, parallel):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. Pass batch metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (via `commit-staging.md`). Pass → commit. Fail → re-queue.
 

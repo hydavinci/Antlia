@@ -196,9 +196,12 @@ Each sub-agent works standalone (`/antlia-*`) or orchestrated by Sheriff.
 | **Flaky test detection** | Run 3x before investigating — mixed results → terminal state |
 | **Batch gtest_filter** | Verify all batch tests in one run after fixing representative |
 | **Build-once** | `ninja -n` dry-run skips redundant binary builds |
-| **Failure mode routing** | `build_failure` → block immediately; `test_still_failing` → re-investigate |
+| **Failure mode routing** | `build_failure` → block; `build_still_failing` / `test_still_failing` → re-investigate; `unrelated_break` → block |
 | **GN-first strategy** | Fix GN deps before build breaks — reduces total failure count |
 | **Re-pull after batch** | Fresh PumpUI data between batches catches resolved/new issues |
+| **Builder parallelization** | Different obj targets use separate out dirs (`max 2`), serial within same obj |
+| **Tester parallelization** | Different test binaries use separate out dirs (`max 2`), serial within same binary |
+| **Review bypass** | Skip independent Reviewer for trivial fixes (format, single-line, small diffs) |
 
 ## Directory Structure
 

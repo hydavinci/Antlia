@@ -9,7 +9,7 @@ Never fix code — only write findings.
 PR: ${PR_ID} | Branch: ${BRANCH} | Out: ${OUT_DIR} | Conductor: ${CONDUCTOR_MODE}
 Issue: ${ISSUE_KEY} (${ISSUE_TYPE})
 ${ISSUE_JSON}
-User: ${USER_ALIAS} | Skip assignment: ${SKIP_ASSIGNMENT_CHECK} | Token: ${PUMP_TOKEN}
+User: ${USER_ALIAS} | Skip assignment: ${SKIP_ASSIGNMENT_CHECK} | Token: ${PUMP_TOKEN} | PumpUI: ${PUMPUI_BASE}
 
 === WORKFLOW ===
 

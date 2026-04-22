@@ -29,9 +29,9 @@ Set `ISSUE_TYPE = "build_break"`.
 Read the following files and store in memory:
 
     EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
-    BUILD_SKILL           = contents of ${REPO_ROOT}/.claude/skills/build/SKILL.md
 
 Only load these if needed:
+- `BUILD_SKILL` — only if `${REPO_ROOT}/.claude/skills/build/SKILL.md` exists (Edge repo build skill)
 - `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
 - `AUTOGN_SKILL` — only if OUT_DIR is empty
 - `SHERIFF_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/sheriff.md` exists
