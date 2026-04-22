@@ -106,9 +106,18 @@ def main():
                 print(json.dumps(result))
                 return
 
-    # 5. Check for GN files
-    gn_files = [f for f in files_changed if f.endswith(('.gn', '.gni'))]
+    # 5. Check for GN files — use ACTUAL git diff, not just notes
+    # Notes may miss GN files added by post-fix GN check corrections
+    try:
+        actual_changed = subprocess.check_output(
+            ['git', 'diff', '--name-only'], cwd=args.repo_root,
+            text=True, stderr=subprocess.DEVNULL
+        ).strip().splitlines()
+    except Exception:
+        actual_changed = files_changed  # fallback to notes
+    gn_files = [f for f in actual_changed if f.endswith(('.gn', '.gni'))]
     result['has_gn_files'] = bool(gn_files)
+    result['files'] = actual_changed if actual_changed else files_changed
 
     # 6. Compute diff stats for review routing
     try:

@@ -72,14 +72,20 @@ Before running `git antlia semantic-search-commits`, check the cache to avoid re
 
 ```bash
 # Compute cache key from search parameters
+# Include test_name for test failures to avoid collisions between
+# different tests in the same file with the same error category
 CACHE_KEY=$(vpython3 -c "
 import hashlib, json
-key = hashlib.sha256(json.dumps({
+key_data = {
     'branch': '${BRANCH}',
     'error_category': '${ERROR_CATEGORY}',
     'file_path': '${FILE_PATH}',
     'symbol': '${SYMBOL}'
-}, sort_keys=True).encode()).hexdigest()[:16]
+}
+# Add test_name for test failures to distinguish cache entries
+if '${ISSUE_TYPE}' == 'test_failure' and '${TEST_NAME}':
+    key_data['test_name'] = '${TEST_NAME}'
+key = hashlib.sha256(json.dumps(key_data, sort_keys=True).encode()).hexdigest()[:16]
 print(key)
 ")
 

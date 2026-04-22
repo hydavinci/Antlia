@@ -297,35 +297,46 @@ For long-running sessions (Sheriff), tokens may expire mid-operation. Use this h
 refresh_token_if_needed() {
   local resource="$1"
   local threshold="${2:-45}"  # minutes before expiry to refresh (default from config)
+  local max_retries=3
+  local retry=0
+
   set +x
-  local current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv 2>/dev/null)
-  if [ -z "$current_token" ]; then
-    echo "TOKEN_REFRESH_FAILED"
-    set -x
-    return 1
-  fi
-  local expiry=$(az account get-access-token --resource "$resource" --query expiresOn -o tsv 2>/dev/null)
-  local now=$(date +%s)
-  local exp_epoch
-  # Handle both Unix timestamp and ISO format
-  if echo "$expiry" | grep -qE '^[0-9]+$'; then
-    exp_epoch=$expiry
-  else
-    exp_epoch=$(date -d "$expiry" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$expiry" +%s 2>/dev/null || echo 0)
-  fi
-  local remaining=$(( (exp_epoch - now) / 60 ))
-  if [ "$remaining" -lt "$threshold" ]; then
-    # Force refresh
-    current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv --force 2>/dev/null)
-    if [ -z "$current_token" ]; then
-      echo "TOKEN_REFRESH_FAILED"
-      set -x
-      return 1
+  while [ $retry -lt $max_retries ]; do
+    local current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv 2>/dev/null)
+    if [ -n "$current_token" ]; then
+      # Check if token is near expiry
+      local expiry=$(az account get-access-token --resource "$resource" --query expiresOn -o tsv 2>/dev/null)
+      local now=$(date +%s)
+      local exp_epoch
+      if echo "$expiry" | grep -qE '^[0-9]+$'; then
+        exp_epoch=$expiry
+      else
+        exp_epoch=$(date -d "$expiry" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$expiry" +%s 2>/dev/null || echo 0)
+      fi
+      local remaining=$(( (exp_epoch - now) / 60 ))
+      if [ "$remaining" -ge "$threshold" ]; then
+        echo "$current_token"
+        set -x
+        return 0
+      fi
+      # Token near expiry — force refresh
+      current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv --force 2>/dev/null)
+      if [ -n "$current_token" ]; then
+        echo "$current_token"
+        set -x
+        return 0
+      fi
     fi
-  fi
-  echo "$current_token"
+    # Retry with exponential backoff on transient failure
+    retry=$((retry + 1))
+    if [ $retry -lt $max_retries ]; then
+      sleep $((2 ** retry))
+    fi
+  done
+
+  echo "TOKEN_REFRESH_FAILED"
   set -x
-  return 0
+  return 1
 }
 ```
 

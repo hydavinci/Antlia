@@ -207,14 +207,18 @@ def extract_target_hint(item):
     error_src = (desc or '').lower()
 
     # Classify error using config-driven categories
+    # Use pattern specificity: prefer longest matching pattern to avoid
+    # misclassification when error matches multiple categories
+    best_match = None
+    best_len = 0
     for category, patterns in ERROR_CATEGORIES.items():
         for pattern in patterns:
-            if pattern.lower() in error_src:
-                error_hint = pattern
-                error_category = category
-                break
-        if error_category != 'unknown':
-            break
+            if pattern.lower() in error_src and len(pattern) > best_len:
+                best_match = (category, pattern)
+                best_len = len(pattern)
+
+    if best_match:
+        error_category, error_hint = best_match
 
     # Fallback: use first 60 chars of description if no pattern matched
     if not error_hint:

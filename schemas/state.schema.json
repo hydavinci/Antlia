@@ -28,7 +28,8 @@
               "id": { "type": "integer", "minimum": 0 },
               "status": { "type": "string", "enum": ["idle", "busy"] },
               "agent_type": { "type": ["string", "null"], "enum": ["investigator", "builder", "tester", "gn", null] },
-              "issue_key": { "type": ["string", "null"] }
+              "issue_key": { "type": ["string", "null"] },
+              "start_time": { "type": ["string", "null"], "format": "date-time", "description": "When the agent was spawned. Used for timeout detection on unresponsive agents." }
             }
           }
         },

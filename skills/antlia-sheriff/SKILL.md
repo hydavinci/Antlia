@@ -13,7 +13,7 @@ description: >-
 ## Rules
 
 You are an orchestrator. **Never** read source files, fix code, or run builds directly. Delegate all work to subagents.
-Write `.antlia/state.json` atomically using file locking with timeout: `flock -w ${LOCK_TIMEOUT} ${REPO_ROOT}/.antlia/state.lock -c '...'` (timeout from config `paths.stateLockTimeoutSeconds`, default 60s). If lock acquisition times out, the lock file may be stale from a crashed session — remove it (`rm -f ${REPO_ROOT}/.antlia/state.lock`) and retry once. Within the lock: read state → modify → write `.tmp` → validate schema → `mv`. **Batch state updates:** Collect all slot/issue changes within a dispatch cycle and write state.json once per cycle, not per individual update.
+Write `.antlia/state.json` atomically using file locking with timeout: `flock -w ${LOCK_TIMEOUT} ${REPO_ROOT}/.antlia/state.lock -c '...'` (timeout from config `paths.stateLockTimeoutSeconds`, default 60s). If lock acquisition times out, the lock file may be stale from a crashed session — remove it (`rm -f ${REPO_ROOT}/.antlia/state.lock`) and retry once. Within the lock: read state → modify → **validate schema in-memory** → write `.tmp` → `mv`. If validation fails, discard changes and log error (do NOT write .tmp). **Batch state updates:** Collect all slot/issue changes within a dispatch cycle and write state.json once per cycle, not per individual update.
 
 ## Subagents
 
@@ -153,6 +153,14 @@ Run both concurrently:
 
 ## Step 2: Session Check + Confirm
 
+**Working directory check (CRITICAL):** Before anything else, verify the repo is clean:
+```bash
+if [ -n "$(git status --porcelain)" ]; then
+    # Uncommitted changes detected
+fi
+```
+If dirty, use `AskUserQuestion`: "Working directory has uncommitted changes (${FILE_COUNT} files). These may conflict with Sheriff's fixes. Stash them? / Abort / Continue anyway (unsafe)" → On "Stash": `git stash push -m "antlia-sheriff: stashed before session"`. On "Abort": stop. On "Continue anyway": print `⚠ Proceeding with dirty working directory — conflicts may occur.`
+
 Check `.antlia/state.json` for existing session:
 - Same `pr_id` → validate before resuming:
   - Check current branch matches `state.branch` (`git branch --show-current`). If different → warn user: "Branch changed externally (state: ${state.branch}, current: ${actual_branch}). Overwrite / Cancel?"
@@ -161,7 +169,7 @@ Check `.antlia/state.json` for existing session:
 - Different `pr_id` → `AskUserQuestion`: "Found active session for PR ${OLD_ID}. Starting PR ${NEW_ID} will discard progress on ${OLD_ID}. Continue? / Cancel"
 - No state file → new session.
 
-**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures, print `✔ No failures found for PR ${PR_ID}. All clear!` If a stale `state.json` exists for a different PR, ask via `AskUserQuestion`: "No failures for PR ${PR_ID}. Clean up stale session for PR ${OLD_ID}? Yes / Keep" — do not silently delete.
+**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures: If a stale `state.json` exists for a different PR, ask via `AskUserQuestion`: "No failures for PR ${PR_ID}. Clean up stale session for PR ${OLD_ID}? Yes / Keep" — do not silently delete. Then print `✔ No failures found for PR ${PR_ID}. All clear!` and stop.
 
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
 
@@ -218,7 +226,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 **PumpUI circuit breaker:** Track consecutive Puller failures in state (`puller_consecutive_failures`). If Puller returns error 5 times in a row:
 - Print `⚠ PumpUI unreachable (5 consecutive failures). Backing off.`
 - Wait 10 minutes before next attempt (override adaptive interval)
-- After 3 back-off cycles (30 min total), ask user via `AskUserQuestion`: "PumpUI has been unreachable for 30 minutes. Continue waiting? / Abort?"
+- After 3 back-off cycles (30 min total), ask user via `AskUserQuestion`: "PumpUI unreachable for 30 minutes. Troubleshoot: (1) Check ${PUMPUI_BASE}/health (2) Test network: curl -I ${PUMPUI_BASE} (3) Token expired? az account get-access-token. Continue waiting? / Abort?"
 - Reset counter on any successful pull.
 
 **Adaptive interval:** Use values from config (`polling.adaptiveIntervals`): `pending_unassigned` / `default` / `all_in_progress` min / immediate (after fixer cycle).
@@ -231,7 +239,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths and limit to 100 chars. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
 
-**Re-pull after each batch completes:** After all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Print: `🔄 Re-polling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
+**Re-pull after each batch completes:** After all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Print: `🔄 Re-pulling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
 
 **Phase transition:** When all build breaks are terminal, check `fetched_at` in `pull_result.json` — reuse test_failures data if <15 minutes old. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
 
@@ -286,15 +294,17 @@ Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`
 
 #### Step A: Collect Completed Agent Results
 
-Collect all completed agent results first. **Print a status line for each result** using progress-display-reference.md event prefixes, then fill slots — investigators and GN check can be dispatched in parallel:
+**Stale agent cleanup:** Before collecting results, check all busy slots for timeout. For each busy slot, compare `start_time` against `TIMEOUT_${AGENT_TYPE}` from config (+ 60s grace period). If exceeded with no response, mark issue `"failed"` (reason: `agent_timeout_no_response`), free the slot, and print: `⚠ ${agent_type} timeout: ${issue_key} — no response after ${elapsed}m`
+
+Collect all completed agent results. **Print a status line for each result** using progress-display-reference.md event prefixes. When spawning agents, record `start_time` in the slot.
 
 | Agent | Status | Action |
 |-------|--------|--------|
-| Investigator | `reproduced` | **If batch representative:** copy investigation file to all batch members (write identical `.antlia/investigation/${MEMBER_SLUG}.json` for each member, updating `issue_key`/`issue_slug` fields). Add ALL batch members to `fix_queue`. Mark batch status `"investigated"`. **Cross-binary check:** After writing investigation, extract primary symbol from `culprit_commits`. Check if other pending batches (in different binaries) share the same `(error_category, symbol)` pair. If match found, copy `culprit_commits` and `root_cause_summary` to matched batch's representative investigation file — matched batches skip their own semantic search. |
+| Investigator | `reproduced` | **If batch representative:** copy investigation file to all batch members (write identical `.antlia/investigation/${MEMBER_SLUG}.json` for each member, updating `issue_key`/`issue_slug` fields). Add ALL batch members to `fix_queue`. Mark batch status `"investigated"`. **Cross-binary check:** After writing investigation, extract primary symbol from `culprit_commits`. Check if other pending batches (in different binaries) share the same `(error_category, symbol)` pair. If match found, copy `culprit_commits`, `root_cause_summary`, `affected_code_snippets`, and `upstream_diff_summary` to matched batch's representative investigation file — matched batches skip their own semantic search and redundant code reading. |
 | Investigator | `reproduced` (non-batch) | Add to `fix_queue` |
 | Investigator | `not_repro` | Mark `not_repro`. If batch representative, mark ALL members `not_repro`. |
 | Investigator | `flaky` | Mark `flaky` (terminal state). If batch representative, mark ALL members `flaky`. Print `⚠ Flaky: ${TEST_NAME} (${flaky_pass_rate} pass)`. Do not retry. |
-| Investigator | `failed` | Retry (max `${MAX_ATTEMPTS}`) or `blocked`. If batch representative fails, fall back to investigating members individually. |
+| Investigator | `failed` | Check failure reason: **`api-error`** → mark ALL batch members `api-error` (don't retry individually — same API failure will recur). **`timeout`** → retry representative once with 2× timeout before falling back to individual investigation. **Other** → retry (max `${MAX_ATTEMPTS}`) or `blocked`. If representative exhausts retries, fall back to investigating members individually. |
 | Builder/Tester | `fixed` | → Commit Staging (verify build + GN check BEFORE spawning Reviewer) |
 | Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. Check `failure_mode`: **`"build_failure"`** → fix broke compilation, block immediately (no retries). **`"test_still_failing"`** → fix didn't work, retry with full investigation (delete prior investigation, re-investigate). **`"fast_path_failed"`** → if not already fully investigated, delete investigation and fall back to full investigation; if already investigated, retry or block. **`null`/missing** → retry (max `${MAX_ATTEMPTS}`) or `blocked`. |
 | Reviewer | `approved` | → Commit Staging |
@@ -334,7 +344,7 @@ All slots idle + queue empty + all issues in current phase terminal → phase tr
 
 #### Step D: Loop
 
-Wait for any agent to complete. After all agents in current batch finish, print `🔄 Re-polling PumpUI (batch complete)...`, then re-pull from PumpUI (Spawn Puller → diff against state → update issue statuses). Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection to show next batch with fresh data.
+Wait for any agent to complete. After all agents in current batch finish, print `🔄 Re-pulling PumpUI (batch complete)...`, then re-pull from PumpUI (Spawn Puller → diff against state → update issue statuses). Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection to show next batch with fresh data.
 
 ## Commit Staging
 
@@ -344,9 +354,14 @@ Wait for any agent to complete. After all agents in current batch finish, print 
 
 ## Blocked Issues
 
-Display: `⚠ Blocked: ${ISSUE_KEY} (${ATTEMPTS}/${MAX_ATTEMPTS} attempts)` + last feedback.
+**Batch blocked issues** — don't interrupt the dispatch cycle for each blocked issue individually. Instead, collect ALL blocked issues at the end of each dispatch cycle and present them together:
 
-`AskUserQuestion`: "Issue blocked after ${ATTEMPTS}/${MAX_ATTEMPTS} attempts. What next?" — Skip / Retry with guidance / I'll fix it manually.
+Display: `⚠ ${COUNT} issues blocked:`
+For each: `  • ${ISSUE_KEY} (${ATTEMPTS}/${MAX_ATTEMPTS}) — ${LAST_FAILURE_MODE}: ${LAST_FEEDBACK_SUMMARY}`
+
+Use `AskUserQuestion` (multiSelect): "Select issues to retry with guidance (unselected will be skipped):" with one option per blocked issue. Each option label = `"${ISSUE_KEY} (${error_category})"`, description = last failure reason.
+
+For issues the user selects → re-queue with `ATTEMPT_NUMBER + 1`. For unselected → mark `"skipped"`.
 
 ## Security
 

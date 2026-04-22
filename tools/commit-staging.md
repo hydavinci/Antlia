@@ -92,6 +92,8 @@ git add <files>   # never -A
 git commit -m "Pump Sheriff: ${fix_summary}"
 ```
 
+**Rollback on failure:** If `git add` fails, stop and re-queue. If `git commit` fails (e.g., pre-commit hook, disk full), unstage with `git reset HEAD` to prevent stale staged files leaking into the next commit, then re-queue the issue.
+
 If review was skipped, append the skip tag: `[auto-reviewed]` or `[light-review]`.
 If low confidence, append: `[low-confidence — please verify]`.
 

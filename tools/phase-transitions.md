@@ -42,7 +42,7 @@ gn_check → build_break → test_failure → done
 ## Re-Pull After Batch Completion
 
 After all selected issues in a batch reach terminal state:
-1. Print: `🔄 Re-polling PumpUI (batch complete)...`
+1. Print: `🔄 Re-pulling PumpUI (batch complete)...`
 2. Spawn Puller → diff against state → update issue statuses.
 3. Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`
 4. Return to Issue Selection to show next batch with fresh data.

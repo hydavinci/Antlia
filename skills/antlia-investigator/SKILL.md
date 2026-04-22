@@ -83,7 +83,7 @@ For test failures (`ISSUE_TYPE = "test_failure"`):
 
   Extract test_binary and test_name from the issue details in `ISSUE_JSON`.
 
-  **Flaky test detection:** Run the failing test 3 times to distinguish deterministic failures from flaky tests:
+  **Flaky test detection:** Run the failing test `flakyDetection.runs` times (from config, default 3) to distinguish deterministic failures from flaky tests:
 
     PASS_COUNT=0
     FAIL_COUNT=0
