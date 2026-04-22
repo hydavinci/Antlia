@@ -118,7 +118,7 @@ Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 
 **When reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (true), `build_target`, `error_output` (truncated), `culprit_commits` (array of {hash, author, message, relevance}), `affected_files`, `root_cause_summary`, `suggested_fix_direction`.
 
-**Code snippets for Builder/Tester (IMPORTANT):** Also include `affected_code_snippets` and `upstream_diff_summary` to reduce redundant code reading by the fixer:
+**Code snippets for Builder/Tester (IMPORTANT — REQUIRED for build breaks):** Also include `affected_code_snippets` and `upstream_diff_summary` to reduce redundant code reading by the fixer. For build breaks, at least 1 snippet is required when `reproduced: true` — if no relevant code can be identified, explain why in `annotation`.
 
 - `affected_code_snippets`: Array of up to 5 code snippets from affected files. For each snippet include `file` (relative path), `line_range` (e.g. "120-145"), `content` (the actual code, max 50 lines), and `annotation` (what needs to change and why). Focus on:
   - The call sites that need updating
@@ -137,6 +137,8 @@ Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 - `batch_fix_pattern`: a concise description of the fix pattern that applies to all batch members (e.g. `"Add static_cast<ToolbarViewBase*> to match new upstream API"`)
 
 **When NOT reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (false). If batch representative, also include `batch_id` and `batch_members` so the conductor can mark all members as not_repro.
+
+**Validate after writing:** Run `validate_antlia_json "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" "investigation"` per common-init. If validation fails, return `{"status": "failed", "reason": "schema_validation_failed"}`.
 
 ## Step 7: Return
 

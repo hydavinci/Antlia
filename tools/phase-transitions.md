@@ -37,7 +37,13 @@ gn_check → build_break → test_failure → done
 1. Run final GN check: `gn check out/${OUT_DIR}` unconditionally.
 2. If GN errors found → spawn GN subagent. Wait for completion.
 3. Print final summary (from progress-display-reference.md).
-4. Print: `✔ All issues resolved. Review commits with: git log --oneline origin/${BRANCH}..HEAD`
+4. **Session audit report:** Generate and print review audit:
+   - Count issues by terminal status (fixed, not_repro, blocked, skipped, flaky)
+   - Count issues by review type (independent review / auto-reviewed / light-reviewed)
+   - List all commits with `review_skipped: true` and their skip reason
+   - Write audit to `.antlia/audit_${PR_ID}_$(date +%Y%m%d_%H%M%S).json`
+   - Print: `📋 Audit: ${REVIEWED} reviewed · ${AUTO} auto-reviewed · ${LIGHT} light-reviewed · ${SKIPPED} review-skipped`
+5. Print: `✔ All issues resolved. Review commits with: git log --oneline origin/${BRANCH}..HEAD`
 
 ## Re-Pull After Batch Completion
 

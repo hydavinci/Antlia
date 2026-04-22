@@ -75,7 +75,7 @@ When investigation findings are available:
 
 **Fast-path fallback:** If this was a fast-path fix (formatting, undeclared identifier, undefined reference, etc.) and the build still fails after your fix attempt, set `"fast_path_failed": true` in notes and return `{"status": "failed", "reason": "fast_path_failed"}`. Sheriff will re-queue the issue for full investigation instead of retrying the same approach.
 
-**Batch fix for same-pattern errors:** When the obj has multiple errors with the same root cause (e.g. 59 errors all caused by `EdgeToolbarViewBase` type change), fix the first error, identify the fix pattern (e.g. a type cast, an API rename, a missing include), then apply the same pattern to all remaining files in the batch using search-and-replace or scripted edits. Do NOT fix each file individually — derive the pattern from the first fix and apply it in bulk.
+**Batch fix for same-pattern errors:** First, check if investigation contains `batch_fix_pattern` — if present, apply it directly to all batch members using search-and-replace or scripted edits. Verify by rebuilding. If `batch_fix_pattern` is not present or doesn't apply cleanly, fall back to: fix the first error, identify the fix pattern (e.g. a type cast, an API rename, a missing include), then apply the same pattern to all remaining files in the batch. Do NOT fix each file individually — derive the pattern from the first fix and apply it in bulk.
 
 ## Steps 4–6: GN Check, Notes, Return
 

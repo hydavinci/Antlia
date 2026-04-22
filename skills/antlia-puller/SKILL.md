@@ -267,6 +267,13 @@ if [ $? -ne 0 ]; then
   echo "error: vpython3 classification script failed"
   exit 1
 fi
+
+# Validate output against schema
+validate_antlia_json "${REPO_ROOT}/.antlia/pull_result.json" "pull_result"
+if [ $? -ne 0 ]; then
+  echo "error: pull_result.json schema validation failed"
+  exit 1
+fi
 ```
 
 ## Step 4: Return

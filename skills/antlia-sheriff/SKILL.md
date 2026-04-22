@@ -179,7 +179,12 @@ Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / 
 
 **New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots.
 
-**Resume:** Reset slots to idle, keep `fix_queue`, clear `active_fixers` and `active_reviewers`.
+**Resume:** Before resetting slots, validate stale agent state:
+1. For each busy slot with `start_time`: check if output file exists (investigation or notes JSON) with mtime > start_time → agent finished, collect results before resetting.
+2. If elapsed > (agent timeout + 5min) and no output file → agent crashed, mark issue `"failed"` (reason: `agent_crash_on_resume`).
+3. Check `git status --porcelain` for uncommitted changes from in-flight fixers → stash with `git stash push -m "antlia-resume: ${ISSUE_KEY}"`.
+4. Re-pull from PumpUI to validate fix_queue entries still exist.
+Then reset slots to idle, keep `fix_queue` (minus resolved entries), clear `active_fixers` and `active_reviewers`.
 
 ## GN Check Phase (before build breaks)
 
@@ -320,6 +325,8 @@ Collect all completed agent results. **Print a status line for each result** usi
 
 **Same-obj** Builders MUST still be serial (shared object files). **Different-obj** Builders CAN be parallel (independent build graphs). Max parallel builders = `${MAX_PARALLEL_BUILDERS}` from config. Pass `OUT_DIR=${BUILDER_OUT_DIR}` to the Builder agent template.
 
+**File conflict prevention:** Before dispatching a Builder/Tester, check `affected_files` from investigation of ALL currently busy builders/testers. If any file in the new issue's `affected_files` is already being modified by a busy agent, **defer** the issue until that agent finishes. Track active file locks in state.json under `orchestrator.file_locks` (map of `file_path → issue_key`). Release locks after commit or rollback.
+
 **Test failures (parallel Tester):** When dispatching Testers for different test binaries, assign each Tester a separate out directory to avoid build conflicts:
 - Tester slot 0 → `out/${OUT_DIR}` (primary, already built)
 - Tester slot 1+ → `out/${OUT_DIR}_tester${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_tester${SLOT}` for hardlink copy, then `autoninja`)
@@ -332,7 +339,7 @@ When dispatching a Tester for a batch, also pass `BATCH_TEST_FILTER` — all tes
 
 **Investigators:** Fill remaining slots. **Spawn one Investigator per batch** (using the representative issue), not one per individual issue. For single-issue batches (or unbatched issues), spawn normally. Spawn all in one message.
 
-**GN Check (async, unconditional):** Run `gn check out/${OUT_DIR}` every `${GN_BATCH_THRESHOLD}` fixes or at termination — **unconditionally**, regardless of `gn_files_modified`. This catches upstream GN errors and cross-fix interactions. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). If errors found, spawn GN subagent to fix them. Can run in parallel with investigator dispatch.
+**GN Check (background, unconditional):** After every `${GN_BATCH_THRESHOLD}` committed fixes or at phase termination, spawn GN agent with `run_in_background: true` — **do NOT block dispatch**. Continue dispatching investigators/fixers in parallel. When GN agent completes (notification arrives), process results: if errors found, spawn GN fixer in the next dispatch cycle. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). This runs unconditionally regardless of `gn_files_modified` to catch upstream GN errors and cross-fix interactions.
 
 **Dry-run:** Print `[DRY RUN] Would fix: ...` instead of spawning.
 
@@ -344,7 +351,9 @@ All slots idle + queue empty + all issues in current phase terminal → phase tr
 
 #### Step D: Loop
 
-Wait for any agent to complete. After all agents in current batch finish, print `🔄 Re-pulling PumpUI (batch complete)...`, then re-pull from PumpUI (Spawn Puller → diff against state → update issue statuses). Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection to show next batch with fresh data.
+Wait for any agent(s) to complete — collect ALL completed results in one pass before proceeding. After ALL agents in the current dispatch cycle finish (all slots idle), re-pull from PumpUI once: print `🔄 Re-pulling PumpUI...`, spawn Puller → diff against state → update issue statuses. Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection with fresh data.
+
+**Re-pull cadence:** Re-pull once per dispatch cycle (when all slots become idle), NOT per individual batch or agent completion. This avoids API spam while keeping data fresh.
 
 ## Commit Staging
 

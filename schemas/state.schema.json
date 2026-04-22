@@ -54,6 +54,11 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Issue keys committed since last gn check, used to read notes for gn_files_modified flag"
+        },
+        "file_locks": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Map of file_path → issue_key for files being actively modified by busy agents. Prevents parallel file conflicts."
         }
       }
     },

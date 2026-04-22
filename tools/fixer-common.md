@@ -1,6 +1,6 @@
 # Fixer Common — Shared Workflow for Builder and Tester
 
-This reference defines the common workflow steps shared by Builder (`antlia-builder`) and Tester (`antlia-tester`) agents. Each fixer SKILL.md should reference this file for shared steps.
+This is a **self-contained** reference. Builder and Tester SKILL.md reference this file directly — it does NOT redirect to other reference docs. All logic is specified here.
 
 ## Context Resolution (Step 0 — shared portion)
 
@@ -58,6 +58,8 @@ Before returning, write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json` with fie
 | `failure_mode` | string\|null | `"build_failure"`, `"build_still_failing"`, `"test_still_failing"`, `"unrelated_break"`, or `null` |
 
 If investigation findings were present, set `"reproduced": true` and copy `"error_output"` from investigation.
+
+**Validate after writing:** Run `validate_antlia_json "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json" "notes"` per common-init. If validation fails, return `{"status": "failed", "reason": "schema_validation_failed"}`.
 
 **When returning `"failed"`**, set `failure_mode` to help Sheriff decide retry strategy:
 - `"build_failure"` — fix broke compilation (autoninja failed after applying fix)
