@@ -271,6 +271,12 @@ validate_path_safety() {
   local repo_root="${REPO_ROOT}"
   local config_path="${PLUGIN_TOOLS}/antlia-config.json"
 
+  # Reject empty file paths
+  if [ -z "$file" ]; then
+    echo "PATH_VIOLATION: empty file path"
+    return 1
+  fi
+
   # Resolve to absolute path and check repo boundary
   REAL=$(realpath -m "$file" 2>/dev/null || echo "$file")
   if [[ "$REAL" != "${repo_root}/"* ]]; then
@@ -284,7 +290,7 @@ validate_path_safety() {
     return 1
   fi
 
-  # Extension whitelist + blocklist check
+  # Extension whitelist + blocklist check (check full path, not just basename)
   vpython3 -c "
 import json, sys, os
 ext = os.path.splitext('$file')[1]
@@ -294,7 +300,7 @@ blocked = c['fixer']['blockedFilePatterns']
 if ext and ext not in allowed:
     print('BLOCKED_EXT: ' + ext); sys.exit(1)
 for b in blocked:
-    if b in os.path.basename('$file'):
+    if b in '$file':
         print('BLOCKED_PATTERN: ' + b); sys.exit(1)
 print('ok')
 "
@@ -310,7 +316,7 @@ For long-running sessions (Sheriff), tokens may expire mid-operation. Use this h
 ```bash
 refresh_token_if_needed() {
   local resource="$1"
-  local threshold="${2:-45}"  # minutes before expiry to refresh (default from config)
+  local threshold="${2:-${TOKEN_REFRESH_THRESHOLD:-45}}"  # from config via load_config.py, fallback 45 min
   local max_retries=3
   local retry=0
 

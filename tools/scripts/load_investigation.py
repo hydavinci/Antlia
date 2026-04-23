@@ -30,6 +30,9 @@ def main():
     except json.JSONDecodeError:
         print('{"error": "investigation_corrupted"}')
         print(f'Warning: {path} exists but contains invalid JSON', file=sys.stderr)
+    except Exception as e:
+        print(json.dumps({"error": "investigation_read_failed", "reason": str(e)}))
+        print(f'Warning: Failed to read {path}: {e}', file=sys.stderr)
 
 
 if __name__ == '__main__':

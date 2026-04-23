@@ -153,7 +153,8 @@ def main():
         with open(args.plugin_tools + '/antlia-config.json') as f:
             _cfg = json.load(f)
         error_categories = _cfg.get('errorClassification', {}).get('categories', {})
-    except Exception:
+    except Exception as e:
+        print(f'Warning: Failed to load error categories from config: {e}', file=sys.stderr)
         error_categories = {}
 
     # Classify items

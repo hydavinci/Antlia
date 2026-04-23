@@ -4,7 +4,7 @@ This is a **self-contained** reference. Builder and Tester SKILL.md reference th
 
 ## Error Output Truncation
 
-Shared function to truncate long error output. Used when writing investigation/notes JSON and when loading investigation data for review.
+Shared function to truncate long error output. Used when writing investigation/notes JSON and when loading investigation data for review. The 50/150 split favors the tail because error context (actual errors, assertions, stack traces) typically appears at the end, while the head captures build setup and initial context.
 
 ```bash
 # truncate_error_output <text> [max_head] [max_tail]
@@ -62,7 +62,7 @@ If `FIX_KNOWLEDGE` is non-empty, use it as reference context: "Historical fix pa
 
 ## GN Check Post-Fix (Step 4)
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** — GN Check Post-Fix Validation. Skip if no `.gn`/`.gni` files changed.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md` — GN Check Post-Fix Validation section** (oscillation detection, max iterations). Skip if no `.gn`/`.gni` files were changed.
 
 ## Notes Writing (Step 5)
 

@@ -77,6 +77,7 @@ Before running `git antlia semantic-search-commits`, check the cache to avoid re
 CACHE_KEY=$(vpython3 -c "
 import hashlib, json
 key_data = {
+    'pr_id': '${PR_ID}',
     'branch': '${BRANCH}',
     'error_category': '${ERROR_CATEGORY}',
     'file_path': '${FILE_PATH}',

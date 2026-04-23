@@ -58,6 +58,11 @@ def main():
         if (p.get('error_category') == error_category and
                 p.get('fix_summary') == notes.get('fix_summary', '')):
             p['success_count'] = p.get('success_count', 1) + 1
+            p['last_used'] = __import__('time').time()
+            # Update error_sample if new one is more detailed
+            new_sample = (notes.get('error_output', '') or '')[:100]
+            if len(new_sample) > len(p.get('error_sample', '')):
+                p['error_sample'] = new_sample
             merged = True
             break
 

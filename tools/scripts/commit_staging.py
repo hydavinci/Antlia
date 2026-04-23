@@ -42,7 +42,7 @@ def main():
     result['files'] = files_changed
     result['fix_summary'] = fix_summary
 
-    # 2. Check git diff
+    # 2. Check git diff (cached for reuse in step 5)
     try:
         diff_output = subprocess.check_output(
             ['git', 'diff', '--name-only'], cwd=args.repo_root,
@@ -50,6 +50,8 @@ def main():
         ).strip()
     except Exception:
         diff_output = ''
+
+    diff_files = diff_output.splitlines() if diff_output else []
 
     if not diff_output:
         result['status'] = 'no_changes'
@@ -106,15 +108,8 @@ def main():
                 print(json.dumps(result))
                 return
 
-    # 5. Check for GN files — use ACTUAL git diff, not just notes
-    # Notes may miss GN files added by post-fix GN check corrections
-    try:
-        actual_changed = subprocess.check_output(
-            ['git', 'diff', '--name-only'], cwd=args.repo_root,
-            text=True, stderr=subprocess.DEVNULL
-        ).strip().splitlines()
-    except Exception:
-        actual_changed = files_changed  # fallback to notes
+    # 5. Check for GN files — reuse diff_files from step 2 for actual changes
+    actual_changed = diff_files if diff_files else files_changed
     gn_files = [f for f in actual_changed if f.endswith(('.gn', '.gni'))]
     result['has_gn_files'] = bool(gn_files)
     result['files'] = actual_changed if actual_changed else files_changed

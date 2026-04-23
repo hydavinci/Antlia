@@ -16,11 +16,8 @@ ${BATCHED_ISSUES}
 If non-empty: fix first error → extract pattern → apply in bulk. Rebuild once to verify.
 
 === INVESTIGATION ===
-Investigation path: ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json
-If this file exists, read it and skip reproduction. Otherwise, reproduce from scratch.
+Path: ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (read if exists, else reproduce)
 
 === WORKFLOW ===
-
-Follow SKILL.md (/antlia-builder). Load EDGE_DOWNSTREAM_STYLE in Step 1 (not pre-loaded here).
-Shell: fresh per Bash call; depot_tools available.
-Do not commit, push, or modify state.json.
+Follow SKILL.md (/antlia-builder). Load EDGE_DOWNSTREAM_STYLE in Step 1.
+Shell: fresh per Bash call; depot_tools available. Do not commit, push, or modify state.json.
