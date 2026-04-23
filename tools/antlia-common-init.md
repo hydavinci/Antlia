@@ -134,6 +134,17 @@ If validation fails, log the error and return `{"status": "failed", "reason": "s
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY`: replace `/`, `(`, `)`, and spaces with `_`.
 
+## Directory Initialization
+
+All agents should call this once during init to ensure the `.antlia/` directory structure exists:
+
+```bash
+ensure_antlia_dirs() {
+  mkdir -p "${REPO_ROOT}/.antlia"/{investigation,notes,cache/semantic_search}
+}
+ensure_antlia_dirs
+```
+
 ## Branch Check and Sync
 
 **Skip entirely** if `${CONDUCTOR_MODE}` is `"true"` (set by Conductor in agent templates). Only run for standalone skill invocations.
@@ -148,12 +159,13 @@ git branch --show-current 2>/dev/null
 
 If not on `${BRANCH}`, run: `git checkout ${BRANCH}`
 
-b. Pull and rebase to sync with remote:
+b. Pull and rebase to sync with remote (with timeout to prevent hangs):
 
 ```bash
-git pull --rebase origin ${BRANCH}
+timeout 300 git pull --rebase origin ${BRANCH}
 ```
 
+If the command times out (exit code 124), return `{"status": "failed", "reason": "git_pull_timeout"}`.
 If rebase conflicts occur, run `git rebase --abort` and return `{"status": "failed", "reason": "rebase_conflict"}`.
 
 c. Sync dependencies:
@@ -161,9 +173,10 @@ c. Sync dependencies:
 If `${CONDUCTOR_MODE}` is `"true"`, skip sync entirely. Otherwise run:
 
 ```bash
-gclient sync -D
+timeout 600 gclient sync -D
 ```
 
+If `gclient sync` times out (exit code 124), return `{"status": "failed", "reason": "gclient_sync_timeout"}`.
 If `gclient sync` fails (non-zero exit code), retry once. If it fails again, return `{"status": "failed", "reason": "gclient_sync_failed"}`.
 
 Wait for full completion before proceeding.
@@ -171,13 +184,13 @@ Wait for full completion before proceeding.
 d. Resolve out dir:
 
 ```bash
-OUT_DIR=$(cat ${REPO_ROOT}/.github/.edge-agent-state 2>/dev/null | vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" 2>/dev/null)
+OUT_DIR=$(vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" < ${REPO_ROOT}/.github/.edge-agent-state 2>/dev/null)
 ```
 
-If `OUT_DIR` is empty, try the config default:
+If `OUT_DIR` is empty, use `CONFIG_OUT_DIR` (loaded by `load_config.py` during init):
 
 ```bash
-OUT_DIR=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json')).get('defaults',{}).get('outDir',''))" 2>/dev/null)
+OUT_DIR=${CONFIG_OUT_DIR:-Release}
 ```
 
 If still empty, run `autogn --list`, pick a config, and run `autogn <config>`.
@@ -225,8 +238,9 @@ Both empty on first attempt.
 
 ```bash
 set +x
+eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile minimal)
 ADO_TOKEN=$(az account get-access-token \
-  --resource $(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['ado'])") \
+  --resource $ADO_RESOURCE \
   --query accessToken -o tsv)
 set -x
 ```
@@ -236,7 +250,7 @@ set -x
 ```bash
 set +x
 PUMP_TOKEN=$(az account get-access-token \
-  --resource $(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['pumpui'])") \
+  --resource $PUMP_RESOURCE \
   --query accessToken -o tsv)
 set -x
 ```

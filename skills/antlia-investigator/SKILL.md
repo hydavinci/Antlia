@@ -28,22 +28,13 @@ Resolve user alias and PumpUI token (for assignment check). Also load retry conf
 
     USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//')
 
+    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile investigator)
+
     set +x
     PUMP_TOKEN=$(az account get-access-token \
-      --resource $(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))['authentication']['aad']['resourceIds']['pumpui'])") \
+      --resource $PUMP_RESOURCE \
       --query accessToken -o tsv)
     set -x
-
-    eval $(vpython3 -c "
-    import json
-    c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))
-    r = c['retry']['assignmentCheck']
-    print(f'RETRY_MAX_ATTEMPTS={r[\"maxAttempts\"]}')
-    print(f'RETRY_TOTAL_TIMEOUT={r[\"totalTimeoutSeconds\"]}')
-    print(f'RETRY_TIMEOUT_PER={r[\"timeoutPerAttemptSeconds\"]}')
-    print(f'RETRY_MAX_DELAY={r[\"maxDelaySeconds\"]}')
-    print(f'PUMPUI_BASE={c[\"api\"][\"endpoints\"][\"pumpui\"][\"baseUrl\"]}')
-    ")
 
 Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or `USER_ALIAS` is empty.
 
@@ -110,11 +101,11 @@ e. Read the affected source files to understand the root cause.
 
 ## Step 6: Write Findings
 
-    mkdir -p ${REPO_ROOT}/.antlia/investigation
+    ensure_antlia_dirs  # from common-init
 
 Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 
-**Truncate error_output at write time:** Before writing, if `error_output` exceeds `output.errorTruncationLines` from config (default 200), truncate it to: first 50 lines + `"\n\n... [N lines truncated] ...\n\n"` + last 150 lines. This avoids repeated truncation on every read.
+**Truncate error_output at write time:** Before writing, if `error_output` exceeds `output.errorTruncationLines` from config (default 200), use `truncate_error_output` from `${PLUGIN_TOOLS}/fixer-common.md` (first 50 + last 150 lines). This avoids repeated truncation on every read.
 
 **When reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (true), `build_target`, `error_output` (truncated), `culprit_commits` (array of {hash, author, message, relevance}), `affected_files`, `root_cause_summary`, `suggested_fix_direction`.
 

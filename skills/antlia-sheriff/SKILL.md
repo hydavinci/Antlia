@@ -53,7 +53,7 @@ Follow `${PLUGIN_TOOLS}/progress-display-reference.md`.
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
-Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-reference.md` once into memory. Ensure cache directory exists: `mkdir -p ${REPO_ROOT}/.antlia/cache/semantic_search`.
+Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-reference.md` once into memory. Run `ensure_antlia_dirs` (from common-init) to create all `.antlia/` subdirectories.
 
 **Load config + fetch tokens + alias in parallel:**
 
@@ -62,25 +62,7 @@ Print startup steps:
 [1/3] Loading config...
 ```
 
-    eval $(vpython3 -c "
-    import json
-    c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))
-    print(f'ADO_RESOURCE={c[\"authentication\"][\"aad\"][\"resourceIds\"][\"ado\"]}')
-    print(f'PUMP_RESOURCE={c[\"authentication\"][\"aad\"][\"resourceIds\"][\"pumpui\"]}')
-    print(f'ADO_BASE={c[\"api\"][\"endpoints\"][\"ado\"][\"baseUrl\"]}')
-    print(f'ADO_REPO={c[\"api\"][\"git\"][\"repoName\"]}')
-    print(f'ADO_API_VER={c[\"api\"][\"endpoints\"][\"ado\"][\"apiVersion\"]}')
-    print(f'MAX_ATTEMPTS={c[\"fixer\"][\"maxAttemptsBeforeBlocked\"]}')
-    print(f'GN_BATCH_THRESHOLD={c[\"fixer\"][\"gnCheckBatchThreshold\"]}')
-    print(f'MAX_PARALLEL={c[\"fixer\"][\"maxParallelWorkers\"]}')
-    print(f'TIMEOUT_INVESTIGATOR={c[\"fixer\"][\"timeouts\"][\"investigatorMinutes\"]}')
-    print(f'TIMEOUT_BUILDER={c[\"fixer\"][\"timeouts\"][\"builderMinutes\"]}')
-    print(f'TIMEOUT_TESTER={c[\"fixer\"][\"timeouts\"][\"testerMinutes\"]}')
-    print(f'TIMEOUT_REVIEWER={c[\"fixer\"][\"timeouts\"][\"reviewerMinutes\"]}')
-    print(f'MAX_PARALLEL_TESTERS={c[\"fixer\"].get(\"maxParallelTesters\", 2)}')
-    print(f'MAX_PARALLEL_BUILDERS={c[\"fixer\"].get(\"maxParallelBuilders\", 2)}')
-    print(f'TOKEN_REFRESH_THRESHOLD={c[\"authentication\"][\"tokenRefreshThresholdMinutes\"]}')
-    ")
+    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile sheriff)
 
     set +x
     ADO_TOKEN=$(az account get-access-token --resource $ADO_RESOURCE --query accessToken -o tsv) &

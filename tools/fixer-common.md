@@ -2,6 +2,32 @@
 
 This is a **self-contained** reference. Builder and Tester SKILL.md reference this file directly — it does NOT redirect to other reference docs. All logic is specified here.
 
+## Error Output Truncation
+
+Shared function to truncate long error output. Used when writing investigation/notes JSON and when loading investigation data for review.
+
+```bash
+# truncate_error_output <text> [max_head] [max_tail]
+# Keeps first max_head (default 50) + last max_tail (default 150) lines.
+truncate_error_output() {
+  local text="$1" max_head="${2:-50}" max_tail="${3:-150}"
+  local total=$(echo "$text" | wc -l)
+  local threshold=$((max_head + max_tail))
+  if [ "$total" -gt "$threshold" ]; then
+    local omitted=$((total - max_head - max_tail))
+    echo "$text" | head -n "$max_head"
+    echo ""
+    echo "... [${omitted} lines truncated] ..."
+    echo ""
+    echo "$text" | tail -n "$max_tail"
+  else
+    echo "$text"
+  fi
+}
+```
+
+Use this whenever writing `error_output` to JSON or loading investigation data for review. All agents should prefer this function over inline truncation logic.
+
 ## Context Resolution (Step 0 — shared portion)
 
 Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/state.json`. Parse `--attempt` as `ATTEMPT_NUMBER` (default 1).

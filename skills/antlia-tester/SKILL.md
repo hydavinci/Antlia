@@ -62,7 +62,8 @@ Then run the failing test using the binary you just built:
 
 **Flaky detection on retry (ATTEMPT_NUMBER > 1):** Before fixing, re-run the test `flakyDetection.runs` times (from config, default 3) to check for flakiness:
 
-    FLAKY_RUNS=$(vpython3 -c "import json; print(json.load(open('${PLUGIN_TOOLS}/antlia-config.json')).get('flakyDetection',{}).get('runs',3))")
+    # FLAKY_RUNS is loaded via load_config.py --profile fixer during init; default 3
+    FLAKY_RUNS=${FLAKY_RUNS:-3}
     PASS_COUNT=0; FAIL_COUNT=0
     for i in $(seq 1 $FLAKY_RUNS); do
       out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${TEST_NAME}

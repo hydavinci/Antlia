@@ -46,7 +46,7 @@ Store `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMP_TOKEN`, `ADO_TOKEN`, `PUMPUI_B
 ## Step 1: Ensure output directory exists
 
 ```bash
-mkdir -p ${REPO_ROOT}/.antlia
+ensure_antlia_dirs  # from common-init
 ```
 
 ## Step 2: Fetch failure lists

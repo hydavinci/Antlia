@@ -1,0 +1,101 @@
+"""Centralized config loader with profile presets for Antlia agents.
+
+Usage:
+    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --profile sheriff)
+    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --profile investigator)
+
+Profiles:
+    minimal       - Auth resource IDs only
+    puller        - Auth + API endpoints
+    investigator  - Auth + API endpoints + timeouts
+    fixer         - Auth + fixer settings + timeouts
+    sheriff       - All config values
+"""
+import argparse
+import json
+import sys
+
+PROFILES = {
+    'minimal': [
+        ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
+        ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
+    ],
+    'puller': [
+        ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
+        ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
+        ('ADO_BASE', ['api', 'endpoints', 'ado', 'baseUrl']),
+        ('ADO_REPO', ['api', 'git', 'repoName']),
+        ('ADO_API_VER', ['api', 'endpoints', 'ado', 'apiVersion']),
+    ],
+    'investigator': [
+        ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
+        ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
+        ('ADO_BASE', ['api', 'endpoints', 'ado', 'baseUrl']),
+        ('ADO_API_VER', ['api', 'endpoints', 'ado', 'apiVersion']),
+        ('TIMEOUT_INVESTIGATOR', ['fixer', 'timeouts', 'investigatorMinutes']),
+        ('FLAKY_RUNS', ['flakyDetection', 'runs']),
+    ],
+    'fixer': [
+        ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
+        ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
+        ('MAX_ATTEMPTS', ['fixer', 'maxAttemptsBeforeBlocked']),
+        ('FLAKY_RUNS', ['flakyDetection', 'runs']),
+    ],
+    'sheriff': [
+        ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
+        ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
+        ('ADO_BASE', ['api', 'endpoints', 'ado', 'baseUrl']),
+        ('ADO_REPO', ['api', 'git', 'repoName']),
+        ('ADO_API_VER', ['api', 'endpoints', 'ado', 'apiVersion']),
+        ('MAX_ATTEMPTS', ['fixer', 'maxAttemptsBeforeBlocked']),
+        ('GN_BATCH_THRESHOLD', ['fixer', 'gnCheckBatchThreshold']),
+        ('MAX_PARALLEL', ['fixer', 'maxParallelWorkers']),
+        ('TIMEOUT_INVESTIGATOR', ['fixer', 'timeouts', 'investigatorMinutes']),
+        ('TIMEOUT_BUILDER', ['fixer', 'timeouts', 'builderMinutes']),
+        ('TIMEOUT_TESTER', ['fixer', 'timeouts', 'testerMinutes']),
+        ('TIMEOUT_REVIEWER', ['fixer', 'timeouts', 'reviewerMinutes']),
+        ('MAX_PARALLEL_TESTERS', ['fixer', 'maxParallelTesters']),
+        ('MAX_PARALLEL_BUILDERS', ['fixer', 'maxParallelBuilders']),
+        ('TOKEN_REFRESH_THRESHOLD', ['authentication', 'tokenRefreshThresholdMinutes']),
+    ],
+}
+
+
+def resolve(config, path):
+    """Walk a dotted path into a nested dict, returning the value or None."""
+    node = config
+    for key in path:
+        if not isinstance(node, dict) or key not in node:
+            return None
+        node = node[key]
+    return node
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Load Antlia config as shell exports')
+    parser.add_argument('--config', required=True, help='Path to antlia-config.json')
+    parser.add_argument('--profile', required=True, choices=sorted(PROFILES.keys()),
+                        help='Config profile to load')
+    args = parser.parse_args()
+
+    try:
+        with open(args.config) as f:
+            config = json.load(f)
+    except Exception as e:
+        print(f'echo "ERROR: Cannot load config: {e}"', file=sys.stdout)
+        sys.exit(1)
+
+    for var_name, path in PROFILES[args.profile]:
+        value = resolve(config, path)
+        if value is not None:
+            # Shell-safe: quote the value
+            safe_value = str(value).replace("'", "'\\''")
+            print(f"{var_name}='{safe_value}'")
+
+    # Always export OUT_DIR default
+    out_dir = resolve(config, ['defaults', 'outDir']) or 'Release'
+    print(f"CONFIG_OUT_DIR='{out_dir}'")
+
+
+if __name__ == '__main__':
+    main()

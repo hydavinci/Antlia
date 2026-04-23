@@ -16,7 +16,7 @@ The following variables must be set before calling this workflow:
 
 ## Retry Configuration
 
-Load retry settings from config:
+Load retry settings from config (uses `load_config.py` if not already loaded, or inline for standalone use):
 
 ```bash
 eval $(vpython3 -c "
@@ -30,42 +30,54 @@ print(f'RETRY_MAX_DELAY={r[\"maxDelaySeconds\"]}')
 ")
 ```
 
+## Retry Helper Function
+
+Define this once; both the assignment check and self-assign use it:
+
+```bash
+# retry_with_backoff <label> <curl_args...>
+# Sets RESPONSE to the curl output. Returns 0 on success, 1 on timeout/failure.
+retry_with_backoff() {
+  local LABEL="$1"; shift
+  local START_TIME=$(date +%s)
+  local ATTEMPT=0 DELAY=1
+  RESPONSE=""
+  while [ $ATTEMPT -lt $RETRY_MAX_ATTEMPTS ]; do
+    local ELAPSED=$(( $(date +%s) - START_TIME ))
+    if [ $ELAPSED -ge $RETRY_TOTAL_TIMEOUT ]; then
+      echo "${LABEL} timed out after ${ELAPSED}s"
+      return 1
+    fi
+    local REMAINING=$(( RETRY_TOTAL_TIMEOUT - ELAPSED ))
+    local CURL_TIMEOUT=$REMAINING
+    if [ $CURL_TIMEOUT -gt $RETRY_TIMEOUT_PER ]; then CURL_TIMEOUT=$RETRY_TIMEOUT_PER; fi
+    if [ $CURL_TIMEOUT -le 0 ]; then return 1; fi
+    echo "${LABEL} attempt $((ATTEMPT + 1))/${RETRY_MAX_ATTEMPTS}..."
+    RESPONSE=$(curl -s --max-time $CURL_TIMEOUT "$@")
+    if [ $? -eq 0 ] && [ -n "$RESPONSE" ]; then
+      return 0
+    fi
+    ATTEMPT=$((ATTEMPT + 1))
+    local JITTER=$(( RANDOM % (DELAY / 2 + 1) ))
+    sleep $((DELAY + JITTER))
+    DELAY=$((DELAY * 2))
+    if [ $DELAY -gt $RETRY_MAX_DELAY ]; then DELAY=$RETRY_MAX_DELAY; fi
+  done
+  return 1
+}
+```
+
 ## Check Current Assignment
 
 If `SKIP_ASSIGNMENT_CHECK` is `true`: skip this entire workflow.
 
-Run a curl GET request with exponential backoff and jitter.
-
-**Overall timeout:** Track elapsed time. If total retry time exceeds `${RETRY_TOTAL_TIMEOUT}` seconds, abort immediately and return `{"status": "api-error", "reason": "assignment_check_timeout"}`.
+Call the retry helper:
 
 ```bash
-START_TIME=$(date +%s)
-ATTEMPT=0
-DELAY=1
-while [ $ATTEMPT -lt $RETRY_MAX_ATTEMPTS ]; do
-  ELAPSED=$(( $(date +%s) - START_TIME ))
-  if [ $ELAPSED -ge $RETRY_TOTAL_TIMEOUT ]; then
-    echo "Assignment check timed out after ${ELAPSED}s"
-    break
-  fi
-  REMAINING=$(( RETRY_TOTAL_TIMEOUT - ELAPSED ))
-  CURL_TIMEOUT=$REMAINING
-  if [ $CURL_TIMEOUT -gt $RETRY_TIMEOUT_PER ]; then CURL_TIMEOUT=$RETRY_TIMEOUT_PER; fi
-  if [ $CURL_TIMEOUT -le 0 ]; then break; fi
-  echo "Assignment check attempt $((ATTEMPT + 1))/${RETRY_MAX_ATTEMPTS}..."
-  RESPONSE=$(curl -s --max-time $CURL_TIMEOUT \
-    "${PUMPUI_BASE}/api/editable/assignment?issueTypes=${ISSUE_TYPE}&pullRequestId=${PR_ID}" \
-    -H "Authorization: Bearer ${PUMP_TOKEN}" \
-    -H "Content-Type: application/json")
-  if [ $? -eq 0 ] && [ -n "$RESPONSE" ]; then
-    break
-  fi
-  ATTEMPT=$((ATTEMPT + 1))
-  JITTER=$(( RANDOM % (DELAY / 2 + 1) ))
-  sleep $((DELAY + JITTER))
-  DELAY=$((DELAY * 2))
-  if [ $DELAY -gt $RETRY_MAX_DELAY ]; then DELAY=$RETRY_MAX_DELAY; fi
-done
+retry_with_backoff "Assignment check" \
+  "${PUMPUI_BASE}/api/editable/assignment?issueTypes=${ISSUE_TYPE}&pullRequestId=${PR_ID}" \
+  -H "Authorization: Bearer ${PUMP_TOKEN}" \
+  -H "Content-Type: application/json"
 ```
 
 If all attempts fail (RESPONSE is empty or all curl calls exited non-zero):
@@ -103,36 +115,13 @@ PYEOF
 
 - **`ASSIGNED_SELF`:** Do NOT call the set API. Proceed to the next step.
 
-- **`UNASSIGNED`:** Self-assign via POST with exponential backoff and jitter. Same `${RETRY_TOTAL_TIMEOUT}`-second total limit applies.
+- **`UNASSIGNED`:** Self-assign via POST using the retry helper:
 
 ```bash
-START_TIME=$(date +%s)
-ATTEMPT=0
-DELAY=1
-while [ $ATTEMPT -lt $RETRY_MAX_ATTEMPTS ]; do
-  ELAPSED=$(( $(date +%s) - START_TIME ))
-  if [ $ELAPSED -ge $RETRY_TOTAL_TIMEOUT ]; then
-    echo "Self-assign timed out after ${ELAPSED}s"
-    break
-  fi
-  REMAINING=$(( RETRY_TOTAL_TIMEOUT - ELAPSED ))
-  CURL_TIMEOUT=$REMAINING
-  if [ $CURL_TIMEOUT -gt $RETRY_TIMEOUT_PER ]; then CURL_TIMEOUT=$RETRY_TIMEOUT_PER; fi
-  if [ $CURL_TIMEOUT -le 0 ]; then break; fi
-  echo "Self-assign attempt $((ATTEMPT + 1))/${RETRY_MAX_ATTEMPTS}..."
-  ASSIGN_RESPONSE=$(curl -s --max-time $CURL_TIMEOUT -X POST \
-    "${PUMPUI_BASE}/api/editable/set?type=assignment&issueType=${ISSUE_TYPE}&pullRequestId=${PR_ID}&key=${ISSUE_KEY}&value=${USER_ALIAS}" \
-    -H "Authorization: Bearer ${PUMP_TOKEN}" \
-    -H "Content-Type: application/json")
-  if [ $? -eq 0 ]; then
-    break
-  fi
-  ATTEMPT=$((ATTEMPT + 1))
-  JITTER=$(( RANDOM % (DELAY / 2 + 1) ))
-  sleep $((DELAY + JITTER))
-  DELAY=$((DELAY * 2))
-  if [ $DELAY -gt $RETRY_MAX_DELAY ]; then DELAY=$RETRY_MAX_DELAY; fi
-done
+retry_with_backoff "Self-assign" -X POST \
+  "${PUMPUI_BASE}/api/editable/set?type=assignment&issueType=${ISSUE_TYPE}&pullRequestId=${PR_ID}&key=${ISSUE_KEY}&value=${USER_ALIAS}" \
+  -H "Authorization: Bearer ${PUMP_TOKEN}" \
+  -H "Content-Type: application/json"
 ```
 
 If all attempts fail:
