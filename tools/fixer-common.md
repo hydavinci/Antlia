@@ -73,17 +73,18 @@ validate_path_safety() {
     return 1
   fi
 
-  # Extension whitelist + blocklist check
-  vpython3 -c "
+  # Extension whitelist + blocklist check — pass path via env var to avoid injection
+  FILE_TO_CHECK="$file" vpython3 -c "
 import json, sys, os
-ext = os.path.splitext('$file')[1]
+file_path = os.environ['FILE_TO_CHECK']
+ext = os.path.splitext(file_path)[1]
 c = json.load(open('$config_path'))
 allowed = c['fixer']['allowedFileExtensions']
 blocked = c['fixer']['blockedFilePatterns']
 if ext and ext not in allowed:
     print('BLOCKED_EXT: ' + ext); sys.exit(1)
 for b in blocked:
-    if b in '$file':
+    if b in file_path:
         print('BLOCKED_PATTERN: ' + b); sys.exit(1)
 print('ok')
 "
