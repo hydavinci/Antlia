@@ -79,7 +79,8 @@ def extract_target_hint(item: Dict[str, Any], error_categories: Dict[str, List[s
 
 
 def main() -> None:
-    """Fetch PumpUI items, classify by platform and error category, write pull_result.json.""" = argparse.ArgumentParser()
+    """Fetch PumpUI items, classify by platform and error category, write pull_result.json."""
+    parser = argparse.ArgumentParser()
     parser.add_argument('--repo-root', required=True)
     parser.add_argument('--plugin-tools', required=True)
     parser.add_argument('--ado-token', required=True)

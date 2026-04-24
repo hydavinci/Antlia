@@ -17,7 +17,8 @@ from typing import Any, Dict, List
 
 
 def main() -> None:
-    """Validate paths, check diff, compute stats, and determine commit readiness.""" = argparse.ArgumentParser()
+    """Validate paths, check diff, compute stats, and determine commit readiness."""
+    parser = argparse.ArgumentParser()
     parser.add_argument('--repo-root', required=True)
     parser.add_argument('--issue-key', required=True)
     parser.add_argument('--issue-slug', required=True)
@@ -83,7 +84,7 @@ def main() -> None:
             real_path = full_path
 
         repo_real = os.path.realpath(args.repo_root)
-        if not real_path.startswith(repo_real + os.sep):
+        if not (real_path == repo_real or real_path.startswith(repo_real + os.sep)):
             result['reason'] = f'path_violation: {f} outside repo root'
             print(json.dumps(result))
             return

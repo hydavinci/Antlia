@@ -15,7 +15,8 @@ from typing import Any, Dict
 
 
 def main() -> None:
-    """Append successful fix pattern to knowledge base, deduplicating by category+summary.""" = argparse.ArgumentParser()
+    """Append successful fix pattern to knowledge base, deduplicating by category+summary."""
+    parser = argparse.ArgumentParser()
     parser.add_argument('--repo-root', required=True)
     parser.add_argument('--issue-key', required=True)
     parser.add_argument('--issue-slug', required=True)

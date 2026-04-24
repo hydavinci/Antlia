@@ -88,7 +88,8 @@ def cleanup_fix_knowledge(kb_path: str, max_patterns: int, max_age_days: int = 3
 
 
 def main() -> None:
-    """Load config and run cache + knowledge base cleanup.""" = argparse.ArgumentParser()
+    """Load config and run cache + knowledge base cleanup."""
+    parser = argparse.ArgumentParser()
     parser.add_argument('--repo-root', required=True)
     parser.add_argument('--config-path', required=True)
     args = parser.parse_args()

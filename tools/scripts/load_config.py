@@ -44,6 +44,7 @@ PROFILES: Dict[str, List[Tuple[str, List[str]]]] = {
         ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
         ('MAX_ATTEMPTS', ['fixer', 'maxAttemptsBeforeBlocked']),
         ('FLAKY_RUNS', ['flakyDetection', 'runs']),
+        ('GN_MAX_ITERATIONS', ['fixer', 'gnCheckMaxIterations']),
     ],
     'sheriff': [
         ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
@@ -60,6 +61,7 @@ PROFILES: Dict[str, List[Tuple[str, List[str]]]] = {
         ('TIMEOUT_REVIEWER', ['fixer', 'timeouts', 'reviewerMinutes']),
         ('MAX_PARALLEL_TESTERS', ['fixer', 'maxParallelTesters']),
         ('MAX_PARALLEL_BUILDERS', ['fixer', 'maxParallelBuilders']),
+        ('GN_MAX_ITERATIONS', ['fixer', 'gnCheckMaxIterations']),
         ('TOKEN_REFRESH_THRESHOLD', ['authentication', 'tokenRefreshThresholdMinutes']),
     ],
 }

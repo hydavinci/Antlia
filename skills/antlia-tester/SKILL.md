@@ -71,7 +71,7 @@ Then run the failing test using the binary you just built:
     done
 
 - All PASS → return `"not_repro"` (previous fix or upstream change resolved it).
-- Mixed results → set `"flaky": true, "flaky_pass_rate": "${PASS_COUNT}/${FLAKY_RUNS}"` in notes and return `{"status": "failed", "failure_mode": "flaky"}`. Sheriff marks as `"flaky"` (terminal).
+- Mixed results → set `"flaky": true, "flaky_pass_rate": "${PASS_COUNT}/${FLAKY_RUNS}"` in notes and return `{"status": "flaky", "notes_path": "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json"}`. Sheriff marks as `"flaky"` (terminal).
 - All FAIL → deterministic failure, proceed to fix.
 
 ## Step 3: Fix

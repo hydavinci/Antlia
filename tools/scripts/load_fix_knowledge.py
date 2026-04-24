@@ -13,7 +13,8 @@ from typing import Any, Dict, List
 
 
 def main() -> None:
-    """Match issue's error_category against knowledge base and print top 5 patterns.""" = argparse.ArgumentParser()
+    """Match issue's error_category against knowledge base and print top 5 patterns."""
+    parser = argparse.ArgumentParser()
     parser.add_argument('--kb-path', required=True, help='Path to fix_knowledge.json')
     parser.add_argument('--pr-path', required=True, help='Path to pull_result.json')
     parser.add_argument('--issue-key', required=True, help='Issue uniqueLookup key')

@@ -15,7 +15,8 @@ import sys
 
 
 def main() -> None:
-    """Load investigation JSON for an issue, printing result to stdout.""" = argparse.ArgumentParser()
+    """Load investigation JSON for an issue, printing result to stdout."""
+    parser = argparse.ArgumentParser()
     parser.add_argument('--issue-slug', required=True)
     parser.add_argument('--repo-root', required=True)
     args = parser.parse_args()
