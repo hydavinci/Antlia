@@ -63,7 +63,7 @@ Collect all completed agent results. **Print a status line for each result** usi
 
 **Builder parallelism:** When dispatching Builders for different obj targets, assign each Builder a separate out directory to avoid build conflicts:
 - Builder slot 0 → `out/${OUT_DIR}` (primary, already built)
-- Builder slot 1+ → `out/${OUT_DIR}_builder${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_builder${SLOT}` for hardlink copy, then `autoninja`)
+- Builder slot 1+ → `out/${OUT_DIR}_builder${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_builder${SLOT}` for hardlink copy on Linux/Mac, or `robocopy /MIR` on Windows, then `autoninja`)
 
 **Same-obj** Builders MUST still be serial (shared object files). **Different-obj** Builders CAN be parallel (independent build graphs). Max parallel builders = `${MAX_PARALLEL_BUILDERS}` from config. Pass `OUT_DIR=${BUILDER_OUT_DIR}` to the Builder agent template.
 
@@ -71,7 +71,7 @@ Collect all completed agent results. **Print a status line for each result** usi
 
 **Test failures (parallel Tester):** When dispatching Testers for different test binaries, assign each Tester a separate out directory to avoid build conflicts:
 - Tester slot 0 → `out/${OUT_DIR}` (primary, already built)
-- Tester slot 1+ → `out/${OUT_DIR}_tester${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_tester${SLOT}` for hardlink copy, then `autoninja`)
+- Tester slot 1+ → `out/${OUT_DIR}_tester${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_tester${SLOT}` for hardlink copy on Linux/Mac, or `robocopy /MIR` on Windows, then `autoninja`)
 
 **Same-binary** tests MUST still be serial (shared obj files). **Different-binary** tests CAN be parallel (independent build graphs). Max parallel testers = `${MAX_PARALLEL_TESTERS}` from config. Pass `OUT_DIR=${TESTER_OUT_DIR}` to the Tester agent template.
 

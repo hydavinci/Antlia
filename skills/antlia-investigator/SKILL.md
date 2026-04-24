@@ -76,16 +76,18 @@ For test failures (`ISSUE_TYPE = "test_failure"`):
 
   **Flaky test detection:** Run the failing test `flakyDetection.runs` times (from config, default 3) to distinguish deterministic failures from flaky tests:
 
+    # FLAKY_RUNS is loaded via load_config.py --profile investigator during init; default 3
+    FLAKY_RUNS=${FLAKY_RUNS:-3}
     PASS_COUNT=0
     FAIL_COUNT=0
-    for i in 1 2 3; do
+    for i in $(seq 1 $FLAKY_RUNS); do
       out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name>
       if [ $? -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
     done
 
-  - If all 3 PASS: write not-repro findings and return `"not_repro"`.
-  - If all 3 FAIL: deterministic failure. Capture the full error output and proceed to Step 5.
-  - If mixed results (some pass, some fail): **flaky test detected**. Write investigation findings with `"reproduced": false, "flaky": true, "flaky_pass_rate": "${PASS_COUNT}/3"` and return `{ "status": "flaky", "notes_path": "..." }`. Do NOT proceed to investigation — flaky tests should be handled separately (disabled or tracked), not investigated for upstream root cause.
+  - If all PASS: write not-repro findings and return `"not_repro"`.
+  - If all FAIL: deterministic failure. Capture the full error output and proceed to Step 5.
+  - If mixed results (some pass, some fail): **flaky test detected**. Write investigation findings to `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json` with `"issue_key", "issue_slug", "issue_type", "branch", "reproduced": false, "flaky": true, "flaky_pass_rate": "${PASS_COUNT}/${FLAKY_RUNS}"`. Validate with `validate_antlia_json`. Then return `{ "status": "flaky", "notes_path": "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" }`. Do NOT proceed to investigation — flaky tests should be handled separately (disabled or tracked), not investigated for upstream root cause.
 
 ## Step 5: Investigate
 

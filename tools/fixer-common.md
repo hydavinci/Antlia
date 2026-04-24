@@ -46,7 +46,31 @@ If `FIX_KNOWLEDGE` is non-empty, use it as reference context: "Historical fix pa
 
 ## Path Safety Validation
 
-Use this function to validate every file path before writing:
+Use batch validation to check all file paths in one vpython3 call (avoids per-file cold start):
+
+```bash
+validate_paths_batch() {
+  local files_json="$1"
+  local config_path="${PLUGIN_TOOLS}/antlia-config.json"
+  local repo_root="${REPO_ROOT}"
+
+  vpython3 ${PLUGIN_TOOLS}/scripts/validate_paths.py \
+    --files "$files_json" --config "$config_path" --repo-root "$repo_root"
+}
+```
+
+Build the JSON array from `files_changed` and call once:
+
+```bash
+FILES_JSON=$(printf '%s\n' "${FILES_CHANGED[@]}" | vpython3 -c "import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))")
+RESULT=$(validate_paths_batch "$FILES_JSON")
+if [ $? -ne 0 ]; then
+  echo "Path validation failed: $RESULT"
+  # Return failed with appropriate reason
+fi
+```
+
+For single-file validation (e.g., during incremental edits), use the inline fallback:
 
 ```bash
 validate_path_safety() {
@@ -91,7 +115,7 @@ print('ok')
 }
 ```
 
-Call `validate_path_safety <file>` for every file in `files_changed` before committing. If any file fails, mark issue `"failed"` (reason: `disallowed_file_type`), revert changes, and skip commit.
+**Prefer `validate_paths_batch`** for commit-time validation (all files at once). Use `validate_path_safety` only for real-time single-file checks during editing.
 
 ## Notes Writing (Step 5)
 

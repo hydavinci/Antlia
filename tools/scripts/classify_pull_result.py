@@ -30,13 +30,19 @@ def classify_platform(item: Dict[str, Any], current_platform: str) -> bool:
     """Check if an issue's platform values include the current build platform."""
     values = item.get('platform', {}).get('value', [])
     if not values:
-        return True  # unknown platform -> treat as on-platform
+        return True  # no platform info -> include conservatively (may need fixing)
     canonical = set()
     for v in values:
+        lower_v = v.lower()
+        matched = False
         for prefix, name in PLATFORM_PREFIX_MAP.items():
-            if v.lower().startswith(prefix):
+            if lower_v.startswith(prefix):
                 canonical.add(name)
+                matched = True
                 break
+        # Unknown platform values are ignored (not treated as matching)
+    if not canonical:
+        return False  # all values were unrecognized -> don't assume on-platform
     return current_platform in canonical
 
 
@@ -128,6 +134,9 @@ def main() -> None:
     # Resolve buildId -> definitionId via ADO batch API
     all_items = [('build_break', i) for i in bb_items] + [('test_failure', i) for i in tf_items]
     unique_build_ids = list({i.get('buildId', '') for _, i in all_items if i.get('buildId', '')})
+
+    # Sanitize buildIds — must be numeric to prevent URL injection
+    unique_build_ids = [bid for bid in unique_build_ids if bid.isdigit()]
 
     build_id_to_def = {}
     if unique_build_ids:

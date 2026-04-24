@@ -42,7 +42,11 @@ Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
 ## Step 2: Reproduce
 
-**If investigation findings are available** (INVESTIGATION_BLOCK contains a reproduced investigation), skip reproduction — proceed to Step 3 (Fix).
+**If investigation findings are available** (INVESTIGATION_BLOCK contains a reproduced investigation), skip reproduction — proceed to Step 3 (Fix). Use build-once optimization: check if the build target is already up-to-date:
+
+    ninja -n -C out/${OUT_DIR} ${BUILD_TARGET} 2>&1 | tail -1
+
+If output contains "no work to do", the binary is current — skip build. Otherwise rebuild before applying fix.
 
 **If the INVESTIGATION_BLOCK is empty**, reproduce the issue yourself:
 

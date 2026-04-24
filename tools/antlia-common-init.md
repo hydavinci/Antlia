@@ -143,10 +143,16 @@ If rebase conflicts occur, run `git rebase --abort` and return `{"status": "fail
 
 c. Sync dependencies:
 
-If `${CONDUCTOR_MODE}` is `"true"`, skip sync entirely. Otherwise run:
+If `${CONDUCTOR_MODE}` is `"true"`, skip sync entirely. Otherwise, check for upstream changes before syncing:
 
 ```bash
-timeout 600 gclient sync -D
+# Fast check: skip sync if HEAD matches remote (saves 60-600s)
+git fetch origin ${BRANCH} --quiet 2>/dev/null
+if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/${BRANCH} 2>/dev/null)" ]; then
+  echo "No upstream changes, skipping gclient sync"
+else
+  timeout 600 gclient sync -D
+fi
 ```
 
 If `gclient sync` times out (exit code 124), return `{"status": "failed", "reason": "gclient_sync_timeout"}`.
@@ -157,7 +163,7 @@ Wait for full completion before proceeding.
 d. Resolve out dir:
 
 ```bash
-OUT_DIR=$(vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" < ${REPO_ROOT}/.github/.edge-agent-state 2>/dev/null)
+OUT_DIR=$(vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" < "${REPO_ROOT}/.github/.edge-agent-state" 2>/dev/null)
 ```
 
 If `OUT_DIR` is empty, use `CONFIG_OUT_DIR` (loaded by `load_config.py` during init):
@@ -207,24 +213,18 @@ Both empty on first attempt.
 
 **Important:** Always wrap token commands in `set +x` / `set -x` to prevent token leakage in shell logs.
 
-**ADO token:**
+**ADO + PumpUI tokens (parallel):**
 
 ```bash
 set +x
 eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile minimal)
 ADO_TOKEN=$(az account get-access-token \
   --resource $ADO_RESOURCE \
-  --query accessToken -o tsv)
-set -x
-```
-
-**PumpUI token:**
-
-```bash
-set +x
+  --query accessToken -o tsv) &
 PUMP_TOKEN=$(az account get-access-token \
   --resource $PUMP_RESOURCE \
-  --query accessToken -o tsv)
+  --query accessToken -o tsv) &
+wait
 set -x
 ```
 

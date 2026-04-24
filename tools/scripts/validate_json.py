@@ -56,16 +56,20 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '') -> List[str]:
         type_spec = prop.get('type')
         if type_spec:
             types = type_spec if isinstance(type_spec, list) else [type_spec]
+            allow_null = 'null' in types
+            non_null_types = [t for t in types if t != 'null']
             allowed_types = tuple(
-                t for name in types if name != 'null'
+                t for name in non_null_types
                 for t in (TYPE_MAP.get(name, ()),)
                 if t
             )
-            allow_null = 'null' in types
             if val is None and not allow_null:
                 errors.append(f'{field_path}: got null but null not allowed')
             elif val is not None and allowed_types and not isinstance(val, allowed_types):
                 errors.append(f'{field_path}: expected {types}, got {type(val).__name__}')
+            # null-only type: only None is valid
+            elif val is not None and not non_null_types and allow_null:
+                errors.append(f'{field_path}: expected null, got {type(val).__name__}')
 
         # Pattern check (regex)
         if 'pattern' in prop and isinstance(val, str):
@@ -98,15 +102,17 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '') -> List[str]:
     # additionalProperties check
     additional = schema.get('additionalProperties')
     if additional is False:
-        extra = set(data.keys()) - set(props.keys())
+        defined_keys = set(props.keys())
+        extra = set(data.keys()) - defined_keys
         for k in extra:
             errors.append(f'{path}.{k}: unexpected additional property')
     elif isinstance(additional, dict) and 'type' in additional:
         extra_type_name = additional['type']
         expected = TYPE_MAP.get(extra_type_name)
         if expected:
+            defined_keys = set(props.keys())
             for k, v in data.items():
-                if k not in props and v is not None and not isinstance(v, expected):
+                if k not in defined_keys and v is not None and not isinstance(v, expected):
                     errors.append(f'{path}.{k}: expected {extra_type_name}, got {type(v).__name__}')
 
     return errors

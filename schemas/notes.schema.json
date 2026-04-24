@@ -16,6 +16,9 @@
     "attempt": { "type": "integer", "minimum": 1 },
     "error_output": { "type": "string" },
     "fast_path_failed": { "type": "boolean", "description": "Set to true when a fast-path fix failed and needs full investigation" },
+    "flaky": { "type": "boolean", "description": "True if test showed intermittent pass/fail behavior" },
+    "flaky_pass_rate": { "type": "string", "pattern": "^[0-9]{1,3}/[0-9]{1,3}$", "description": "Pass rate during flaky detection, e.g. 1/3 or 2/5" },
+    "test_name": { "type": "string", "description": "Fully qualified test name for test failures" },
     "gn_files_modified": { "type": "boolean", "description": "Set to true when fix modified .gn/.gni files" },
     "failure_mode": { "type": ["string", "null"], "enum": ["build_failure", "build_still_failing", "test_still_failing", "unrelated_break", "fast_path_failed", null], "description": "Specific failure mode to help Sheriff decide retry strategy" },
     "error_category": { "type": "string", "description": "Classified error category from pull_result (e.g. type_conversion, missing_include)" }

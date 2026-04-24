@@ -60,15 +60,20 @@ Then run the failing test using the binary you just built:
 - If the test PASSES: return `"not_repro"`.
 - If the test FAILS: proceed to fix.
 
-**Flaky detection on retry (ATTEMPT_NUMBER > 1):** Before fixing, re-run the test `flakyDetection.runs` times (from config, default 3) to check for flakiness:
+**Flaky detection on final retry only (ATTEMPT_NUMBER == MAX_ATTEMPTS):** To avoid wasting 20-90s on intermediate retries, only run full flaky detection on the last attempt before blocking. On intermediate retries (1 < ATTEMPT_NUMBER < MAX_ATTEMPTS), run the test once — if it passes, return `"not_repro"`.
 
-    # FLAKY_RUNS is loaded via load_config.py --profile fixer during init; default 3
-    FLAKY_RUNS=${FLAKY_RUNS:-3}
-    PASS_COUNT=0; FAIL_COUNT=0
-    for i in $(seq 1 $FLAKY_RUNS); do
-      out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${TEST_NAME}
-      if [ $? -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
-    done
+    # Only run flaky detection on final retry
+    MAX_ATTEMPTS=${MAX_ATTEMPTS:-3}
+    if [ "${ATTEMPT_NUMBER}" -eq "${MAX_ATTEMPTS}" ]; then
+      FLAKY_RUNS=${FLAKY_RUNS:-3}
+      PASS_COUNT=0; FAIL_COUNT=0
+      for i in $(seq 1 $FLAKY_RUNS); do
+        out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${TEST_NAME}
+        if [ $? -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
+      done
+
+      # All PASS → not_repro; Mixed → flaky; All FAIL → proceed to fix
+    fi
 
 - All PASS → return `"not_repro"` (previous fix or upstream change resolved it).
 - Mixed results → set `"flaky": true, "flaky_pass_rate": "${PASS_COUNT}/${FLAKY_RUNS}"` in notes and return `{"status": "flaky", "notes_path": "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json"}`. Sheriff marks as `"flaky"` (terminal).

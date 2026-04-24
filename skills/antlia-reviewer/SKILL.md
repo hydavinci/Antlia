@@ -39,7 +39,7 @@ Wiki files are optional runtime knowledge bases placed by the user. They are not
     NOTES                 = contents of ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json
     INVESTIGATION         = contents of ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (empty if not found)
 
-**Apply smart truncation** to `INVESTIGATION` using `truncate_error_output` from `${PLUGIN_TOOLS}/fixer-common.md`. If `error_output` exceeds 200 lines, keeps first 50 + last 150 lines.
+**Apply smart truncation** to `INVESTIGATION` using `truncate_error_output` from `${PLUGIN_TOOLS}/antlia-common-init.md`. If `error_output` exceeds 200 lines, keeps first 50 + last 150 lines.
 
 Get the diff of changes made by the fixer:
 
