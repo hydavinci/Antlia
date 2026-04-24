@@ -13,10 +13,11 @@ import json
 import os
 import subprocess
 import sys
+from typing import Any, Dict, List
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def main() -> None:
+    """Validate paths, check diff, compute stats, and determine commit readiness.""" = argparse.ArgumentParser()
     parser.add_argument('--repo-root', required=True)
     parser.add_argument('--issue-key', required=True)
     parser.add_argument('--issue-slug', required=True)

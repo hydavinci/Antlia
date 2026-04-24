@@ -14,8 +14,9 @@ Profiles:
 import argparse
 import json
 import sys
+from typing import Any, Dict, List, Optional, Tuple
 
-PROFILES = {
+PROFILES: Dict[str, List[Tuple[str, List[str]]]] = {
     'minimal': [
         ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
         ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
@@ -61,8 +62,8 @@ PROFILES = {
 }
 
 
-def resolve(config, path):
-    """Walk a dotted path into a nested dict, returning the value or None."""
+def resolve(config: Dict[str, Any], path: List[str]) -> Optional[Any]:
+    """Walk a nested dict using a list of keys, returning the value or None."""
     node = config
     for key in path:
         if not isinstance(node, dict) or key not in node:
@@ -71,8 +72,8 @@ def resolve(config, path):
     return node
 
 
-def main():
-    parser = argparse.ArgumentParser(description='Load Antlia config as shell exports')
+def main() -> None:
+    """Parse args, load config, and print shell-safe export statements.""" = argparse.ArgumentParser(description='Load Antlia config as shell exports')
     parser.add_argument('--config', required=True, help='Path to antlia-config.json')
     parser.add_argument('--profile', required=True, choices=sorted(PROFILES.keys()),
                         help='Config profile to load')

@@ -237,14 +237,24 @@ Antlia/
 │   ├── assignment-check.md              # PumpUI assignment check workflow
 │   ├── build-gn-edge-wiki.md            # BUILD.gn overlay patterns
 │   ├── edge-downstream-style-skill.md   # Edge coding standards
+│   ├── commit-staging.md                # Commit staging workflow
 │   ├── fixer-common.md                  # Shared workflow for Builder/Tester
 │   ├── gncheck-skill.md                 # GN error fixing methodology
 │   ├── phase-transitions.md             # Sheriff phase transition logic
 │   ├── pipeline-definition-map.json     # ADO pipeline → PumpUI group mapping
 │   ├── progress-display-reference.md    # Console output conventions
+│   ├── sheriff-dispatch-cycle.md        # Sheriff dispatch cycle logic
+│   ├── token-refresh.md                 # Token refresh helper (Sheriff-only)
 │   └── scripts/                         # Reusable Python helper scripts
+│       ├── classify_pull_result.py      # Classify PumpUI failures by platform/category
+│       ├── cleanup_cache.py             # Evict expired cache + trim knowledge base
+│       ├── commit_staging.py            # Pre-commit validation (path safety, diff)
+│       ├── load_config.py               # Profile-based config loader
 │       ├── load_fix_knowledge.py        # Load fix knowledge base entries
-│       └── load_investigation.py        # Load investigation findings
+│       ├── load_investigation.py        # Load investigation findings
+│       ├── update_fix_knowledge.py      # Update knowledge base after fix
+│       ├── validate_json.py             # Schema validation for runtime JSON
+│       └── test_*.py                    # Unit tests
 ├── CLAUDE.md                # Project instructions for Claude Code
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md

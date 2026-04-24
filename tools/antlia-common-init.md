@@ -252,8 +252,9 @@ for i in $(seq 1 ${GN_MAX_ITERATIONS:-5}); do
   GN_HASH=$(echo "$GN_OUTPUT" | sort | md5sum | cut -d' ' -f1)
   if echo "$GN_ERROR_HASHES" | grep -q "$GN_HASH"; then
     echo "GN check oscillating (same errors repeating). Stopping."
-    # Return failed with oscillation reason
-    echo '{"status": "failed", "reason": "gn_check_oscillating"}'
+    # Return failed with error sample for debugging
+    GN_SAMPLE=$(echo "$GN_OUTPUT" | head -10)
+    echo "{\"status\": \"failed\", \"reason\": \"gn_check_oscillating\", \"error_sample\": $(echo "$GN_SAMPLE" | vpython3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}"
     break
   fi
   GN_ERROR_HASHES="$GN_ERROR_HASHES $GN_HASH"
@@ -262,7 +263,8 @@ for i in $(seq 1 ${GN_MAX_ITERATIONS:-5}); do
   # (agent applies fixes here)
 
   if [ $i -eq ${GN_MAX_ITERATIONS:-5} ]; then
-    echo '{"status": "failed", "reason": "gn_check_failed"}'
+    GN_SAMPLE=$(echo "$GN_OUTPUT" | head -10)
+    echo "{\"status\": \"failed\", \"reason\": \"gn_check_failed\", \"error_sample\": $(echo "$GN_SAMPLE" | vpython3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}"
   fi
 done
 ```

@@ -20,7 +20,14 @@ refresh_token_if_needed() {
       if echo "$expiry" | grep -qE '^[0-9]+$'; then
         exp_epoch=$expiry
       else
-        exp_epoch=$(date -d "$expiry" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$expiry" +%s 2>/dev/null || echo 0)
+        # Try GNU date, then BSD date, then Python fallback for reliable cross-platform parsing
+        exp_epoch=$(date -d "$expiry" +%s 2>/dev/null \
+          || date -j -f "%Y-%m-%d %H:%M:%S" "$expiry" +%s 2>/dev/null \
+          || vpython3 -c "from datetime import datetime; print(int(datetime.fromisoformat('$expiry'.replace('Z','+00:00')).timestamp()))" 2>/dev/null \
+          || echo 0)
+        if [ "$exp_epoch" = "0" ]; then
+          echo "Warning: Could not parse token expiry '$expiry', forcing refresh" >&2
+        fi
       fi
       local remaining=$(( (exp_epoch - now) / 60 ))
       if [ "$remaining" -ge "$threshold" ]; then

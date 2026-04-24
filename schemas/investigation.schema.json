@@ -48,6 +48,7 @@
     "batch_members": { "type": "array", "items": { "type": "string" }, "description": "Issue keys of all batch members" },
     "batch_fix_pattern": { "type": "string", "description": "Fix pattern applicable to all batch members" },
     "flaky": { "type": "boolean", "description": "True if test showed intermittent pass/fail behavior" },
-    "flaky_pass_rate": { "type": "string", "pattern": "^[0-9]+/[0-9]+$", "description": "Pass rate during flaky detection, e.g. 1/3 or 2/5" }
+    "flaky_pass_rate": { "type": "string", "pattern": "^[0-9]+/[0-9]+$", "description": "Pass rate during flaky detection, e.g. 1/3 or 2/5" },
+    "error_category": { "type": "string", "description": "Classified error category from pull_result (e.g. type_conversion, missing_include)" }
   }
 }

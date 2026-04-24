@@ -11,9 +11,10 @@ import argparse
 import json
 import os
 import time
+from typing import Any, Dict, List, Tuple
 
 
-def cleanup_semantic_cache(cache_dir, ttl_minutes, quota_mb):
+def cleanup_semantic_cache(cache_dir: str, ttl_minutes: int, quota_mb: int) -> None:
     """Evict expired entries and enforce disk quota for semantic search cache."""
     if not os.path.isdir(cache_dir):
         return
@@ -47,7 +48,7 @@ def cleanup_semantic_cache(cache_dir, ttl_minutes, quota_mb):
             total_size -= size
 
 
-def cleanup_fix_knowledge(kb_path, max_patterns, max_age_days=30):
+def cleanup_fix_knowledge(kb_path: str, max_patterns: int, max_age_days: int = 30) -> None:
     """Trim fix knowledge base: evict old entries and cap at max_patterns."""
     if not os.path.isfile(kb_path):
         return
@@ -86,8 +87,8 @@ def cleanup_fix_knowledge(kb_path, max_patterns, max_age_days=30):
             json.dump(kb, f, indent=2)
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def main() -> None:
+    """Load config and run cache + knowledge base cleanup.""" = argparse.ArgumentParser()
     parser.add_argument('--repo-root', required=True)
     parser.add_argument('--config-path', required=True)
     args = parser.parse_args()

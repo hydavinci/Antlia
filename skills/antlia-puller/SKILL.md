@@ -112,7 +112,7 @@ fi
 If the vpython3 script printed `ok`, read `.antlia/pull_result.json` and print:
 
 ```
-Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${PLATFORM}
+✔ Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${PLATFORM}
 ```
 
 If it printed `error: <reason>`, display the error.

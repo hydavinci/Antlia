@@ -9,10 +9,11 @@ Returns matching patterns as JSON array (max 5), or empty string if no match.
 import argparse
 import json
 import sys
+from typing import Any, Dict, List
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def main() -> None:
+    """Match issue's error_category against knowledge base and print top 5 patterns.""" = argparse.ArgumentParser()
     parser.add_argument('--kb-path', required=True, help='Path to fix_knowledge.json')
     parser.add_argument('--pr-path', required=True, help='Path to pull_result.json')
     parser.add_argument('--issue-key', required=True, help='Issue uniqueLookup key')
@@ -46,8 +47,12 @@ def main():
     try:
         with open(args.kb_path) as f:
             kb = json.load(f)
-    except Exception:
+    except FileNotFoundError:
         print('')
+        return
+    except (json.JSONDecodeError, IOError) as e:
+        print(json.dumps({"error": "kb_read_failed", "reason": str(e)}))
+        print(f'Warning: Failed to read knowledge base: {e}', file=sys.stderr)
         return
 
     matches = [p for p in kb.get('patterns', [])

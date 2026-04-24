@@ -5,25 +5,41 @@ Usage:
         --file <path> --schema <path>
 
 Returns: 'ok' on success, exits 1 with VALIDATION_ERROR on failure.
+
+Supports a subset of JSON Schema Draft-07:
+    - required, properties, type (including union), enum
+    - pattern (regex), format (date-time), minimum/maximum
+    - additionalProperties, nested objects, array items
 """
 import argparse
 import json
+import re
 import sys
+from typing import Any, Dict, List, Optional, Tuple, Type, Union
 
 
-TYPE_MAP = {
+TYPE_MAP: Dict[str, Union[type, Tuple[type, ...]]] = {
     'string': str, 'integer': int, 'boolean': bool,
     'array': list, 'object': dict, 'number': (int, float),
 }
 
+# ISO 8601 date-time pattern (simplified)
+_DATETIME_RE = re.compile(
+    r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?$'
+)
 
-def validate(data, schema, path=''):
+
+def validate(data: Any, schema: Dict[str, Any], path: str = '') -> List[str]:
     """Validate data against a JSON schema (subset of Draft-07)."""
-    errors = []
+    errors: List[str] = []
+    if not isinstance(data, dict):
+        return errors
+
     # Required fields
     for r in schema.get('required', []):
         if r not in data:
             errors.append(f'{path}.{r}: missing required field')
+
     # Property validation
     props = schema.get('properties', {})
     for key, prop in props.items():
@@ -31,9 +47,11 @@ def validate(data, schema, path=''):
             continue
         val = data[key]
         field_path = f'{path}.{key}'
+
         # Enum check
         if 'enum' in prop and val not in prop['enum']:
             errors.append(f'{field_path}={val} not in {prop["enum"]}')
+
         # Type check (supports union types via list)
         type_spec = prop.get('type')
         if type_spec:
@@ -41,26 +59,61 @@ def validate(data, schema, path=''):
             allowed_types = tuple(
                 t for name in types if name != 'null'
                 for t in (TYPE_MAP.get(name, ()),)
-                if t  # skip unknown type names
+                if t
             )
             allow_null = 'null' in types
             if val is None and not allow_null:
                 errors.append(f'{field_path}: got null but null not allowed')
             elif val is not None and allowed_types and not isinstance(val, allowed_types):
                 errors.append(f'{field_path}: expected {types}, got {type(val).__name__}')
+
+        # Pattern check (regex)
+        if 'pattern' in prop and isinstance(val, str):
+            if not re.search(prop['pattern'], val):
+                errors.append(f'{field_path}: "{val}" does not match pattern /{prop["pattern"]}/')
+
+        # Format check (date-time)
+        if prop.get('format') == 'date-time' and isinstance(val, str):
+            if not _DATETIME_RE.match(val):
+                errors.append(f'{field_path}: "{val}" is not a valid date-time')
+
+        # Minimum / maximum (numbers)
+        if isinstance(val, (int, float)):
+            if 'minimum' in prop and val < prop['minimum']:
+                errors.append(f'{field_path}: {val} < minimum {prop["minimum"]}')
+            if 'maximum' in prop and val > prop['maximum']:
+                errors.append(f'{field_path}: {val} > maximum {prop["maximum"]}')
+
         # Recurse into nested objects
         if isinstance(val, dict) and 'properties' in prop:
             errors.extend(validate(val, prop, field_path))
+
         # Validate array items
         if isinstance(val, list) and 'items' in prop:
             item_schema = prop['items']
             for i, item in enumerate(val):
                 if isinstance(item, dict) and 'properties' in item_schema:
                     errors.extend(validate(item, item_schema, f'{field_path}[{i}]'))
+
+    # additionalProperties check
+    additional = schema.get('additionalProperties')
+    if additional is False:
+        extra = set(data.keys()) - set(props.keys())
+        for k in extra:
+            errors.append(f'{path}.{k}: unexpected additional property')
+    elif isinstance(additional, dict) and 'type' in additional:
+        extra_type_name = additional['type']
+        expected = TYPE_MAP.get(extra_type_name)
+        if expected:
+            for k, v in data.items():
+                if k not in props and v is not None and not isinstance(v, expected):
+                    errors.append(f'{path}.{k}: expected {extra_type_name}, got {type(v).__name__}')
+
     return errors
 
 
-def main():
+def main() -> None:
+    """Parse args and run schema validation on a JSON file."""
     parser = argparse.ArgumentParser(description='Validate Antlia JSON against schema')
     parser.add_argument('--file', required=True, help='Path to JSON file to validate')
     parser.add_argument('--schema', required=True, help='Path to JSON schema file')

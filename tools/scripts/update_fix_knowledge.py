@@ -11,10 +11,11 @@ import argparse
 import json
 import os
 import sys
+from typing import Any, Dict
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def main() -> None:
+    """Append successful fix pattern to knowledge base, deduplicating by category+summary.""" = argparse.ArgumentParser()
     parser.add_argument('--repo-root', required=True)
     parser.add_argument('--issue-key', required=True)
     parser.add_argument('--issue-slug', required=True)
@@ -26,8 +27,11 @@ def main():
     try:
         with open(notes_path) as f:
             notes = json.load(f)
-    except Exception:
-        return  # No notes, skip silently
+    except FileNotFoundError:
+        return  # No notes yet, skip silently
+    except (json.JSONDecodeError, IOError) as e:
+        print(f'Warning: Cannot read notes {notes_path}: {e}', file=sys.stderr)
+        return
 
     # Load or initialize knowledge base
     kb = {'patterns': []}

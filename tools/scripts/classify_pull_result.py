@@ -15,9 +15,10 @@ import sys
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple
 
 
-PLATFORM_PREFIX_MAP = {
+PLATFORM_PREFIX_MAP: Dict[str, str] = {
     'android': 'android', 'ios': 'ios',
     'win': 'windows', 'windows': 'windows',
     'mac': 'mac', 'macos': 'mac',
@@ -25,7 +26,8 @@ PLATFORM_PREFIX_MAP = {
 }
 
 
-def classify_platform(item, current_platform):
+def classify_platform(item: Dict[str, Any], current_platform: str) -> bool:
+    """Check if an issue's platform values include the current build platform."""
     values = item.get('platform', {}).get('value', [])
     if not values:
         return True  # unknown platform -> treat as on-platform
@@ -38,7 +40,8 @@ def classify_platform(item, current_platform):
     return current_platform in canonical
 
 
-def extract_target_hint(item, error_categories):
+def extract_target_hint(item: Dict[str, Any], error_categories: Dict[str, List[str]]) -> Dict[str, str]:
+    """Extract build target, error hint, and error category from an issue item."""
     desc = item.get('description', '') or item.get('errorMessage', '')
     obj_target = item.get('target', '')
 
@@ -75,8 +78,8 @@ def extract_target_hint(item, error_categories):
     }
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def main() -> None:
+    """Fetch PumpUI items, classify by platform and error category, write pull_result.json.""" = argparse.ArgumentParser()
     parser.add_argument('--repo-root', required=True)
     parser.add_argument('--plugin-tools', required=True)
     parser.add_argument('--ado-token', required=True)
