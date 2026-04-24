@@ -33,6 +33,32 @@ PLUGIN_AGENTS=${PLUGIN_DIR}/agents
 
 **Important:** `PLUGIN_TOOLS` always points to the `tools/` subdirectory.
 
+## Error Output Truncation
+
+Shared function to truncate long error output. Used when writing investigation/notes JSON and when loading investigation data for review. The 50/150 split favors the tail because error context (actual errors, assertions, stack traces) typically appears at the end, while the head captures build setup and initial context.
+
+```bash
+# truncate_error_output <text> [max_head] [max_tail]
+# Keeps first max_head (default 50) + last max_tail (default 150) lines.
+truncate_error_output() {
+  local text="$1" max_head="${2:-50}" max_tail="${3:-150}"
+  local total=$(echo "$text" | wc -l)
+  local threshold=$((max_head + max_tail))
+  if [ "$total" -gt "$threshold" ]; then
+    local omitted=$((total - max_head - max_tail))
+    echo "$text" | head -n "$max_head"
+    echo ""
+    echo "... [${omitted} lines truncated] ..."
+    echo ""
+    echo "$text" | tail -n "$max_tail"
+  else
+    echo "$text"
+  fi
+}
+```
+
+All agents should use this function (via common-init) instead of inline truncation logic.
+
 ## Configuration Loading
 
 Read `${PLUGIN_TOOLS}/antlia-config.json` for API endpoints, resource IDs, retry settings, and other configuration values. Prefer config values over hardcoded constants.
@@ -45,7 +71,7 @@ Read `${PLUGIN_TOOLS}/antlia-config.json` for API endpoints, resource IDs, retry
 
 ## JSON Schema Validation
 
-All agents MUST validate JSON files against their schemas before writing. Use this shared validation function:
+All agents MUST validate JSON files against their schemas before writing. Use the extracted validation script:
 
 ```bash
 validate_antlia_json() {
@@ -53,72 +79,8 @@ validate_antlia_json() {
   local schema_name="$2"  # e.g. "investigation", "notes", "pull_result", "state"
   local schema_path="${PLUGIN_DIR}/schemas/${schema_name}.schema.json"
 
-  vpython3 << PYEOF
-import json, sys
-
-TYPE_MAP = {
-    'string': str, 'integer': int, 'boolean': bool,
-    'array': list, 'object': dict, 'number': (int, float),
-}
-
-def validate(data, schema, path=''):
-    errors = []
-    # Required fields
-    for r in schema.get('required', []):
-        if r not in data:
-            errors.append(f'{path}.{r}: missing required field')
-    # Property validation
-    props = schema.get('properties', {})
-    for key, prop in props.items():
-        if key not in data:
-            continue
-        val = data[key]
-        field_path = f'{path}.{key}'
-        # Enum check
-        if 'enum' in prop and val not in prop['enum']:
-            errors.append(f'{field_path}={val} not in {prop["enum"]}')
-        # Type check (supports union types via list)
-        type_spec = prop.get('type')
-        if type_spec:
-            types = type_spec if isinstance(type_spec, list) else [type_spec]
-            allowed_types = tuple(
-                t for name in types if name != 'null'
-                for t in (TYPE_MAP.get(name, ()),)
-                if t  # skip unknown type names
-            )
-            allow_null = 'null' in types
-            if val is None and not allow_null:
-                errors.append(f'{field_path}: got null but null not allowed')
-            elif val is not None and allowed_types and not isinstance(val, allowed_types):
-                errors.append(f'{field_path}: expected {types}, got {type(val).__name__}')
-        # Recurse into nested objects
-        if isinstance(val, dict) and 'properties' in prop:
-            errors.extend(validate(val, prop, field_path))
-        # Validate array items
-        if isinstance(val, list) and 'items' in prop:
-            item_schema = prop['items']
-            for i, item in enumerate(val):
-                if isinstance(item, dict) and 'properties' in item_schema:
-                    errors.extend(validate(item, item_schema, f'{field_path}[{i}]'))
-    return errors
-
-try:
-    with open('${file}') as f:
-        data = json.load(f)
-    with open('${schema_path}') as f:
-        schema = json.load(f)
-except Exception as e:
-    print(f'VALIDATION_ERROR: Cannot read files: {e}', file=sys.stderr)
-    sys.exit(1)
-
-errors = validate(data, schema)
-if errors:
-    for e in errors[:10]:
-        print(f'VALIDATION_ERROR: {e}', file=sys.stderr)
-    sys.exit(1)
-
-print('ok')
-PYEOF
+  vpython3 ${PLUGIN_TOOLS}/scripts/validate_json.py \
+    --file "$file" --schema "$schema_path"
 }
 ```
 
@@ -261,104 +223,13 @@ If either token is empty, tell the user: "Error: AAD token fetch failed. Run `az
 
 Before writing any source file, verify it matches allowed extensions from config (`fixer.allowedFileExtensions`). **Never modify** files matching blocked patterns from config (`fixer.blockedFilePatterns`), or any file outside `${REPO_ROOT}`. If a fix requires modifying a disallowed file type, return `{"status": "failed", "reason": "disallowed_file_type"}`.
 
-### Path Safety Validation Function
-
-Use this function to validate every file path before writing:
-
-```bash
-validate_path_safety() {
-  local file="$1"
-  local repo_root="${REPO_ROOT}"
-  local config_path="${PLUGIN_TOOLS}/antlia-config.json"
-
-  # Reject empty file paths
-  if [ -z "$file" ]; then
-    echo "PATH_VIOLATION: empty file path"
-    return 1
-  fi
-
-  # Resolve to absolute path and check repo boundary
-  REAL=$(realpath -m "$file" 2>/dev/null || echo "$file")
-  if [[ "$REAL" != "${repo_root}/"* ]]; then
-    echo "PATH_VIOLATION: $file is outside REPO_ROOT"
-    return 1
-  fi
-
-  # Reject symlinks
-  if [ -L "$file" ]; then
-    echo "PATH_VIOLATION: $file is a symlink"
-    return 1
-  fi
-
-  # Extension whitelist + blocklist check (check full path, not just basename)
-  vpython3 -c "
-import json, sys, os
-ext = os.path.splitext('$file')[1]
-c = json.load(open('$config_path'))
-allowed = c['fixer']['allowedFileExtensions']
-blocked = c['fixer']['blockedFilePatterns']
-if ext and ext not in allowed:
-    print('BLOCKED_EXT: ' + ext); sys.exit(1)
-for b in blocked:
-    if b in '$file':
-        print('BLOCKED_PATTERN: ' + b); sys.exit(1)
-print('ok')
-"
-}
-```
-
-Call `validate_path_safety <file>` for every file in `files_changed` before committing. If any file fails, mark issue `"failed"` (reason: `disallowed_file_type`), revert changes, and skip commit.
+Path safety validation is defined in `${PLUGIN_TOOLS}/fixer-common.md` (for Builder/Tester) and enforced authoritatively by `scripts/commit_staging.py` (for commit gating).
 
 ## Token Refresh
 
-For long-running sessions (Sheriff), tokens may expire mid-operation. Use this helper to refresh tokens proactively:
+For long-running sessions (Sheriff), tokens may expire mid-operation.
 
-```bash
-refresh_token_if_needed() {
-  local resource="$1"
-  local threshold="${2:-${TOKEN_REFRESH_THRESHOLD:-45}}"  # from config via load_config.py, fallback 45 min
-  local max_retries=3
-  local retry=0
-
-  set +x
-  while [ $retry -lt $max_retries ]; do
-    local current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv 2>/dev/null)
-    if [ -n "$current_token" ]; then
-      # Check if token is near expiry
-      local expiry=$(az account get-access-token --resource "$resource" --query expiresOn -o tsv 2>/dev/null)
-      local now=$(date +%s)
-      local exp_epoch
-      if echo "$expiry" | grep -qE '^[0-9]+$'; then
-        exp_epoch=$expiry
-      else
-        exp_epoch=$(date -d "$expiry" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$expiry" +%s 2>/dev/null || echo 0)
-      fi
-      local remaining=$(( (exp_epoch - now) / 60 ))
-      if [ "$remaining" -ge "$threshold" ]; then
-        echo "$current_token"
-        set -x
-        return 0
-      fi
-      # Token near expiry — force refresh
-      current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv --force 2>/dev/null)
-      if [ -n "$current_token" ]; then
-        echo "$current_token"
-        set -x
-        return 0
-      fi
-    fi
-    # Retry with exponential backoff on transient failure
-    retry=$((retry + 1))
-    if [ $retry -lt $max_retries ]; then
-      sleep $((2 ** retry))
-    fi
-  done
-
-  echo "TOKEN_REFRESH_FAILED"
-  set -x
-  return 1
-}
-```
+> **Follow `${PLUGIN_TOOLS}/token-refresh.md`** for the `refresh_token_if_needed` function definition and usage.
 
 Sheriff should call this before each dispatch cycle that requires API access. On failure, retry once; if still failing, stop and tell user to `az login`.
 

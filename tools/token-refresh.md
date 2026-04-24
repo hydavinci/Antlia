@@ -1,0 +1,52 @@
+# Token Refresh — Sheriff-Only Reference
+
+For long-running sessions, tokens may expire mid-operation. Use this helper to refresh tokens proactively.
+
+```bash
+refresh_token_if_needed() {
+  local resource="$1"
+  local threshold="${2:-${TOKEN_REFRESH_THRESHOLD:-45}}"  # from config via load_config.py, fallback 45 min
+  local max_retries=3
+  local retry=0
+
+  set +x
+  while [ $retry -lt $max_retries ]; do
+    local current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv 2>/dev/null)
+    if [ -n "$current_token" ]; then
+      # Check if token is near expiry
+      local expiry=$(az account get-access-token --resource "$resource" --query expiresOn -o tsv 2>/dev/null)
+      local now=$(date +%s)
+      local exp_epoch
+      if echo "$expiry" | grep -qE '^[0-9]+$'; then
+        exp_epoch=$expiry
+      else
+        exp_epoch=$(date -d "$expiry" +%s 2>/dev/null || date -j -f "%Y-%m-%d %H:%M:%S" "$expiry" +%s 2>/dev/null || echo 0)
+      fi
+      local remaining=$(( (exp_epoch - now) / 60 ))
+      if [ "$remaining" -ge "$threshold" ]; then
+        echo "$current_token"
+        set -x
+        return 0
+      fi
+      # Token near expiry — force refresh
+      current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv --force 2>/dev/null)
+      if [ -n "$current_token" ]; then
+        echo "$current_token"
+        set -x
+        return 0
+      fi
+    fi
+    # Retry with exponential backoff on transient failure
+    retry=$((retry + 1))
+    if [ $retry -lt $max_retries ]; then
+      sleep $((2 ** retry))
+    fi
+  done
+
+  echo "TOKEN_REFRESH_FAILED"
+  set -x
+  return 1
+}
+```
+
+Sheriff should call this before each dispatch cycle that requires API access. On failure, retry once; if still failing, stop and tell user to `az login`.

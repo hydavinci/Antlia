@@ -4,29 +4,9 @@ This is a **self-contained** reference. Builder and Tester SKILL.md reference th
 
 ## Error Output Truncation
 
-Shared function to truncate long error output. Used when writing investigation/notes JSON and when loading investigation data for review. The 50/150 split favors the tail because error context (actual errors, assertions, stack traces) typically appears at the end, while the head captures build setup and initial context.
+> **Use `truncate_error_output` from `${PLUGIN_TOOLS}/antlia-common-init.md`** (first 50 + last 150 lines, tail-biased for error context).
 
-```bash
-# truncate_error_output <text> [max_head] [max_tail]
-# Keeps first max_head (default 50) + last max_tail (default 150) lines.
-truncate_error_output() {
-  local text="$1" max_head="${2:-50}" max_tail="${3:-150}"
-  local total=$(echo "$text" | wc -l)
-  local threshold=$((max_head + max_tail))
-  if [ "$total" -gt "$threshold" ]; then
-    local omitted=$((total - max_head - max_tail))
-    echo "$text" | head -n "$max_head"
-    echo ""
-    echo "... [${omitted} lines truncated] ..."
-    echo ""
-    echo "$text" | tail -n "$max_tail"
-  else
-    echo "$text"
-  fi
-}
-```
-
-Use this whenever writing `error_output` to JSON or loading investigation data for review. All agents should prefer this function over inline truncation logic.
+Use this whenever writing `error_output` to JSON or loading investigation data for review.
 
 ## Context Resolution (Step 0 — shared portion)
 
@@ -63,6 +43,54 @@ If `FIX_KNOWLEDGE` is non-empty, use it as reference context: "Historical fix pa
 ## GN Check Post-Fix (Step 4)
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md` — GN Check Post-Fix Validation section** (oscillation detection, max iterations). Skip if no `.gn`/`.gni` files were changed.
+
+## Path Safety Validation
+
+Use this function to validate every file path before writing:
+
+```bash
+validate_path_safety() {
+  local file="$1"
+  local repo_root="${REPO_ROOT}"
+  local config_path="${PLUGIN_TOOLS}/antlia-config.json"
+
+  # Reject empty file paths
+  if [ -z "$file" ]; then
+    echo "PATH_VIOLATION: empty file path"
+    return 1
+  fi
+
+  # Resolve to absolute path and check repo boundary
+  REAL=$(realpath -m "$file" 2>/dev/null || echo "$file")
+  if [[ "$REAL" != "${repo_root}/"* ]]; then
+    echo "PATH_VIOLATION: $file is outside REPO_ROOT"
+    return 1
+  fi
+
+  # Reject symlinks
+  if [ -L "$file" ]; then
+    echo "PATH_VIOLATION: $file is a symlink"
+    return 1
+  fi
+
+  # Extension whitelist + blocklist check
+  vpython3 -c "
+import json, sys, os
+ext = os.path.splitext('$file')[1]
+c = json.load(open('$config_path'))
+allowed = c['fixer']['allowedFileExtensions']
+blocked = c['fixer']['blockedFilePatterns']
+if ext and ext not in allowed:
+    print('BLOCKED_EXT: ' + ext); sys.exit(1)
+for b in blocked:
+    if b in '$file':
+        print('BLOCKED_PATTERN: ' + b); sys.exit(1)
+print('ok')
+"
+}
+```
+
+Call `validate_path_safety <file>` for every file in `files_changed` before committing. If any file fails, mark issue `"failed"` (reason: `disallowed_file_type`), revert changes, and skip commit.
 
 ## Notes Writing (Step 5)
 

@@ -160,7 +160,7 @@ GN dependency errors must be fixed BEFORE attempting build break fixes — many 
 
 ### Pull + Diff
 
-**Token refresh:** Before each operation needing API access (Puller spawn, Investigator assignment), refresh tokens using the helper from `${PLUGIN_TOOLS}/antlia-common-init.md`:
+**Token refresh:** Before each operation needing API access (Puller spawn, Investigator assignment), refresh tokens using the helper from `${PLUGIN_TOOLS}/token-refresh.md`:
 
 ```bash
 PUMP_TOKEN=$(refresh_token_if_needed $PUMP_RESOURCE $TOKEN_REFRESH_THRESHOLD)
@@ -205,98 +205,11 @@ Show top 4 via `AskUserQuestion` (multiSelect). Each option:
 
 ### Pre-Dispatch Batching
 
-After issue selection (or auto-selection), batch all selected pending issues by `(obj_target, error_category)` before entering the dispatch cycle. This reduces redundant investigations — issues with the same obj AND same error category likely share a root cause.
-
-**Batching algorithm:**
-
-1. For each selected issue, read `build_target_hint.target` and `build_target_hint.error_category` from `pull_result.json`.
-2. Group issues into batches keyed by `"${obj_target}::${error_category}"` (e.g. `"toolbar_view.obj::type_conversion"`).
-3. For each batch with >1 member, pick the **representative issue** — the one whose `description` (or `error_output` from PumpUI if available) is longest (most diagnostic detail). Prefer issues with non-empty error messages over those with truncated or generic descriptions.
-4. Write batch mapping to `state.json` under `"batches"` key:
-
-```json
-"batches": {
-  "toolbar_view.obj::type_conversion": {
-    "representative": "issue_key_abc",
-    "members": ["issue_key_abc", "issue_key_def", "issue_key_ghi"],
-    "error_category": "type_conversion",
-    "obj_target": "toolbar_view.obj",
-    "status": "pending"
-  }
-}
-```
-
-5. Single-member batches are treated normally (no special handling).
-
-**UI is unchanged:** Users still see obj-grouped options via `AskUserQuestion`. Batching is internal to the dispatch layer.
+> **Follow `${PLUGIN_TOOLS}/sheriff-dispatch-cycle.md` — Pre-Dispatch Batching section** for the batching algorithm (group by obj_target::error_category, pick representative issue, write to state.json).
 
 ### Dispatch Cycle
 
-Increment `cycle_count` in state (starts at 0). Set `session_start_time` on first cycle if not already set.
-
-**Progress header:** At the start of each dispatch cycle, print:
-```
-[C${cycle_count} | ${ELAPSED}] ${PHASE} — ${INV_COUNT} inv · ${FIX_COUNT} fix · ${REV_COUNT} rev · Q: ${QUEUE_SIZE} · batches: ${BATCH_COUNT}
-```
-Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`/`REV_COUNT` = busy slots by agent_type, `QUEUE_SIZE` = fix_queue length, `BATCH_COUNT` = number of active batches.
-
-#### Step A: Collect Completed Agent Results
-
-**Stale agent cleanup:** Before collecting results, check all busy slots for timeout. For each busy slot, compare `start_time` against `TIMEOUT_${AGENT_TYPE}` from config (+ 60s grace period). If exceeded with no response, mark issue `"failed"` (reason: `agent_timeout_no_response`), free the slot, and print: `⚠ ${agent_type} timeout: ${issue_key} — no response after ${elapsed}m`
-
-Collect all completed agent results. **Print a status line for each result** using progress-display-reference.md event prefixes. When spawning agents, record `start_time` in the slot.
-
-| Agent | Status | Action |
-|-------|--------|--------|
-| Investigator | `reproduced` | **If batch representative:** copy investigation file to all batch members (write identical `.antlia/investigation/${MEMBER_SLUG}.json` for each member, updating `issue_key`/`issue_slug` fields). Add ALL batch members to `fix_queue`. Mark batch status `"investigated"`. **Cross-binary check:** After writing investigation, extract primary symbol from `culprit_commits`. Check if other pending batches (in different binaries) share the same `(error_category, symbol)` pair. If match found, copy `culprit_commits`, `root_cause_summary`, `affected_code_snippets`, and `upstream_diff_summary` to matched batch's representative investigation file — matched batches skip their own semantic search and redundant code reading. |
-| Investigator | `reproduced` (non-batch) | Add to `fix_queue` |
-| Investigator | `not_repro` | Mark `not_repro`. If batch representative, mark ALL members `not_repro`. |
-| Investigator | `flaky` | Mark `flaky` (terminal state). If batch representative, mark ALL members `flaky`. Print `⚠ Flaky: ${TEST_NAME} (${flaky_pass_rate} pass)`. Do not retry. |
-| Investigator | `failed` | Check failure reason: **`api-error`** → mark ALL batch members `api-error` (don't retry individually — same API failure will recur). **`timeout`** → retry representative once with 2× timeout before falling back to individual investigation. **Other** → retry (max `${MAX_ATTEMPTS}`) or `blocked`. If representative exhausts retries, fall back to investigating members individually. |
-| Builder/Tester | `fixed` | → Commit Staging (verify build + GN check BEFORE spawning Reviewer) |
-| Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. Check `failure_mode`: **`"build_failure"`** → fix broke compilation, mark issue `status: "blocked"` immediately with no retries (fixer introduced a new error — dangerous to retry). **`"test_still_failing"`** → fix didn't work, retry with full investigation (delete prior investigation, re-investigate). **`"fast_path_failed"`** → if not already fully investigated, delete investigation and fall back to full investigation; if already investigated, retry or mark `"blocked"`. **`"flaky"`** → mark issue `status: "flaky"` (terminal). **`null`/missing** → retry (max `${MAX_ATTEMPTS}`) or mark `"blocked"`. |
-| Reviewer | `approved` | → Commit Staging |
-| Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
-
-#### Step B: Dispatch New Agents + GN Check (parallel)
-
-**Build breaks (obj-level batching, parallel):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. Pass batch metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (via `commit-staging.md`). Pass → commit. Fail → re-queue.
-
-**Builder parallelism:** When dispatching Builders for different obj targets, assign each Builder a separate out directory to avoid build conflicts:
-- Builder slot 0 → `out/${OUT_DIR}` (primary, already built)
-- Builder slot 1+ → `out/${OUT_DIR}_builder${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_builder${SLOT}` for hardlink copy, then `autoninja`)
-
-**Same-obj** Builders MUST still be serial (shared object files). **Different-obj** Builders CAN be parallel (independent build graphs). Max parallel builders = `${MAX_PARALLEL_BUILDERS}` from config. Pass `OUT_DIR=${BUILDER_OUT_DIR}` to the Builder agent template.
-
-**File conflict prevention:** Before dispatching a Builder/Tester, check `affected_files` from investigation of ALL currently busy builders/testers. If any file in the new issue's `affected_files` is already being modified by a busy agent, **defer** the issue until that agent finishes. Track active file locks in state.json under `orchestrator.file_locks` (map of `file_path → issue_key`). Release locks after commit or rollback.
-
-**Test failures (parallel Tester):** When dispatching Testers for different test binaries, assign each Tester a separate out directory to avoid build conflicts:
-- Tester slot 0 → `out/${OUT_DIR}` (primary, already built)
-- Tester slot 1+ → `out/${OUT_DIR}_tester${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_tester${SLOT}` for hardlink copy, then `autoninja`)
-
-**Same-binary** tests MUST still be serial (shared obj files). **Different-binary** tests CAN be parallel (independent build graphs). Max parallel testers = `${MAX_PARALLEL_TESTERS}` from config. Pass `OUT_DIR=${TESTER_OUT_DIR}` to the Tester agent template.
-
-When dispatching a Tester for a batch, also pass `BATCH_TEST_FILTER` — all test names in the batch joined by `:` (e.g. `"Test1.Case1:Test2.Case2:Test3.Case3"`) — so the Tester can verify ALL batch tests in one run after fixing.
-
-**Fast-path:** Formatting, SourceScan, and other `fastPathCategories` from `errorClassification` config → skip Investigator, add to `fix_queue`. For test failures, also check `testFailureFastPathPatterns` from config. Simple compiler errors with existing investigation → skip Investigator.
-
-**Investigators:** Fill remaining slots. **Spawn one Investigator per batch** (using the representative issue), not one per individual issue. For single-issue batches (or unbatched issues), spawn normally. Spawn all in one message.
-
-**GN Check (background, unconditional):** After every `${GN_BATCH_THRESHOLD}` committed fixes or at phase termination, spawn GN agent with `run_in_background: true` — **do NOT block dispatch**. Continue dispatching investigators/fixers in parallel. When GN agent completes (notification arrives), process results: if errors found, spawn GN fixer in the next dispatch cycle. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). This runs unconditionally regardless of `gn_files_modified` to catch upstream GN errors and cross-fix interactions.
-
-**Dry-run:** Print `[DRY RUN] Would fix: ...` instead of spawning.
-
-#### Step C: Termination
-
-All slots idle + queue empty + all issues in current phase terminal → phase transitions.
-
-> **Follow `${PLUGIN_TOOLS}/phase-transitions.md`** for the complete phase transition rules (gn_check → build_break → test_failure → done), re-pull logic, and zero-failure handling.
-
-#### Step D: Loop
-
-Wait for any agent(s) to complete — collect ALL completed results in one pass before proceeding. After ALL agents in the current dispatch cycle finish (all slots idle), re-pull from PumpUI once: print `🔄 Re-pulling PumpUI...`, spawn Puller → diff against state → update issue statuses. Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection with fresh data.
-
-**Re-pull cadence:** Re-pull once per dispatch cycle (when all slots become idle), NOT per individual batch or agent completion. This avoids API spam while keeping data fresh.
+> **Follow `${PLUGIN_TOOLS}/sheriff-dispatch-cycle.md` — Dispatch Cycle section** for the complete dispatch cycle: Step A (collect results), Step B (dispatch agents + GN check), Step C (termination), Step D (loop + re-pull).
 
 ## Commit Staging
 
