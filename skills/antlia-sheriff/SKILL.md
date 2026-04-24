@@ -62,7 +62,8 @@ Print startup steps:
 [1/3] Loading config...
 ```
 
-    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile sheriff)
+    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile sheriff \
+      --cleanup --repo-root "${REPO_ROOT}")
 
     set +x
     ADO_TOKEN=$(az account get-access-token --resource $ADO_RESOURCE --query accessToken -o tsv) &
@@ -76,23 +77,17 @@ If USER_ALIAS is empty → set `SKIP_ASSIGNMENT_CHECK = true`.
 
 Print: `[2/3] Fetching tokens... ✔`
 
-**Cache cleanup (non-blocking):**
+## Step 1: Resolve Branch + Fetch Failures + GN Pre-check (parallel)
 
-```bash
-vpython3 ${PLUGIN_TOOLS}/scripts/cleanup_cache.py \
-  --repo-root "${REPO_ROOT}" --config-path "${PLUGIN_TOOLS}/antlia-config.json"
-```
-```
+Print: `[3/3] Resolving branch + polling PumpUI + GN pre-check...`
 
-## Step 1: Resolve Branch + Fetch Failures (parallel)
-
-Print: `[3/3] Resolving branch + polling PumpUI...`
-
-Run both concurrently:
+Run all three concurrently:
 
 **Branch:** `curl -s "${ADO_BASE}/_apis/git/repositories/${ADO_REPO}/pullRequests/${PR_ID}?api-version=${ADO_API_VER}" -H "Authorization: Bearer $ADO_TOKEN"` → parse `sourceRefName` → `BRANCH`, `title`, `createdBy`.
 
 **Puller:** Spawn with substituted `agents/antlia-puller.md`. On `"ok"` → read `.antlia/pull_result.json`. On `"error: <reason>"` → increment `puller_consecutive_failures` in state, apply circuit breaker logic (see Pull Loop section). If this is the initial pull (Step 1), stop and tell user: "PumpUI data fetch failed: ${reason}. Check network and try again."
+
+**GN Pre-check (background):** Spawn `gn check out/${OUT_DIR}` via Bash with `run_in_background: true`. Save the task ID as `GN_PRECHECK_TASK`. This runs in parallel with Puller — do NOT wait for it. Results are consumed in the GN Check Phase.
 
 ## Step 2: Session Check + Confirm
 
@@ -135,7 +130,7 @@ GN dependency errors must be fixed BEFORE attempting build break fixes — many 
 
 **Phase order:** `gn_check` → `build_break` → `test_failure`
 
-1. **Always run `gn check out/${OUT_DIR}` at session start** (do NOT skip when `BUILD_BREAK_COUNT == 0` — upstream may introduce GN errors without corresponding build breaks on this platform).
+1. **Collect GN Pre-check result:** If `GN_PRECHECK_TASK` was started in Step 1, read its output now. If it already completed with exit code 0 (no errors), set `gn_check_passed = true` in state, print `✔ GN check clean (pre-checked during init).`, and skip to step 3. Otherwise, the error output is available for the GN subagent.
 
 2. If `gn check` reports errors:
    - Spawn GN subagent (`agents/antlia-gn.md`) to fix all errors.

@@ -1,8 +1,9 @@
 """Centralized config loader with profile presets for Antlia agents.
 
 Usage:
-    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --profile sheriff)
-    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --profile investigator)
+    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config <path> --profile sheriff)
+    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config <path> --profile sheriff \
+        --cleanup --repo-root <path>)
 
 Profiles:
     minimal       - Auth resource IDs only
@@ -10,6 +11,8 @@ Profiles:
     investigator  - Auth + API endpoints + timeouts
     fixer         - Auth + fixer settings + timeouts
     sheriff       - All config values
+
+The --cleanup flag runs cache cleanup in the same process (saves a vpython3 cold start).
 """
 import argparse
 import json
@@ -73,10 +76,15 @@ def resolve(config: Dict[str, Any], path: List[str]) -> Optional[Any]:
 
 
 def main() -> None:
-    """Parse args, load config, and print shell-safe export statements.""" = argparse.ArgumentParser(description='Load Antlia config as shell exports')
+    """Parse args, load config, print shell exports, and optionally run cache cleanup."""
+    parser = argparse.ArgumentParser(description='Load Antlia config as shell exports')
     parser.add_argument('--config', required=True, help='Path to antlia-config.json')
     parser.add_argument('--profile', required=True, choices=sorted(PROFILES.keys()),
                         help='Config profile to load')
+    parser.add_argument('--cleanup', action='store_true',
+                        help='Also run cache cleanup (saves a vpython3 cold start)')
+    parser.add_argument('--repo-root', default='',
+                        help='Repo root path (required when --cleanup is set)')
     args = parser.parse_args()
 
     try:
@@ -96,6 +104,26 @@ def main() -> None:
     # Always export OUT_DIR default
     out_dir = resolve(config, ['defaults', 'outDir']) or 'Release'
     print(f"CONFIG_OUT_DIR='{out_dir}'")
+
+    # Optional: run cache cleanup in-process to avoid separate vpython3 invocation
+    if args.cleanup and args.repo_root:
+        try:
+            import os
+            sys.path.insert(0, os.path.dirname(__file__))
+            import cleanup_cache
+
+            ttl_minutes = resolve(config, ['cache', 'semanticSearch', 'ttlMinutes']) or 240
+            quota_mb = resolve(config, ['paths', 'cacheDiskQuotaMB']) or 100
+            max_patterns = resolve(config, ['cache', 'fixKnowledge', 'maxPatterns']) or 50
+
+            cache_dir = os.path.join(args.repo_root, '.antlia', 'cache', 'semantic_search')
+            cleanup_cache.cleanup_semantic_cache(cache_dir, ttl_minutes, quota_mb)
+
+            kb_path = os.path.join(args.repo_root, '.antlia', 'cache', 'fix_knowledge.json')
+            cleanup_cache.cleanup_fix_knowledge(kb_path, max_patterns)
+        except Exception as e:
+            # Cache cleanup failure is non-fatal
+            print(f'# cache cleanup skipped: {e}', file=sys.stdout)
 
 
 if __name__ == '__main__':

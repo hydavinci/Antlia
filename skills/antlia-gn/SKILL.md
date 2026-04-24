@@ -46,10 +46,17 @@ If OUT_DIR is empty, run: `autogn --list`, then pick the release config and run:
 
 ## Step 3: Run GN Check
 
-    gn check out/${OUT_DIR}
+**Initial full check:**
+
+    GN_OUTPUT=$(gn check out/${OUT_DIR} 2>&1)
 
 - If no errors: return `{ "status": "clean" }`
-- If errors found: proceed to fix them.
+- If errors found: extract affected targets for incremental re-checks, then proceed to fix them.
+
+```bash
+# Extract affected target paths for incremental re-check after fixes
+AFFECTED_TARGETS=$(echo "$GN_OUTPUT" | grep -oP 'ERROR at //\K[^:]+' | sort -u)
+```
 
 ## Step 4: Fix Errors
 
@@ -59,9 +66,24 @@ For each error follow the GN Check skill and BUILD.gn Edge wiki:
 
 Never modify BUILD.gn lines outside an `if (is_msedge_branded)` block or the overlay call pattern. All Edge additions/removals go in `BUILD_edge.gni`.
 
-After fixing, re-run:
+After fixing, run **incremental** re-check on affected targets first:
 
-    gn check out/${OUT_DIR}
+```bash
+# Incremental: only check targets that had errors (much faster)
+ALL_CLEAN=true
+for target in $AFFECTED_TARGETS; do
+  TARGET_OUTPUT=$(gn check out/${OUT_DIR} //$target 2>&1)
+  if [ $? -ne 0 ]; then
+    ALL_CLEAN=false
+    break
+  fi
+done
+
+# Final iteration: full check to catch any cross-target issues
+if $ALL_CLEAN; then
+  GN_OUTPUT=$(gn check out/${OUT_DIR} 2>&1)
+fi
+```
 
 Repeat until no errors remain. **Maximum iterations** from config (`fixer.gnCheckMaxIterations`).
 

@@ -15,9 +15,20 @@ If this fails, tell the user: "Error: Not inside a git repository. Run this comm
 ```bash
 # Prefer environment variable if already set (e.g., by conductor)
 if [ -z "${PLUGIN_DIR}" ]; then
-  PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
-  if [ -z "$PLUGIN_DIR" ]; then
-    PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
+  # Fast path: read from cache file
+  CACHE_FILE="$HOME/.claude/.antlia_plugin_dir"
+  if [ -f "$CACHE_FILE" ] && [ -d "$(cat "$CACHE_FILE" 2>/dev/null)" ]; then
+    PLUGIN_DIR=$(cat "$CACHE_FILE")
+  else
+    # Slow path: find and cache for next time
+    PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
+    if [ -z "$PLUGIN_DIR" ]; then
+      PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
+    fi
+    if [ -n "$PLUGIN_DIR" ]; then
+      mkdir -p "$(dirname "$CACHE_FILE")" 2>/dev/null
+      echo "$PLUGIN_DIR" > "$CACHE_FILE" 2>/dev/null
+    fi
   fi
 fi
 ```
@@ -242,8 +253,24 @@ If any GN files were changed:
 ```bash
 GN_ERROR_HASHES=""
 for i in $(seq 1 ${GN_MAX_ITERATIONS:-5}); do
-  GN_OUTPUT=$(gn check out/${OUT_DIR} 2>&1)
-  if [ $? -eq 0 ]; then
+  # First iteration or final verification: full check
+  # Middle iterations: incremental check on affected targets only
+  if [ $i -eq 1 ] || [ $i -eq ${GN_MAX_ITERATIONS:-5} ]; then
+    GN_OUTPUT=$(gn check out/${OUT_DIR} 2>&1)
+  else
+    # Incremental: only re-check targets that had errors
+    AFFECTED_TARGETS=$(echo "$LAST_GN_OUTPUT" | grep -oP 'ERROR at //\K[^:]+' | sort -u)
+    GN_OUTPUT=""
+    for target in $AFFECTED_TARGETS; do
+      TARGET_OUT=$(gn check out/${OUT_DIR} //$target 2>&1)
+      if [ $? -ne 0 ]; then
+        GN_OUTPUT="${GN_OUTPUT}${TARGET_OUT}\n"
+      fi
+    done
+  fi
+  LAST_GN_OUTPUT="$GN_OUTPUT"
+
+  if [ -z "$GN_OUTPUT" ] || echo "$GN_OUTPUT" | grep -q "^$"; then
     echo "GN check clean after $i iteration(s)"
     break
   fi
