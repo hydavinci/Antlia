@@ -15,7 +15,7 @@ import argparse
 import json
 import re
 import sys
-from typing import Any, Dict, List, Optional, Tuple, Type, Union
+from typing import Any, Dict, List, Tuple, Union
 
 
 TYPE_MAP: Dict[str, Union[type, Tuple[type, ...]]] = {

@@ -122,8 +122,6 @@ ensure_antlia_dirs
 
 **Skip entirely** if `${CONDUCTOR_MODE}` is `"true"` (set by Conductor in agent templates). Only run for standalone skill invocations.
 
-**Note:** Previous versions used `SKIP_SYNC` and/or checked for `.antlia/state.json` existence. Use `CONDUCTOR_MODE` exclusively — it is the single, unambiguous signal that the Sheriff has already verified the branch and synced dependencies.
-
 a. Confirm branch:
 
 ```bash

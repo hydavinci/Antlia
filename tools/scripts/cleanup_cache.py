@@ -11,7 +11,7 @@ import argparse
 import json
 import os
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Dict, List, Tuple
 
 
 def cleanup_semantic_cache(cache_dir: str, ttl_minutes: int, quota_mb: int) -> None:

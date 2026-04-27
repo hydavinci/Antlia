@@ -45,11 +45,6 @@
     "description": "Retry and timeout configurations"
   },
 
-  "output": {
-    "errorTruncationLines": 200,
-    "description": "Maximum number of lines to display in error output before truncation"
-  },
-
   "errorClassification": {
     "categories": {
       "type_conversion": ["cannot convert", "cannot initialize", "no viable conversion", "no matching function", "type conversion"],

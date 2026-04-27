@@ -66,23 +66,24 @@ For each error follow the GN Check skill and BUILD.gn Edge wiki:
 
 Never modify BUILD.gn lines outside an `if (is_msedge_branded)` block or the overlay call pattern. All Edge additions/removals go in `BUILD_edge.gni`.
 
-After fixing, run **incremental** re-check on affected targets (parallel for speed):
+After fixing, run **incremental** re-check on affected targets (parallel with output capture):
 
 ```bash
-# Incremental: check all affected targets in parallel (much faster)
+# Incremental: check all affected targets in parallel, capture output to temp files
 ALL_CLEAN=true
 for target in $AFFECTED_TARGETS; do
-  gn check out/${OUT_DIR} //$target &
+  gn check out/${OUT_DIR} //$target > ${REPO_ROOT}/.antlia/gn_check_${target//\//_}.tmp 2>&1 &
 done
 wait
 
-# Check results — re-run serially to capture any failures
+# Check results from temp files
 for target in $AFFECTED_TARGETS; do
-  TARGET_OUTPUT=$(gn check out/${OUT_DIR} //$target 2>&1)
-  if [ $? -ne 0 ]; then
+  TMPFILE=${REPO_ROOT}/.antlia/gn_check_${target//\//_}.tmp
+  if [ -s "$TMPFILE" ] && grep -q "ERROR" "$TMPFILE"; then
     ALL_CLEAN=false
     break
   fi
+  rm -f "$TMPFILE"
 done
 
 # Final iteration: full check to catch any cross-target issues

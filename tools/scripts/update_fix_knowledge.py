@@ -13,7 +13,6 @@ import json
 import os
 import sys
 import time
-from typing import Any, Dict
 
 
 def _lock_path(kb_path: str) -> str:

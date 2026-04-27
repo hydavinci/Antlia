@@ -21,8 +21,14 @@ refresh_token_if_needed() {
       continue
     fi
 
-    local current_token=$(echo "$token_json" | vpython3 -c "import json,sys; print(json.load(sys.stdin)['accessToken'])" 2>/dev/null)
-    local expiry=$(echo "$token_json" | vpython3 -c "import json,sys; print(json.load(sys.stdin)['expiresOn'])" 2>/dev/null)
+    local current_token=""
+    local expiry=""
+    eval $(echo "$token_json" | vpython3 -c "
+import json,sys
+d=json.load(sys.stdin)
+print('current_token=' + repr(d['accessToken']))
+print('expiry=' + repr(d['expiresOn']))
+" 2>/dev/null)
 
     if [ -z "$current_token" ]; then
       retry=$((retry + 1))

@@ -15,7 +15,7 @@ import sys
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List
 
 
 PLATFORM_PREFIX_MAP: Dict[str, str] = {
@@ -34,11 +34,9 @@ def classify_platform(item: Dict[str, Any], current_platform: str) -> bool:
     canonical = set()
     for v in values:
         lower_v = v.lower()
-        matched = False
         for prefix, name in PLATFORM_PREFIX_MAP.items():
             if lower_v.startswith(prefix):
                 canonical.add(name)
-                matched = True
                 break
         # Unknown platform values are ignored (not treated as matching)
     if not canonical:

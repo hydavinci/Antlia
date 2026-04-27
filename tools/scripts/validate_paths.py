@@ -25,7 +25,9 @@ def main() -> None:
     try:
         files: List[str] = json.loads(args.files)
     except (json.JSONDecodeError, TypeError) as e:
-        print(f'PATH_VIOLATION: invalid files JSON: {e}', file=sys.stderr)
+        msg = f'PATH_VIOLATION: invalid files JSON: {e}'
+        print(msg, file=sys.stderr)
+        print(msg)
         sys.exit(1)
 
     if not files:
@@ -44,7 +46,9 @@ def main() -> None:
 
     for file_path in files:
         if not file_path:
-            print('PATH_VIOLATION: empty file path', file=sys.stderr)
+            msg = 'PATH_VIOLATION: empty file path'
+            print(msg, file=sys.stderr)
+            print(msg)
             sys.exit(1)
 
         full_path = os.path.join(args.repo_root, file_path)
@@ -56,25 +60,33 @@ def main() -> None:
             real_path = full_path
 
         if not (real_path == repo_real or real_path.startswith(repo_real + os.sep)):
-            print(f'PATH_VIOLATION: {file_path} is outside repo root', file=sys.stderr)
+            msg = f'PATH_VIOLATION: {file_path} is outside repo root'
+            print(msg, file=sys.stderr)
+            print(msg)
             sys.exit(1)
 
         # Reject symlinks
         if os.path.islink(full_path):
-            print(f'PATH_VIOLATION: {file_path} is a symlink', file=sys.stderr)
+            msg = f'PATH_VIOLATION: {file_path} is a symlink'
+            print(msg, file=sys.stderr)
+            print(msg)
             sys.exit(1)
 
         # Extension whitelist
         _, ext = os.path.splitext(file_path)
         if ext and allowed_ext and ext not in allowed_ext:
-            print(f'BLOCKED_EXT: {ext}', file=sys.stderr)
+            msg = f'BLOCKED_EXT: {ext}'
+            print(msg, file=sys.stderr)
+            print(msg)
             sys.exit(1)
 
         # Blocked patterns
         basename = os.path.basename(file_path)
         for pattern in blocked_patterns:
             if pattern in basename:
-                print(f'BLOCKED_PATTERN: {pattern} in {file_path}', file=sys.stderr)
+                msg = f'BLOCKED_PATTERN: {pattern} in {file_path}'
+                print(msg, file=sys.stderr)
+                print(msg)
                 sys.exit(1)
 
     print('ok')

@@ -60,7 +60,7 @@ Then run the failing test using the binary you just built:
 - If the test PASSES: return `"not_repro"`.
 - If the test FAILS: proceed to fix.
 
-**Flaky detection on final retry only (ATTEMPT_NUMBER == MAX_ATTEMPTS):** To avoid wasting 20-90s on intermediate retries, only run full flaky detection on the last attempt before blocking. On intermediate retries (1 < ATTEMPT_NUMBER < MAX_ATTEMPTS), run the test once — if it passes, return `"not_repro"`.
+**Flaky detection on final retry only (ATTEMPT_NUMBER == MAX_ATTEMPTS):** To avoid wasting 20-90s on intermediate retries, only run full flaky detection on the last attempt before blocking. On intermediate retries (1 < ATTEMPT_NUMBER < MAX_ATTEMPTS), run the test once — if it passes, return `"not_repro"`; if it fails, proceed to fix directly (no multi-run check).
 
     # Only run flaky detection on final retry
     MAX_ATTEMPTS=${MAX_ATTEMPTS:-3}
@@ -72,12 +72,12 @@ Then run the failing test using the binary you just built:
         if [ $? -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
       done
 
-      # All PASS → not_repro; Mixed → flaky; All FAIL → proceed to fix
+      # Evaluate results INSIDE the conditional:
+      # - All PASS → return "not_repro" (previous fix or upstream change resolved it)
+      # - Mixed → set "flaky": true, "flaky_pass_rate": "${PASS_COUNT}/${FLAKY_RUNS}" in notes
+      #   and return {"status": "flaky", "notes_path": "..."}. Sheriff marks as "flaky" (terminal).
+      # - All FAIL → deterministic failure, proceed to fix
     fi
-
-- All PASS → return `"not_repro"` (previous fix or upstream change resolved it).
-- Mixed results → set `"flaky": true, "flaky_pass_rate": "${PASS_COUNT}/${FLAKY_RUNS}"` in notes and return `{"status": "flaky", "notes_path": "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json"}`. Sheriff marks as `"flaky"` (terminal).
-- All FAIL → deterministic failure, proceed to fix.
 
 ## Step 3: Fix
 

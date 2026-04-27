@@ -9,7 +9,6 @@ Returns matching patterns as JSON array (max 5), or empty string if no match.
 import argparse
 import json
 import sys
-from typing import Any, Dict, List
 
 
 def main() -> None:

@@ -13,7 +13,6 @@ import json
 import os
 import subprocess
 import sys
-from typing import Any, Dict, List
 
 
 def main() -> None:
