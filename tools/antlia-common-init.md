@@ -187,16 +187,25 @@ When spawned by the Conductor (`${CONDUCTOR_MODE}` is `"true"`), the Conductor h
 
 ## Investigation Data Loading
 
-When loading investigation findings, use the extracted script:
+When loading investigation findings, use pure bash to avoid vpython3 cold start overhead:
 
 ```bash
-INVESTIGATION_BLOCK=$(vpython3 ${PLUGIN_TOOLS}/scripts/load_investigation.py \
-  --issue-slug "${ISSUE_SLUG}" --repo-root "${REPO_ROOT}")
+INVESTIGATION_FILE="${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json"
+if [ -f "$INVESTIGATION_FILE" ]; then
+  INVESTIGATION_BLOCK=$(cat "$INVESTIGATION_FILE")
+  # Validate JSON (only on error path — fast check)
+  if ! echo "$INVESTIGATION_BLOCK" | vpython3 -c "import json,sys; json.load(sys.stdin)" 2>/dev/null; then
+    echo "Warning: ${INVESTIGATION_FILE} contains invalid JSON" >&2
+    INVESTIGATION_BLOCK='{"error": "investigation_corrupted"}'
+  fi
+else
+  INVESTIGATION_BLOCK=""
+fi
 ```
 
 If `INVESTIGATION_BLOCK` is empty, the investigation file does not exist — proceed without it.
 
-All agents that load investigation data (Builder, Tester, Reviewer) MUST use this script.
+All agents that load investigation data (Builder, Tester, Reviewer) MUST use this pattern.
 
 ## Retry Context
 

@@ -24,6 +24,8 @@ def main() -> None:
     parser.add_argument('--out-dir', required=True)
     parser.add_argument('--config-path', required=True)
     parser.add_argument('--obj-target', default='')
+    parser.add_argument('--error-category', default='',
+                        help='Pre-resolved error category (avoids re-reading pull_result.json)')
     args = parser.parse_args()
 
     result = {'status': 'failed', 'files': [], 'fix_summary': '', 'reason': ''}
@@ -133,18 +135,19 @@ def main() -> None:
     result['diff_lines'] = diff_lines
     result['file_count'] = len(files_changed)
 
-    # 7. Read error_category from pull_result for review routing
-    error_category = 'unknown'
-    try:
-        pr_path = os.path.join(args.repo_root, '.antlia', 'pull_result.json')
-        with open(pr_path) as f:
-            pr = json.load(f)
-        for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
-            if item.get('uniqueLookup', '').lower() == args.issue_key.lower():
-                error_category = item.get('build_target_hint', {}).get('error_category', 'unknown')
-                break
-    except Exception:
-        pass
+    # 7. Read error_category: prefer CLI arg, fall back to pull_result.json
+    error_category = args.error_category if args.error_category else 'unknown'
+    if not args.error_category:
+        try:
+            pr_path = os.path.join(args.repo_root, '.antlia', 'pull_result.json')
+            with open(pr_path) as f:
+                pr = json.load(f)
+            for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
+                if item.get('uniqueLookup', '').lower() == args.issue_key.lower():
+                    error_category = item.get('build_target_hint', {}).get('error_category', 'unknown')
+                    break
+        except Exception:
+            pass
     result['error_category'] = error_category
 
     result['status'] = 'ready'

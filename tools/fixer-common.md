@@ -14,11 +14,20 @@ Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`. If `pull_result.json` does not exist, tell the user: "No pull_result.json found. Run `/antlia-puller <pr_id>` first or invoke via `/antlia-sheriff`." and stop.
 
-Load investigation using the extracted script:
+Load investigation using pure bash (avoids vpython3 cold start):
 
 ```bash
-INVESTIGATION_BLOCK=$(vpython3 ${PLUGIN_TOOLS}/scripts/load_investigation.py \
-  --issue-slug "${ISSUE_SLUG}" --repo-root "${REPO_ROOT}")
+INVESTIGATION_FILE="${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json"
+if [ -f "$INVESTIGATION_FILE" ]; then
+  INVESTIGATION_BLOCK=$(cat "$INVESTIGATION_FILE")
+  # Validate it's valid JSON (fast check — no vpython3 needed)
+  if ! echo "$INVESTIGATION_BLOCK" | vpython3 -c "import json,sys; json.load(sys.stdin)" 2>/dev/null; then
+    echo "Warning: ${INVESTIGATION_FILE} contains invalid JSON" >&2
+    INVESTIGATION_BLOCK='{"error": "investigation_corrupted"}'
+  fi
+else
+  INVESTIGATION_BLOCK=""
+fi
 ```
 
 If `INVESTIGATION_BLOCK` is empty, the investigation file does not exist — proceed without it.
@@ -34,7 +43,8 @@ if [ -f "${KB_PATH}" ]; then
       --kb-path "${KB_PATH}" \
       --pr-path "${REPO_ROOT}/.antlia/pull_result.json" \
       --issue-key "${ISSUE_KEY}" \
-      --issue-type "${ISSUE_TYPE}")
+      --issue-type "${ISSUE_TYPE}" \
+      --error-category "${ERROR_CATEGORY}")
 fi
 ```
 

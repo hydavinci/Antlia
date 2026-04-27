@@ -54,6 +54,8 @@ def main() -> None:
     parser.add_argument('--repo-root', required=True)
     parser.add_argument('--issue-key', required=True)
     parser.add_argument('--issue-slug', required=True)
+    parser.add_argument('--error-category', default='',
+                        help='Pre-resolved error category (avoids re-reading pull_result.json)')
     args = parser.parse_args()
 
     kb_path = os.path.join(args.repo_root, '.antlia', 'cache', 'fix_knowledge.json')
@@ -83,19 +85,20 @@ def main() -> None:
             except Exception:
                 kb = {'patterns': []}
 
-        # Read error_category from pull_result
-        error_category = 'unknown'
-        try:
-            pr_path = os.path.join(args.repo_root, '.antlia', 'pull_result.json')
-            with open(pr_path) as f:
-                pr = json.load(f)
-            for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
-                if item.get('uniqueLookup', '').lower() == args.issue_key.lower():
-                    error_category = item.get('build_target_hint', {}).get(
-                        'error_category', 'unknown')
-                    break
-        except Exception:
-            pass
+        # Read error_category: prefer CLI arg, fall back to pull_result.json
+        error_category = args.error_category if args.error_category else 'unknown'
+        if not args.error_category:
+            try:
+                pr_path = os.path.join(args.repo_root, '.antlia', 'pull_result.json')
+                with open(pr_path) as f:
+                    pr = json.load(f)
+                for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
+                    if item.get('uniqueLookup', '').lower() == args.issue_key.lower():
+                        error_category = item.get('build_target_hint', {}).get(
+                            'error_category', 'unknown')
+                        break
+            except Exception:
+                pass
 
         # Deduplicate: same error_category + fix_summary → increment success_count
         merged = False

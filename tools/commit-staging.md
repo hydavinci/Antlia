@@ -18,7 +18,8 @@ STAGING_RESULT=$(vpython3 ${PLUGIN_TOOLS}/scripts/commit_staging.py \
   --issue-slug "${ISSUE_SLUG}" \
   --out-dir "${OUT_DIR}" \
   --config-path "${PLUGIN_TOOLS}/antlia-config.json" \
-  --obj-target "${OBJ_TARGET}")
+  --obj-target "${OBJ_TARGET}" \
+  --error-category "${ERROR_CATEGORY}")
 ```
 
 Parse the JSON result:
@@ -110,7 +111,8 @@ Print: `🔔 Committed: ${ISSUE_KEY} — "${fix_summary}" (push when ready: git 
 vpython3 ${PLUGIN_TOOLS}/scripts/update_fix_knowledge.py \
   --repo-root "${REPO_ROOT}" \
   --issue-key "${ISSUE_KEY}" \
-  --issue-slug "${ISSUE_SLUG}"
+  --issue-slug "${ISSUE_SLUG}" \
+  --error-category "${ERROR_CATEGORY}"
 ```
 
 **Never push.** Human pushes.

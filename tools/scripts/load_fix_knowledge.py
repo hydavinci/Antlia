@@ -20,28 +20,31 @@ def main() -> None:
     parser.add_argument('--issue-type', required=True,
                         choices=['build_break', 'test_failure'],
                         help='Issue type determines which lists to search')
+    parser.add_argument('--error-category', default='',
+                        help='Pre-resolved error category (avoids re-reading pull_result.json)')
     args = parser.parse_args()
 
-    # Determine error_category from pull_result
-    error_category = 'unknown'
-    try:
-        with open(args.pr_path) as f:
-            pr = json.load(f)
+    # Determine error_category: prefer CLI arg, fall back to pull_result
+    error_category = args.error_category if args.error_category else 'unknown'
+    if not args.error_category:
+        try:
+            with open(args.pr_path) as f:
+                pr = json.load(f)
 
-        # build_break searches both lists; test_failure searches test_failures only
-        search_lists = []
-        if args.issue_type == 'build_break':
-            search_lists = pr.get('build_breaks', []) + pr.get('test_failures', [])
-        else:
-            search_lists = pr.get('test_failures', [])
+            # build_break searches both lists; test_failure searches test_failures only
+            search_lists = []
+            if args.issue_type == 'build_break':
+                search_lists = pr.get('build_breaks', []) + pr.get('test_failures', [])
+            else:
+                search_lists = pr.get('test_failures', [])
 
-        for item in search_lists:
-            if item.get('uniqueLookup', '').lower() == args.issue_key.lower():
-                error_category = item.get('build_target_hint', {}).get(
-                    'error_category', 'unknown')
-                break
-    except Exception:
-        pass
+            for item in search_lists:
+                if item.get('uniqueLookup', '').lower() == args.issue_key.lower():
+                    error_category = item.get('build_target_hint', {}).get(
+                        'error_category', 'unknown')
+                    break
+        except Exception:
+            pass
 
     # Filter knowledge base for matching error_category
     try:
