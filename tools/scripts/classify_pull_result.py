@@ -44,8 +44,14 @@ def classify_platform(item: Dict[str, Any], current_platform: str) -> bool:
     return current_platform in canonical
 
 
-def extract_target_hint(item: Dict[str, Any], error_categories: Dict[str, List[str]]) -> Dict[str, str]:
-    """Extract build target, error hint, and error category from an issue item."""
+def extract_target_hint(item: Dict[str, Any], error_categories: Dict[str, List[str]],
+                        sorted_patterns: List[tuple] = None) -> Dict[str, str]:
+    """Extract build target, error hint, and error category from an issue item.
+
+    Args:
+        sorted_patterns: Pre-sorted (category, pattern, len) tuples, longest first.
+                        Computed once and reused across all items for efficiency.
+    """
     desc = item.get('description', '') or item.get('errorMessage', '')
     obj_target = item.get('target', '')
 
@@ -59,18 +65,13 @@ def extract_target_hint(item: Dict[str, Any], error_categories: Dict[str, List[s
     error_category = 'unknown'
     error_src = (desc or '').lower()
 
-    # Classify error using config-driven categories
-    # Use pattern specificity: prefer longest matching pattern
-    best_match = None
-    best_len = 0
-    for category, patterns in error_categories.items():
-        for pattern in patterns:
-            if pattern.lower() in error_src and len(pattern) > best_len:
-                best_match = (category, pattern)
-                best_len = len(pattern)
-
-    if best_match:
-        error_category, error_hint = best_match
+    # Use pre-sorted patterns (longest first) for early exit
+    if sorted_patterns and error_src:
+        for category, pattern, plen in sorted_patterns:
+            if pattern in error_src:
+                error_category = category
+                error_hint = pattern
+                break  # Longest match wins — patterns are sorted by length desc
 
     if not error_hint:
         error_hint = desc[:60].strip()
@@ -168,12 +169,19 @@ def main() -> None:
         print(f'Warning: Failed to load error categories from config: {e}', file=sys.stderr)
         error_categories = {}
 
+    # Pre-sort patterns by length (longest first) for early-exit optimization
+    sorted_patterns = []
+    for category, patterns in error_categories.items():
+        for pattern in patterns:
+            sorted_patterns.append((category, pattern.lower(), len(pattern)))
+    sorted_patterns.sort(key=lambda x: x[2], reverse=True)
+
     # Classify items
     def classify_item(item):
         bid = item.get('buildId', '')
         def_id = build_id_to_def.get(bid, '')
         pipeline_group = def_map.get(def_id, 'Unknown')
-        hint = extract_target_hint(item, error_categories)
+        hint = extract_target_hint(item, error_categories, sorted_patterns)
         return {
             'uniqueLookup': item.get('uniqueLookup', '').lower(),
             'description': item.get('description', ''),

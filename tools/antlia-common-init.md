@@ -161,7 +161,7 @@ Wait for full completion before proceeding.
 d. Resolve out dir:
 
 ```bash
-OUT_DIR=$(vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" < "${REPO_ROOT}/.github/.edge-agent-state" 2>/dev/null)
+OUT_DIR=$(grep -o '"out_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "${REPO_ROOT}/.github/.edge-agent-state" 2>/dev/null | head -1 | sed 's/.*"out_dir"[[:space:]]*:[[:space:]]*"//;s/"//')
 ```
 
 If `OUT_DIR` is empty, use `CONFIG_OUT_DIR` (loaded by `load_config.py` during init):
@@ -193,11 +193,6 @@ When loading investigation findings, use pure bash to avoid vpython3 cold start 
 INVESTIGATION_FILE="${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json"
 if [ -f "$INVESTIGATION_FILE" ]; then
   INVESTIGATION_BLOCK=$(cat "$INVESTIGATION_FILE")
-  # Validate JSON (only on error path — fast check)
-  if ! echo "$INVESTIGATION_BLOCK" | vpython3 -c "import json,sys; json.load(sys.stdin)" 2>/dev/null; then
-    echo "Warning: ${INVESTIGATION_FILE} contains invalid JSON" >&2
-    INVESTIGATION_BLOCK='{"error": "investigation_corrupted"}'
-  fi
 else
   INVESTIGATION_BLOCK=""
 fi

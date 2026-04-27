@@ -16,22 +16,22 @@ The following variables must be set before calling this workflow:
 
 ## Retry Configuration
 
-Load retry settings from config (single vpython3 call):
+The following variables must already be set by the caller's config loading (e.g., `load_config.py --profile investigator`):
+- `RETRY_MAX_ATTEMPTS` — max retry attempts
+- `RETRY_TOTAL_TIMEOUT` — total timeout in seconds
+- `RETRY_TIMEOUT_PER` — per-attempt timeout in seconds
+- `RETRY_MAX_DELAY` — max backoff delay in seconds
+- `PUMPUI_BASE` — PumpUI API base URL
+
+If any are missing, use defaults:
 
 ```bash
-eval $(vpython3 -c "
-import json
-c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))
-r = c['retry']['assignmentCheck']
-print(f\"RETRY_MAX_ATTEMPTS={r['maxAttempts']}\")
-print(f\"RETRY_TOTAL_TIMEOUT={r['totalTimeoutSeconds']}\")
-print(f\"RETRY_TIMEOUT_PER={r['timeoutPerAttemptSeconds']}\")
-print(f\"RETRY_MAX_DELAY={r['maxDelaySeconds']}\")
-print(f\"PUMPUI_BASE={c['api']['endpoints']['pumpui']['baseUrl']}\")
-")
+RETRY_MAX_ATTEMPTS=${RETRY_MAX_ATTEMPTS:-5}
+RETRY_TOTAL_TIMEOUT=${RETRY_TOTAL_TIMEOUT:-60}
+RETRY_TIMEOUT_PER=${RETRY_TIMEOUT_PER:-15}
+RETRY_MAX_DELAY=${RETRY_MAX_DELAY:-16}
+PUMPUI_BASE=${PUMPUI_BASE:-https://pumpui.azurewebsites.net}
 ```
-
-This also loads `PUMPUI_BASE` to avoid a separate config read.
 
 ## Retry Helper Function
 
@@ -90,29 +90,36 @@ Return immediately:
 
 ## Parse Assignment Response
 
-Save response to `${REPO_ROOT}/.antlia/assignment_check.json` and parse with vpython3:
+Save response to `${REPO_ROOT}/.antlia/assignment_check.json` and parse with bash (avoids vpython3 cold start):
 
 ```bash
-vpython3 << PYEOF
-import json, sys
-with open('${REPO_ROOT}/.antlia/assignment_check.json') as f:
-    data = json.load(f)
-issue_key = '${ISSUE_KEY}'.lower()
-for item in data:
-    if item.get('key', '').lower() == issue_key:
-        value = item.get('value', '')
-        if value and value != '${USER_ALIAS}':
-            full_name = item.get('fullName', '')
-            print(f'ASSIGNED_OTHER:{value}:{full_name}')
-            sys.exit(0)
-        elif value == '${USER_ALIAS}':
-            print('ASSIGNED_SELF')
-            sys.exit(0)
-print('UNASSIGNED')
-PYEOF
+# Parse JSON array to find matching issue key
+ISSUE_KEY_LOWER=$(echo "${ISSUE_KEY}" | tr '[:upper:]' '[:lower:]')
+
+# Extract key-value pairs: look for our issue key and get its assignment value
+# Response is a JSON array of {key, value, fullName} objects
+ASSIGNMENT_STATUS="UNASSIGNED"
+ASSIGNED_ALIAS=""
+ASSIGNED_FULLNAME=""
+
+# Use grep to find the line containing our issue key (case-insensitive)
+MATCH_BLOCK=$(grep -i "\"key\"[[:space:]]*:[[:space:]]*\"${ISSUE_KEY_LOWER}\"" "${REPO_ROOT}/.antlia/assignment_check.json" -A 5 2>/dev/null || true)
+
+if [ -n "$MATCH_BLOCK" ]; then
+  ASSIGNED_ALIAS=$(echo "$MATCH_BLOCK" | grep -o '"value"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"value"[[:space:]]*:[[:space:]]*"//;s/"//')
+  ASSIGNED_FULLNAME=$(echo "$MATCH_BLOCK" | grep -o '"fullName"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"fullName"[[:space:]]*:[[:space:]]*"//;s/"//')
+
+  if [ -n "$ASSIGNED_ALIAS" ] && [ "$ASSIGNED_ALIAS" != "${USER_ALIAS}" ]; then
+    ASSIGNMENT_STATUS="ASSIGNED_OTHER:${ASSIGNED_ALIAS}:${ASSIGNED_FULLNAME}"
+  elif [ "$ASSIGNED_ALIAS" = "${USER_ALIAS}" ]; then
+    ASSIGNMENT_STATUS="ASSIGNED_SELF"
+  fi
+fi
 ```
 
 ## Handle Result
+
+Check `ASSIGNMENT_STATUS`:
 
 - **`ASSIGNED_OTHER:<alias>:<fullName>`:** Return immediately: `{ "status": "skip-already-assigned", "assigned_to": "<alias>", "assigned_to_full_name": "<fullName>" }`
 

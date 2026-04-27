@@ -34,8 +34,8 @@ gn_check → build_break → test_failure → done
 **Trigger:** All test failure issues are in terminal state.
 
 **Actions:**
-1. Run final GN check: `gn check out/${OUT_DIR}` unconditionally.
-2. If GN errors found → spawn GN subagent. Wait for completion.
+1. Run final GN check only if GN-related files were modified during the session (`gn_files_modified_in_session` in state.json). If no GN files were modified, skip the check and print `✔ Skipping final GN check (no GN files modified this session).`
+2. If running: `gn check out/${OUT_DIR}`. If GN errors found → spawn GN subagent. Wait for completion.
 3. Print final summary (from progress-display-reference.md).
 4. **Session audit report:** Generate and print review audit:
    - Count issues by terminal status (fixed, not_repro, blocked, skipped, flaky)

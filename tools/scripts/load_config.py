@@ -36,8 +36,13 @@ PROFILES: Dict[str, List[Tuple[str, List[str]]]] = {
         ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
         ('ADO_BASE', ['api', 'endpoints', 'ado', 'baseUrl']),
         ('ADO_API_VER', ['api', 'endpoints', 'ado', 'apiVersion']),
+        ('PUMPUI_BASE', ['api', 'endpoints', 'pumpui', 'baseUrl']),
         ('TIMEOUT_INVESTIGATOR', ['fixer', 'timeouts', 'investigatorMinutes']),
         ('FLAKY_RUNS', ['flakyDetection', 'runs']),
+        ('RETRY_MAX_ATTEMPTS', ['retry', 'assignmentCheck', 'maxAttempts']),
+        ('RETRY_TOTAL_TIMEOUT', ['retry', 'assignmentCheck', 'totalTimeoutSeconds']),
+        ('RETRY_TIMEOUT_PER', ['retry', 'assignmentCheck', 'timeoutPerAttemptSeconds']),
+        ('RETRY_MAX_DELAY', ['retry', 'assignmentCheck', 'maxDelaySeconds']),
     ],
     'fixer': [
         ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),

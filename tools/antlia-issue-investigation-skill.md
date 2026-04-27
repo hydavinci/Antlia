@@ -71,36 +71,29 @@ Before running `git antlia semantic-search-commits`, check the cache to avoid re
 **Cache check:**
 
 ```bash
-# Compute cache key and check freshness in a single vpython3 call
+# Compute cache key and check freshness using bash (avoids vpython3 cold start)
 CACHE_DIR="${REPO_ROOT}/.antlia/cache/semantic_search"
 mkdir -p "${CACHE_DIR}"
 
-CACHE_RESULT=$(vpython3 -c "
-import hashlib, json, os, time
-key_data = {
-    'pr_id': '${PR_ID}',
-    'branch': '${BRANCH}',
-    'error_category': '${ERROR_CATEGORY}',
-    'file_path': '${FILE_PATH}',
-    'symbol': '${SYMBOL}'
-}
-if '${ISSUE_TYPE}' == 'test_failure' and '${TEST_NAME}':
-    key_data['test_name'] = '${TEST_NAME}'
-key = hashlib.sha256(json.dumps(key_data, sort_keys=True).encode()).hexdigest()[:16]
-cache_file = os.path.join('${CACHE_DIR}', key + '.json')
-if os.path.isfile(cache_file):
-    mtime = os.path.getmtime(cache_file)
-    ttl = json.load(open('${PLUGIN_TOOLS}/antlia-config.json')).get('cache',{}).get('semanticSearch',{}).get('ttlMinutes', 240)
-    if (time.time() - mtime) / 60 < ttl:
-        print(f'HIT:{cache_file}')
-    else:
-        print(f'MISS:{cache_file}')
-else:
-    print(f'MISS:{cache_file}')
-")
+# Build deterministic cache key from sorted key fields
+CACHE_KEY_INPUT="branch:${BRANCH},error_category:${ERROR_CATEGORY},file_path:${FILE_PATH},pr_id:${PR_ID},symbol:${SYMBOL}"
+if [ "${ISSUE_TYPE}" = "test_failure" ] && [ -n "${TEST_NAME}" ]; then
+  CACHE_KEY_INPUT="${CACHE_KEY_INPUT},test_name:${TEST_NAME}"
+fi
+CACHE_KEY=$(echo -n "${CACHE_KEY_INPUT}" | sha256sum | cut -c1-16)
+CACHE_FILE="${CACHE_DIR}/${CACHE_KEY}.json"
 
-CACHE_FILE=$(echo "$CACHE_RESULT" | cut -d: -f2-)
-if echo "$CACHE_RESULT" | grep -q "^HIT:"; then
+# Check cache freshness (default TTL: 240 minutes)
+CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES:-240}
+CACHE_HIT=false
+if [ -f "$CACHE_FILE" ]; then
+  FILE_AGE_SEC=$(( $(date +%s) - $(stat -c %Y "$CACHE_FILE" 2>/dev/null || stat -f %m "$CACHE_FILE" 2>/dev/null || echo 0) ))
+  if [ $FILE_AGE_SEC -lt $((CACHE_TTL_MINUTES * 60)) ]; then
+    CACHE_HIT=true
+  fi
+fi
+
+if [ "$CACHE_HIT" = "true" ]; then
     echo "Cache hit: using cached semantic search results"
     SEMANTIC_RESULTS=$(cat "${CACHE_FILE}")
     # Skip to reviewing the cached results

@@ -104,7 +104,7 @@ Print: `🔔 Committed: ${ISSUE_KEY} — "${fix_summary}" (push when ready: git 
 
 ## Step 7: Post-Commit
 
-1. Update state.json: mark issue status, increment `fixes_since_last_gn_check`, add to `committed_since_last_gn_check`.
+1. Update state.json: mark issue status, increment `fixes_since_last_gn_check`, add to `committed_since_last_gn_check`. If `has_gn_files` was true in staging result, set `gn_files_modified_in_session: true` in state (used by final GN check to skip when no GN files were modified).
 2. Update fix knowledge base:
 
 ```bash

@@ -24,17 +24,30 @@ Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`.
 
-Resolve user alias and PumpUI token (for assignment check). Also load retry config:
+Resolve user alias, config, and PumpUI token in parallel (saves 1-3s by overlapping vpython3 cold start with az CLI calls):
 
-    USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//')
+    # Pre-extract resource IDs for parallel token fetch
+    PUMP_RESOURCE="74d1e873-c5d6-4ff5-95dc-107f228f3f62"
 
-    eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile investigator)
+    # Start all in parallel
+    CONFIG_TMP="${REPO_ROOT}/.antlia/.config_env_$$"
+    vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile investigator > "$CONFIG_TMP" &
+    CONFIG_PID=$!
+
+    USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//') &
+    ALIAS_PID=$!
 
     set +x
     PUMP_TOKEN=$(az account get-access-token \
       --resource $PUMP_RESOURCE \
-      --query accessToken -o tsv)
+      --query accessToken -o tsv) &
+    PUMP_PID=$!
     set -x
+
+    # Wait for all, then apply config (includes retry params + PUMPUI_BASE)
+    wait $CONFIG_PID $ALIAS_PID $PUMP_PID
+    eval $(cat "$CONFIG_TMP")
+    rm -f "$CONFIG_TMP"
 
 Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or `USER_ALIAS` is empty.
 
