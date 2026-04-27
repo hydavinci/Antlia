@@ -20,7 +20,7 @@ Parse `<pr_id>` from the args. If missing, ask: "Please provide a PR ID. Usage: 
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
 
-**Conductor fast-path:** If `PUMP_TOKEN`, `ADO_TOKEN`, `REPO_ROOT`, and `PLUGIN_TOOLS` are ALL provided via the agent template, use them directly and **skip the rest of Step 0** (no common-init, no token fetch, no config load). Only load `PUMPUI_BASE` from config. Proceed to Step 1 immediately.
+**Conductor fast-path:** If `PUMP_TOKEN`, `ADO_TOKEN`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMPUI_BASE`, `ADO_BASE`, and `ADO_API_VER` are ALL provided via the agent template, use them directly and **skip the rest of Step 0 entirely** (no common-init, no token fetch, no config load, no vpython3 calls). Proceed to Step 1 immediately.
 
 **Standalone path (any arg missing):** Follow common-init for token acquisition.
 

@@ -85,7 +85,8 @@
     "fixKnowledge": {
       "enabled": true,
       "maxPatterns": 50,
-      "description": "Historical fix pattern knowledge base, sorted by success_count"
+      "maxAgeDays": 30,
+      "description": "Historical fix pattern knowledge base, sorted by success_count. Entries older than maxAgeDays are evicted."
     },
     "description": "Caching configurations for investigation and fix workflows"
   },

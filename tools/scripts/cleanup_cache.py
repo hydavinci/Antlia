@@ -100,14 +100,15 @@ def main() -> None:
         ttl_minutes = cfg.get('cache', {}).get('semanticSearch', {}).get('ttlMinutes', 240)
         quota_mb = cfg.get('paths', {}).get('cacheDiskQuotaMB', 100)
         max_patterns = cfg.get('cache', {}).get('fixKnowledge', {}).get('maxPatterns', 50)
+        max_age_days = cfg.get('cache', {}).get('fixKnowledge', {}).get('maxAgeDays', 30)
     except Exception:
-        ttl_minutes, quota_mb, max_patterns = 240, 100, 50
+        ttl_minutes, quota_mb, max_patterns, max_age_days = 240, 100, 50, 30
 
     cache_dir = os.path.join(args.repo_root, '.antlia', 'cache', 'semantic_search')
     cleanup_semantic_cache(cache_dir, ttl_minutes, quota_mb)
 
     kb_path = os.path.join(args.repo_root, '.antlia', 'cache', 'fix_knowledge.json')
-    cleanup_fix_knowledge(kb_path, max_patterns)
+    cleanup_fix_knowledge(kb_path, max_patterns, max_age_days)
 
 
 if __name__ == '__main__':

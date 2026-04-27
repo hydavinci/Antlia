@@ -9,8 +9,11 @@ ADO_TOKEN: ${ADO_TOKEN}
 PR_ID: ${PR_ID}
 REPO_ROOT: ${REPO_ROOT}
 PLUGIN_TOOLS: ${PLUGIN_TOOLS}
+PUMPUI_BASE: ${PUMPUI_BASE}
+ADO_BASE: ${ADO_BASE}
+ADO_API_VER: ${ADO_API_VER}
 
-**All context variables above are pre-filled by the Conductor. Skip Step 0 — proceed to Step 1.** Only load PUMPUI_BASE from config before Step 2.
+**All context variables above are pre-filled by the Conductor. Skip Step 0 entirely — proceed to Step 1.** No config load or vpython3 needed.
 
 === WORKFLOW ===
 Follow SKILL.md (/antlia-puller) from Step 1 (Step 0 skipped).

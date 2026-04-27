@@ -44,7 +44,7 @@ def main() -> None:
     result['files'] = files_changed
     result['fix_summary'] = fix_summary
 
-    # 2. Check git diff (cached for reuse in step 5)
+    # 2. Check git diff (single call for both file list and stats)
     try:
         diff_output = subprocess.check_output(
             ['git', 'diff', '--name-only'], cwd=args.repo_root,
@@ -116,16 +116,18 @@ def main() -> None:
     result['has_gn_files'] = bool(gn_files)
     result['files'] = actual_changed if actual_changed else files_changed
 
-    # 6. Compute diff stats for review routing
+    # 6. Compute diff stats for review routing (single call)
     try:
-        diff_stat = subprocess.check_output(
+        diff_full = subprocess.check_output(
             ['git', 'diff', '--stat', '--numstat'], cwd=args.repo_root,
             text=True, stderr=subprocess.DEVNULL
         ).strip()
-        diff_lines = len(subprocess.check_output(
-            ['git', 'diff'], cwd=args.repo_root,
-            text=True, stderr=subprocess.DEVNULL
-        ).splitlines())
+        # Count actual diff lines from numstat (additions + deletions)
+        diff_lines = 0
+        for line in diff_full.splitlines():
+            parts = line.split('\t')
+            if len(parts) >= 2 and parts[0].isdigit():
+                diff_lines += int(parts[0]) + int(parts[1])
     except Exception:
         diff_lines = 999  # assume large on error
 

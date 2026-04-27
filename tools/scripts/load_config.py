@@ -117,12 +117,13 @@ def main() -> None:
             ttl_minutes = resolve(config, ['cache', 'semanticSearch', 'ttlMinutes']) or 240
             quota_mb = resolve(config, ['paths', 'cacheDiskQuotaMB']) or 100
             max_patterns = resolve(config, ['cache', 'fixKnowledge', 'maxPatterns']) or 50
+            max_age_days = resolve(config, ['cache', 'fixKnowledge', 'maxAgeDays']) or 30
 
             cache_dir = os.path.join(args.repo_root, '.antlia', 'cache', 'semantic_search')
             cleanup_cache.cleanup_semantic_cache(cache_dir, ttl_minutes, quota_mb)
 
             kb_path = os.path.join(args.repo_root, '.antlia', 'cache', 'fix_knowledge.json')
-            cleanup_cache.cleanup_fix_knowledge(kb_path, max_patterns)
+            cleanup_cache.cleanup_fix_knowledge(kb_path, max_patterns, max_age_days)
         except Exception as e:
             # Cache cleanup failure is non-fatal
             print(f'# cache cleanup skipped: {e}', file=sys.stdout)

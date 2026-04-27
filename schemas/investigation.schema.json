@@ -29,6 +29,7 @@
     "suggested_fix_direction": { "type": "string" },
     "affected_code_snippets": {
       "type": "array",
+      "maxItems": 5,
       "items": {
         "type": "object",
         "properties": {

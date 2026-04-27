@@ -66,11 +66,17 @@ For each error follow the GN Check skill and BUILD.gn Edge wiki:
 
 Never modify BUILD.gn lines outside an `if (is_msedge_branded)` block or the overlay call pattern. All Edge additions/removals go in `BUILD_edge.gni`.
 
-After fixing, run **incremental** re-check on affected targets first:
+After fixing, run **incremental** re-check on affected targets (parallel for speed):
 
 ```bash
-# Incremental: only check targets that had errors (much faster)
+# Incremental: check all affected targets in parallel (much faster)
 ALL_CLEAN=true
+for target in $AFFECTED_TARGETS; do
+  gn check out/${OUT_DIR} //$target &
+done
+wait
+
+# Check results — re-run serially to capture any failures
 for target in $AFFECTED_TARGETS; do
   TARGET_OUTPUT=$(gn check out/${OUT_DIR} //$target 2>&1)
   if [ $? -ne 0 ]; then

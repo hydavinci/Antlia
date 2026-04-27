@@ -16,19 +16,22 @@ The following variables must be set before calling this workflow:
 
 ## Retry Configuration
 
-Load retry settings from config (uses `load_config.py` if not already loaded, or inline for standalone use):
+Load retry settings from config (single vpython3 call):
 
 ```bash
 eval $(vpython3 -c "
 import json
 c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))
 r = c['retry']['assignmentCheck']
-print(f'RETRY_MAX_ATTEMPTS={r[\"maxAttempts\"]}')
-print(f'RETRY_TOTAL_TIMEOUT={r[\"totalTimeoutSeconds\"]}')
-print(f'RETRY_TIMEOUT_PER={r[\"timeoutPerAttemptSeconds\"]}')
-print(f'RETRY_MAX_DELAY={r[\"maxDelaySeconds\"]}')
+print(f\"RETRY_MAX_ATTEMPTS={r['maxAttempts']}\")
+print(f\"RETRY_TOTAL_TIMEOUT={r['totalTimeoutSeconds']}\")
+print(f\"RETRY_TIMEOUT_PER={r['timeoutPerAttemptSeconds']}\")
+print(f\"RETRY_MAX_DELAY={r['maxDelaySeconds']}\")
+print(f\"PUMPUI_BASE={c['api']['endpoints']['pumpui']['baseUrl']}\")
 ")
 ```
+
+This also loads `PUMPUI_BASE` to avoid a separate config read.
 
 ## Retry Helper Function
 
