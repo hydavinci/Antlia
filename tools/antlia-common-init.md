@@ -161,7 +161,10 @@ Wait for full completion before proceeding.
 d. Resolve out dir:
 
 ```bash
-OUT_DIR=$(grep -o '"out_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "${REPO_ROOT}/.github/.edge-agent-state" 2>/dev/null | head -1 | sed 's/.*"out_dir"[[:space:]]*:[[:space:]]*"//;s/"//')
+OUT_DIR=""
+if [ -f "${REPO_ROOT}/.github/.edge-agent-state" ]; then
+  OUT_DIR=$(vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" < "${REPO_ROOT}/.github/.edge-agent-state" 2>/dev/null)
+fi
 ```
 
 If `OUT_DIR` is empty, use `CONFIG_OUT_DIR` (loaded by `load_config.py` during init):
