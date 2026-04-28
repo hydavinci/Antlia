@@ -196,7 +196,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Platform filtering:** Before grouping, exclude issues where `platform_match` is `false` in `pull_result.json` — these are failures on other platforms (e.g., Android errors on a Windows build machine) that cannot be reproduced locally. Print: `ℹ Skipped ${COUNT} off-platform issues.`
 
-**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). **Auto-select all** pending targets (no user prompt). Print a summary table: `▶ Fixing ${COUNT} obj targets: ${TARGET_1} (${N1} errors), ${TARGET_2} (${N2} errors), ...` — truncate to first 8 targets with `... and ${REMAINING} more`. All selected targets enter fix pipeline.
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths and limit to 100 chars. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
 
 **Re-pull after each batch completes:** After all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Print: `🔄 Re-pulling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
 
@@ -206,7 +206,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 1. First group by test binary (from `build_target_hint.target`).
 2. Within each binary, sub-group by **test suite** (split test name on `"."`, take first part).
 
-**Auto-select all** pending test failure groups. Print summary: `▶ Fixing ${COUNT} test groups: ${GROUP_1} (${N1} failures), ...` — truncate to first 8 with `... and ${REMAINING} more`. Each group enters fix pipeline.
+Show top 4 via `AskUserQuestion` (multiSelect). Each option:
 
 Format per group:
 - If binary has only 1 suite: label = `"browser_tests (5 failures)"`, description = suite + error type
