@@ -113,21 +113,21 @@ if [ -n "$(git status --porcelain)" ]; then
     # Uncommitted changes detected
 fi
 ```
-If dirty, use `AskUserQuestion`: "Working directory has uncommitted changes (${FILE_COUNT} files). These may conflict with Sheriff's fixes. Stash them? / Abort / Continue anyway (unsafe)" → On "Stash": `git stash push -m "antlia-sheriff: stashed before session"`. On "Abort": stop. On "Continue anyway": print `⚠ Proceeding with dirty working directory — conflicts may occur.`
+If dirty, **auto-stash** without prompting: `git stash push -m "antlia-sheriff: stashed before session"`. Print `⚠ Auto-stashed ${FILE_COUNT} uncommitted files.`
 
 Check `.antlia/state.json` for existing session:
 - Same `pr_id` → validate before resuming:
   - Check current branch matches `state.branch` (`git branch --show-current`). If different → warn user: "Branch changed externally (state: ${state.branch}, current: ${actual_branch}). Overwrite / Cancel?"
   - Check if new commits exist since `last_sync_at` (`git log --oneline ${state.branch}..origin/${state.branch}`). If any → print `⚠ ${N} new commits on remote since last sync. Will re-sync before continuing.`
   - Resume.
-- Different `pr_id` → `AskUserQuestion`: "Found active session for PR ${OLD_ID}. Starting PR ${NEW_ID} will discard progress on ${OLD_ID}. Continue? / Cancel"
+- Different `pr_id` → **auto-discard** old session. Print `ℹ Discarded stale session for PR ${OLD_ID}. Starting PR ${NEW_ID}.`
 - No state file → new session.
 
-**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures: If a stale `state.json` exists for a different PR, ask via `AskUserQuestion`: "No failures for PR ${PR_ID}. Clean up stale session for PR ${OLD_ID}? Yes / Keep" — do not silently delete. Then print `✔ No failures found for PR ${PR_ID}. All clear!` and stop.
+**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures: If a stale `state.json` exists for a different PR, auto-clean it and print `ℹ Cleaned up stale session for PR ${OLD_ID}.` Then print `✔ No failures found for PR ${PR_ID}. All clear!` and stop.
 
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
 
-Use `AskUserQuestion`: "Start fixing ${TOTAL} issues on ${BRANCH}?" → Start / Cancel.
+Print summary: `▶ Fixing ${TOTAL} issues on ${BRANCH}...` and proceed automatically. No confirmation needed — the user explicitly invoked `/antlia-sheriff`.
 
 ## Step 3: Initialize State
 
@@ -196,7 +196,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Platform filtering:** Before grouping, exclude issues where `platform_match` is `false` in `pull_result.json` — these are failures on other platforms (e.g., Android errors on a Windows build machine) that cannot be reproduced locally. Print: `ℹ Skipped ${COUNT} off-platform issues.`
 
-**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths and limit to 100 chars. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). **Auto-select all** pending targets (no user prompt). Print a summary table: `▶ Fixing ${COUNT} obj targets: ${TARGET_1} (${N1} errors), ${TARGET_2} (${N2} errors), ...` — truncate to first 8 targets with `... and ${REMAINING} more`. All selected targets enter fix pipeline.
 
 **Re-pull after each batch completes:** After all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Print: `🔄 Re-pulling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
 
@@ -206,7 +206,9 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 1. First group by test binary (from `build_target_hint.target`).
 2. Within each binary, sub-group by **test suite** (split test name on `"."`, take first part).
 
-Show top 4 via `AskUserQuestion` (multiSelect). Each option:
+**Auto-select all** pending test failure groups. Print summary: `▶ Fixing ${COUNT} test groups: ${GROUP_1} (${N1} failures), ...` — truncate to first 8 with `... and ${REMAINING} more`. Each group enters fix pipeline.
+
+Format per group:
 - If binary has only 1 suite: label = `"browser_tests (5 failures)"`, description = suite + error type
 - If binary has multiple suites: label = `"browser_tests::EdgeToolbarViewTest (12 failures)"`, description = error type (strip paths)
 

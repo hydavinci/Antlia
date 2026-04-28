@@ -27,7 +27,7 @@ After issue selection (or auto-selection), batch all selected pending issues by 
 
 5. Single-member batches are treated normally (no special handling).
 
-**UI is unchanged:** Users still see obj-grouped options via `AskUserQuestion`. Batching is internal to the dispatch layer.
+**UI is unchanged:** Users see a printed summary of auto-selected targets. Batching is internal to the dispatch layer.
 
 ## Dispatch Cycle
 

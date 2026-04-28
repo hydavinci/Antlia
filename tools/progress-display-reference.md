@@ -96,8 +96,10 @@ When collecting agent results, print clear status to keep user informed:
 
 ## User Interaction
 
-All decisions via `AskUserQuestion` with predefined options:
-- One question at a time
+All decisions via `AskUserQuestion` with predefined options, but **minimize prompts**:
+- Auto-proceed for safe defaults (stash, start, select all targets)
+- Only prompt when human judgment is needed (blocked issues, low-confidence reviews, GN failures)
+- One question at a time when prompting
 - No redundancy with recent output
 - Free-text only when user explicitly chooses "Retry with guidance"
 
