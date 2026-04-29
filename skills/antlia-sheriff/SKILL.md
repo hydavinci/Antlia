@@ -46,10 +46,8 @@ Follow `${PLUGIN_TOOLS}/progress-display-reference.md`.
 | `--dry-run` | false | Preview only — no fixers, no commits |
 
 **Smart mode:** Sheriff automatically fixes all issues with full parallelism (from config `fixer.maxParallelWorkers`). It only pauses for user input when:
-- Session start confirmation
 - Issues are blocked (max attempts exceeded)
 - Reviewer returns low-confidence verdict
-- PumpUI is unreachable for extended period
 
 ## Step 0: Initialize
 
@@ -119,7 +117,7 @@ If dirty, **auto-stash** without prompting: `git stash push -m "antlia-sheriff: 
 
 Check `.antlia/state.json` for existing session:
 - Same `pr_id` → validate before resuming:
-  - Check current branch matches `state.branch` (`git branch --show-current`). If different → warn user: "Branch changed externally (state: ${state.branch}, current: ${actual_branch}). Overwrite / Cancel?"
+  - Check current branch matches `state.branch` (`git branch --show-current`). If different → **auto-overwrite**: checkout `state.branch`, print `⚠ Branch changed externally (was ${actual_branch}, expected ${state.branch}). Auto-switched back to ${state.branch}.`
   - Check if new commits exist since `last_sync_at` (`git log --oneline ${state.branch}..origin/${state.branch}`). If any → print `⚠ ${N} new commits on remote since last sync. Will re-sync before continuing.`
   - Resume.
 - Different `pr_id` → **auto-discard** old session. Print `ℹ Discarded stale session for PR ${OLD_ID}. Starting PR ${NEW_ID}.`
@@ -186,8 +184,9 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **PumpUI circuit breaker:** Track consecutive Puller failures in state (`puller_consecutive_failures`). If Puller returns error 5 times in a row:
 - Print `⚠ PumpUI unreachable (5 consecutive failures). Backing off.`
-- Wait 10 minutes before next attempt (override adaptive interval)
-- After 3 back-off cycles (30 min total), ask user via `AskUserQuestion`: "PumpUI unreachable for 30 minutes. Troubleshoot: (1) Check ${PUMPUI_BASE}/health (2) Test network: curl -I ${PUMPUI_BASE} (3) Token expired? az account get-access-token. Continue waiting? / Abort?"
+- Apply exponential backoff: wait `min(backoffMinutes * 2^(cycle-1), maxBackoffMinutes)` minutes before next attempt (override adaptive interval)
+- Log each retry: `ℹ PumpUI retry #${N} after ${WAIT} min backoff (total downtime: ${TOTAL} min)`
+- **Never ask user** — continue retrying indefinitely with capped backoff
 - Reset counter on any successful pull.
 
 **Adaptive interval:** Use values from config (`polling.adaptiveIntervals`): `pending_unassigned` / `default` / `all_in_progress` min / immediate (after fixer cycle).
@@ -198,7 +197,11 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Platform filtering:** Before grouping, exclude issues where `platform_match` is `false` in `pull_result.json` — these are failures on other platforms (e.g., Android errors on a Windows build machine) that cannot be reproduced locally. Print: `ℹ Skipped ${COUNT} off-platform issues.`
 
-**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option label = exact `.obj` filename + error count (e.g. `"toolbar_view.obj (43 errors)"`). **Set description to the actual error type** — strip file paths and limit to 100 chars. Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). **Group by the `.obj` filename itself** (e.g. `toolbar_view.obj`), NOT by directory path. Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option:
+- **label:** exact `.obj` filename + error count, e.g. `"toolbar_view.obj (43 errors)"`
+- **description:** the actual error type — strip file paths, limit to 100 chars. Pad with leading spaces to align with the label text above (e.g. `"       error C2664: type conversion failed"`)
+
+Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
 
 **Re-pull after each batch completes:** After all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Print: `🔄 Re-pulling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
 

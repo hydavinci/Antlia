@@ -129,8 +129,8 @@
     "circuitBreaker": {
       "maxConsecutiveFailures": 5,
       "backoffMinutes": 10,
-      "maxBackoffCycles": 3,
-      "description": "Stop polling PumpUI after consecutive failures; ask user after max backoff cycles"
+      "maxBackoffMinutes": 60,
+      "description": "Stop polling PumpUI after consecutive failures; retry indefinitely with exponential backoff capped at maxBackoffMinutes"
     },
     "description": "Polling frequency configurations"
   },
