@@ -95,12 +95,14 @@ git add <files>   # never -A
 git commit -m "Pump Sheriff: ${fix_summary}"
 ```
 
+**CRITICAL: The commit message MUST start with "Pump Sheriff: " prefix. Never use other prefixes like "Fix build break:", "Fix test failure:", etc. The format is always `Pump Sheriff: <description>`.** Example: `Pump Sheriff: adapted Edge MICROSOFT_EDGE_BRANDING block`
+
 **Rollback on failure:** If `git add` fails, stop and re-queue. If `git commit` fails (e.g., pre-commit hook, disk full), unstage with `git reset HEAD` to prevent stale staged files leaking into the next commit, then re-queue the issue.
 
 If review was skipped, append the skip tag: `[auto-reviewed]` or `[light-review]`.
 If low confidence, append: `[low-confidence — please verify]`.
 
-Print: `🔔 Committed: ${ISSUE_KEY} — "${fix_summary}" (push when ready: git push origin ${BRANCH})`
+Print: `🔔 Committed: ${ISSUE_KEY} — "Pump Sheriff: ${fix_summary}" (${files_changed} file(s)) · git push origin ${BRANCH}`
 
 ## Step 7: Post-Commit
 

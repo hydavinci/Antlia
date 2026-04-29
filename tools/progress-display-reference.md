@@ -31,7 +31,7 @@ Use consistent single-character prefixes, 2-space indent:
   ▶ Building browser_tests...
   ◀ Investigator returned: reproduced
   ⚡ Fast-path: TestFailure_2 → fix queue (formatting)
-  ✔ Committed: TestFailure_2 — added missing include (3 files)
+  🔔 Committed: TestFailure_2 — "Pump Sheriff: added missing include" (3 file(s)) · git push origin ${BRANCH}
   ✔ Build complete (42s)
   ⚠ Blocked: BuildBreak_3 (3/3 attempts) — type conversion error
   ⚠ Flaky: EdgeToolbarViewTest.VerifyLayout (1/3 pass) — skipped
