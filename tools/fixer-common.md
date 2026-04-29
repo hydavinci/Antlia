@@ -12,7 +12,7 @@ Use this whenever writing `error_output` to JSON or loading investigation data f
 
 Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/state.json`. Parse `--attempt` as `ATTEMPT_NUMBER` (default 1).
 
-Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`. If `pull_result.json` does not exist, tell the user: "No pull_result.json found. Run `/antlia-puller <pr_id>` first or invoke via `/antlia-sheriff`." and stop.
+Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. Load `ISSUE_JSON` from `${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json` if it exists. If the file does not exist, look up from `.antlia/pull_result.json`. If neither exists, tell the user: "No issue data found. Run `/antlia-puller <pr_id>` first or invoke via `/antlia-sheriff`." and stop.
 
 Load investigation using pure bash (avoids vpython3 cold start):
 

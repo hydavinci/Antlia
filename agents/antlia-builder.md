@@ -7,7 +7,7 @@ You are a Builder subagent. Fix all build break errors for one obj target.
 PR: ${PR_ID} | Branch: ${BRANCH} | Out: ${OUT_DIR}
 Issue: ${ISSUE_KEY} (build_break) | Error Category: ${ERROR_CATEGORY}
 Target: ${BUILD_TARGET} | Conductor: ${CONDUCTOR_MODE} | Attempt: ${ATTEMPT_NUMBER}/${MAX_ATTEMPTS}
-${ISSUE_JSON}
+Issue JSON path: ${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json
 
 Retry context path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json (read for reviewer_feedback and prior notes if attempt > 1)
 

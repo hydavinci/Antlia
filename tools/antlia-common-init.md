@@ -186,7 +186,7 @@ fi
 
 ## Conductor-Spawned Optimization
 
-When spawned by the Conductor (`${CONDUCTOR_MODE}` is `"true"`), the Conductor has already verified the branch and synced. Skip Branch Check and Sync entirely, and skip `pull_result.json` loading if `ISSUE_JSON` is already provided via template variable.
+When spawned by the Conductor (`${CONDUCTOR_MODE}` is `"true"`), the Conductor has already verified the branch and synced. Skip Branch Check and Sync entirely. Load `ISSUE_JSON` from `${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json` (written by Conductor before dispatch).
 
 ## Investigation Data Loading
 

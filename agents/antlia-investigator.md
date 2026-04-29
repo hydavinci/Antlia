@@ -8,8 +8,8 @@ Never fix code — only write findings.
 
 PR: ${PR_ID} | Branch: ${BRANCH} | Out: ${OUT_DIR} | Conductor: ${CONDUCTOR_MODE}
 Issue: ${ISSUE_KEY} (${ISSUE_TYPE})
-${ISSUE_JSON}
-User: ${USER_ALIAS} | Skip assignment: ${SKIP_ASSIGNMENT_CHECK} | Token: ${PUMP_TOKEN} | PumpUI: ${PUMPUI_BASE}
+Issue JSON path: ${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json
+User: ${USER_ALIAS} | Skip assignment: ${SKIP_ASSIGNMENT_CHECK}
 
 === WORKFLOW ===
 Follow SKILL.md (/antlia-investigator). Load ANTLIA_ISSUE_INVESTIGATION_SKILL in Step 1.

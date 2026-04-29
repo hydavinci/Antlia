@@ -22,7 +22,7 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/state.json`. Parse `--issue-type` from args or infer from `.antlia/pull_result.json`.
 
-Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. If `ISSUE_JSON` not provided via template, look up from `.antlia/pull_result.json`.
+Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. Load `ISSUE_JSON` from `${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json` if it exists. If the file does not exist, look up from `.antlia/pull_result.json`.
 
 Resolve user alias, config, and PumpUI token in parallel (saves 1-3s by overlapping vpython3 cold start with az CLI calls):
 

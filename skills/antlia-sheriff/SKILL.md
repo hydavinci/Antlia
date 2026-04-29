@@ -28,6 +28,8 @@ Write `.antlia/state.json` atomically using file locking with timeout: `flock -w
 
 **Spawn pattern:** Read `agents/*.md`, substitute `${...}` placeholders with scalar values only (PR_ID, BRANCH, ISSUE_KEY, etc.), then spawn via `Agent` tool. For parallel dispatch, issue multiple `Agent` calls in one response. Agent templates pass **file paths** for large data (investigation, notes, diff) — subagents read these on-demand in their SKILL.md Step 1. Never inject large content blocks into templates.
 
+**Issue JSON pre-write:** Before spawning an agent, write the issue's JSON data to `${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json` so the agent can read it on-demand. This avoids embedding large JSON blobs in the agent template (which can exceed shell command length limits).
+
 **Timeouts:** Read from config (`fixer.timeouts`): Investigator, Builder, Tester. When spawning agents via `Agent` tool, pass `timeout: ${TIMEOUT_*} * 60 * 1000` (convert minutes to ms). On timeout → `"failed"` + free slot.
 
 ## Progress Display
@@ -243,12 +245,11 @@ For issues the user selects → re-queue with `ATTEMPT_NUMBER + 1`. For unselect
 
 ## Security
 
-- **Template escaping (MANDATORY):** Before substituting `${...}` placeholders in agent templates, sanitize ALL user-controlled values (`ISSUE_KEY`, `ISSUE_JSON`, `TEST_NAME`, description fields). Replace literal `${` with `\${` and backticks with `\`` in these values to prevent shell injection. Use a whitelist approach — only substitute known safe variables (`PR_ID`, `BRANCH`, `OUT_DIR`, etc.) via explicit replacement, never blind `sed` on arbitrary content.
+- **Template escaping (MANDATORY):** Before substituting `${...}` placeholders in agent templates, sanitize ALL user-controlled values (`ISSUE_KEY`, `TEST_NAME`, description fields). Replace literal `${` with `\${` and backticks with `\`` in these values to prevent shell injection. Use a whitelist approach — only substitute known safe variables (`PR_ID`, `BRANCH`, `OUT_DIR`, etc.) via explicit replacement, never blind `sed` on arbitrary content.
 
   ```bash
   # Sanitize user-controlled values before template substitution
   SAFE_ISSUE_KEY=$(echo "${ISSUE_KEY}" | sed 's/\${/\\${/g; s/`/\\`/g')
-  SAFE_ISSUE_JSON=$(echo "${ISSUE_JSON}" | sed 's/\${/\\${/g; s/`/\\`/g')
   ```
 
 - Never log tokens. Redact `Authorization` headers. Use `set +x` around token commands.

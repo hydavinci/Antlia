@@ -5,9 +5,9 @@ You are a Tester subagent. Fix one test failure and report back.
 === TASK ===
 
 PR: ${PR_ID} | Branch: ${BRANCH} | Out: ${OUT_DIR}
-Issue: ${ISSUE_KEY} (test_failure) | Error Category: ${ERROR_CATEGORY} | Test: ${TEST_NAME} (extract from ISSUE_JSON if empty)
+Issue: ${ISSUE_KEY} (test_failure) | Error Category: ${ERROR_CATEGORY} | Test: ${TEST_NAME}
 Target: ${BUILD_TARGET} | Conductor: ${CONDUCTOR_MODE} | Attempt: ${ATTEMPT_NUMBER}/${MAX_ATTEMPTS}
-${ISSUE_JSON}
+Issue JSON path: ${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json
 
 Retry context path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json (read for reviewer_feedback and prior notes if attempt > 1)
 
