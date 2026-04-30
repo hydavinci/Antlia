@@ -26,13 +26,11 @@ Set `ISSUE_TYPE = "test_failure"`. Extract `TEST_NAME` from issue details.
 
 ## Step 1: Load Reference Materials
 
-Read into memory:
-
-    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
-
 Only load if needed:
 - `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
 - `DEPUTY_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/deputy.md` exists
+
+**Note:** `EDGE_DOWNSTREAM_STYLE` (`${PLUGIN_TOOLS}/edge-downstream-style-skill.md`) is loaded lazily — only read it at the start of Step 3 (Fix) if the issue is reproduced. Skip loading if returning `not_repro` in Step 2.
 
 ## Step 2: Reproduce
 
@@ -80,6 +78,12 @@ Then run the failing test using the binary you just built:
     fi
 
 ## Step 3: Fix
+
+**Load EDGE_DOWNSTREAM_STYLE now** (deferred from Step 1):
+
+    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
+
+Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
 Diagnose why the test fails. Common causes during a pump:
 - Upstream API rename: update the call site to use the new API name

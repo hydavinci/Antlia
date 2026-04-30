@@ -51,9 +51,34 @@ Resolve user alias, config, and PumpUI token in parallel (saves 1-3s by overlapp
 
 Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or `USER_ALIAS` is empty.
 
-## Step 1: Load Reference Materials
+## Step 1: Pre-check Semantic Search Cache
 
-Read into memory:
+Before loading the full investigation skill, check if a cached semantic search result exists (saves loading 8KB if cache hits):
+
+```bash
+CACHE_DIR="${REPO_ROOT}/.antlia/cache/semantic_search"
+CACHE_KEY_INPUT="branch:${BRANCH},error_category:${ERROR_CATEGORY},file_path:${FILE_PATH},pr_id:${PR_ID},symbol:${SYMBOL}"
+if [ "${ISSUE_TYPE}" = "test_failure" ] && [ -n "${TEST_NAME}" ]; then
+  CACHE_KEY_INPUT="${CACHE_KEY_INPUT},test_name:${TEST_NAME}"
+fi
+CACHE_KEY=$(echo -n "${CACHE_KEY_INPUT}" | sha256sum | cut -c1-16)
+CACHE_FILE="${CACHE_DIR}/${CACHE_KEY}.json"
+CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES:-240}
+CACHE_HIT=false
+if [ -f "$CACHE_FILE" ]; then
+  FILE_AGE_SEC=$(( $(date +%s) - $(stat -c %Y "$CACHE_FILE" 2>/dev/null || stat -f %m "$CACHE_FILE" 2>/dev/null || echo 0) ))
+  if [ $FILE_AGE_SEC -lt $((CACHE_TTL_MINUTES * 60)) ]; then
+    CACHE_HIT=true
+    SEMANTIC_RESULTS=$(cat "${CACHE_FILE}")
+  fi
+fi
+```
+
+If `CACHE_HIT` is `true`, skip loading the full investigation skill in Step 1b — go directly to Step 4 (Reproduce) and use `SEMANTIC_RESULTS` in Step 5.
+
+## Step 1b: Load Reference Materials (only if no cache hit)
+
+If `CACHE_HIT` is `false`, read into memory:
 
     ANTLIA_ISSUE_INVESTIGATION_SKILL = contents of ${PLUGIN_TOOLS}/antlia-issue-investigation-skill.md
 
@@ -104,7 +129,9 @@ For test failures (`ISSUE_TYPE = "test_failure"`):
 
 ## Step 5: Investigate
 
-Follow the ANTLIA_ISSUE_INVESTIGATION_SKILL loaded in Step 1:
+**If `CACHE_HIT` is `true`:** Use `SEMANTIC_RESULTS` directly — skip semantic search. Review the cached commit candidates and their diffs. Proceed to identify culprit commits and read affected source files.
+
+**If `CACHE_HIT` is `false`:** Follow the ANTLIA_ISSUE_INVESTIGATION_SKILL loaded in Step 1b:
 
 a. Run `git antlia semantic-search-commits` with the error message, the
    function/symbol involved, the file path, and the branch name.

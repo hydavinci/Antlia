@@ -14,14 +14,48 @@ Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. Load `ISSUE_JSON` from `${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json` if it exists. If the file does not exist, look up from `.antlia/pull_result.json`. If neither exists, tell the user: "No issue data found. Run `/antlia-puller <pr_id>` first or invoke via `/antlia-sheriff`." and stop.
 
-Load investigation using pure bash (avoids vpython3 cold start):
+**Parallel initialization (config + investigation + fix knowledge):**
+
+Run config loading, investigation loading, and fix knowledge loading concurrently (saves 500-1500ms by overlapping vpython3 cold starts):
 
 ```bash
+# Start config loading in background
+CONFIG_TMP="${REPO_ROOT}/.antlia/.config_env_$$"
+vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile fixer > "$CONFIG_TMP" &
+CONFIG_PID=$!
+
+# Load investigation using pure bash (no vpython3 needed)
 INVESTIGATION_FILE="${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json"
 if [ -f "$INVESTIGATION_FILE" ]; then
   INVESTIGATION_BLOCK=$(cat "$INVESTIGATION_FILE")
 else
   INVESTIGATION_BLOCK=""
+fi
+
+# Start fix knowledge loading in background
+KB_PATH=${REPO_ROOT}/.antlia/cache/fix_knowledge.json
+KB_TMP="${REPO_ROOT}/.antlia/.kb_result_$$"
+if [ -f "${KB_PATH}" ]; then
+  vpython3 ${PLUGIN_TOOLS}/scripts/load_fix_knowledge.py \
+    --kb-path "${KB_PATH}" \
+    --pr-path "${REPO_ROOT}/.antlia/pull_result.json" \
+    --issue-key "${ISSUE_KEY}" \
+    --issue-type "${ISSUE_TYPE}" \
+    --error-category "${ERROR_CATEGORY}" > "$KB_TMP" &
+  KB_PID=$!
+else
+  KB_PID=""
+fi
+
+# Wait for all background tasks
+wait $CONFIG_PID
+eval $(cat "$CONFIG_TMP")
+rm -f "$CONFIG_TMP"
+
+if [ -n "$KB_PID" ]; then
+  wait $KB_PID
+  FIX_KNOWLEDGE=$(cat "$KB_TMP" 2>/dev/null)
+  rm -f "$KB_TMP"
 fi
 ```
 
@@ -29,25 +63,11 @@ If `INVESTIGATION_BLOCK` is empty, the investigation file does not exist — pro
 
 Derive `BUILD_TARGET` from investigation or `ISSUE_JSON`. Load prior notes and retry context per common-init.
 
-## Fix Knowledge Base Loading
-
-```bash
-KB_PATH=${REPO_ROOT}/.antlia/cache/fix_knowledge.json
-if [ -f "${KB_PATH}" ]; then
-    FIX_KNOWLEDGE=$(vpython3 ${PLUGIN_TOOLS}/scripts/load_fix_knowledge.py \
-      --kb-path "${KB_PATH}" \
-      --pr-path "${REPO_ROOT}/.antlia/pull_result.json" \
-      --issue-key "${ISSUE_KEY}" \
-      --issue-type "${ISSUE_TYPE}" \
-      --error-category "${ERROR_CATEGORY}")
-fi
-```
-
 If `FIX_KNOWLEDGE` is non-empty, use it as reference context: "Historical fix patterns for similar `${error_category}` errors:" followed by the matched patterns. These are proven fix approaches — prefer them when the current error matches a known pattern.
 
 ## GN Check Post-Fix (Step 4)
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md` — GN Check Post-Fix Validation section** (oscillation detection, max iterations). Skip if no `.gn`/`.gni` files were changed.
+> **Follow `${PLUGIN_TOOLS}/gn-check-post-fix.md`** for the complete GN check post-fix validation workflow (oscillation detection, incremental checks, max iterations). Skip if no `.gn`/`.gni` files were changed.
 
 ## Path Safety Validation
 

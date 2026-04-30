@@ -26,10 +26,6 @@ Set `ISSUE_TYPE = "build_break"`.
 
 ## Step 1: Load Reference Materials
 
-Read the following files and store in memory:
-
-    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
-
 Only load these if needed:
 - `BUILD_SKILL` — only if `${REPO_ROOT}/.claude/skills/build/SKILL.md` exists (Edge repo build skill)
 - `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
@@ -38,7 +34,7 @@ Only load these if needed:
 
 Wiki files are optional runtime knowledge bases placed by the user.
 
-Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
+**Note:** `EDGE_DOWNSTREAM_STYLE` (`${PLUGIN_TOOLS}/edge-downstream-style-skill.md`) is loaded lazily — only read it at the start of Step 3 (Fix) if the issue is reproduced. Skip loading if returning `not_repro` in Step 2.
 
 ## Step 2: Reproduce
 
@@ -68,6 +64,12 @@ For all other build breaks:
 - If the build FAILS with the expected error: proceed to fix.
 
 ## Step 3: Fix
+
+**Load EDGE_DOWNSTREAM_STYLE now** (deferred from Step 1):
+
+    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
+
+Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
 Diagnose the root cause. Apply a minimal fix. Build again to confirm the error is resolved.
 
