@@ -102,13 +102,12 @@ if [ $? -ne 0 ]; then
 fi
 ```
 
-For single-file validation (e.g., during incremental edits), use the inline fallback:
+For single-file validation (e.g., during incremental edits), use the pure bash fallback (no vpython3 needed):
 
 ```bash
 validate_path_safety() {
   local file="$1"
   local repo_root="${REPO_ROOT}"
-  local config_path="${PLUGIN_TOOLS}/antlia-config.json"
 
   # Reject empty file paths
   if [ -z "$file" ]; then
@@ -129,21 +128,29 @@ validate_path_safety() {
     return 1
   fi
 
-  # Extension whitelist + blocklist check — pass path via env var to avoid injection
-  FILE_TO_CHECK="$file" vpython3 -c "
-import json, sys, os
-file_path = os.environ['FILE_TO_CHECK']
-ext = os.path.splitext(file_path)[1]
-c = json.load(open('$config_path'))
-allowed = c['fixer']['allowedFileExtensions']
-blocked = c['fixer']['blockedFilePatterns']
-if ext and ext not in allowed:
-    print('BLOCKED_EXT: ' + ext); sys.exit(1)
-for b in blocked:
-    if b in file_path:
-        print('BLOCKED_PATTERN: ' + b); sys.exit(1)
-print('ok')
-"
+  # Extension whitelist (from antlia-config.json fixer.allowedFileExtensions)
+  local ext="${file##*.}"
+  if [ -n "$ext" ] && [ "$ext" != "$file" ]; then
+    ext=".$ext"
+    case "$ext" in
+      .cc|.cpp|.h|.mm|.m|.gn|.gni|.grd|.grdp|.py|.pyl|.mojom|.idl|.proto|.typemap|.patch|.ts|.js)
+        ;; # allowed
+      *)
+        echo "BLOCKED_EXT: $ext"
+        return 1
+        ;;
+    esac
+  fi
+
+  # Blocked patterns (from antlia-config.json fixer.blockedFilePatterns)
+  case "$file" in
+    *.env*|*credentials*|*secrets*|*.key|*.pem|*.pfx|*token*)
+      echo "BLOCKED_PATTERN: matched in $file"
+      return 1
+      ;;
+  esac
+
+  echo "ok"
 }
 ```
 

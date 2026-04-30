@@ -1,18 +1,23 @@
-"""Pre-commit validation: read notes, check diff, validate paths, verify build.
+"""Pre-commit validation and optional post-commit knowledge base update.
 
 Usage:
     vpython3 ${PLUGIN_TOOLS}/scripts/commit_staging.py \
         --repo-root <path> --issue-key <key> --issue-slug <slug> \
-        --out-dir <dir> --config-path <path> [--obj-target <target>]
+        --out-dir <dir> --config-path <path> [--obj-target <target>] \
+        [--update-knowledge]
 
 Returns JSON to stdout:
     {"status": "ready"|"failed"|"no_changes", "files": [...], "fix_summary": "...", "reason": "..."}
+
+With --update-knowledge: also updates .antlia/cache/fix_knowledge.json after
+printing the result (saves a separate vpython3 cold start for update_fix_knowledge.py).
 """
 import argparse
 import json
 import os
 import subprocess
 import sys
+import time
 
 
 def main() -> None:
@@ -26,6 +31,8 @@ def main() -> None:
     parser.add_argument('--obj-target', default='')
     parser.add_argument('--error-category', default='',
                         help='Pre-resolved error category (avoids re-reading pull_result.json)')
+    parser.add_argument('--update-knowledge', action='store_true',
+                        help='Also update fix_knowledge.json after validation (saves a vpython3 cold start)')
     args = parser.parse_args()
 
     result = {'status': 'failed', 'files': [], 'fix_summary': '', 'reason': ''}
@@ -146,6 +153,78 @@ def main() -> None:
 
     result['status'] = 'ready'
     print(json.dumps(result))
+
+    # Optional: update fix knowledge base in-process (saves ~500ms vpython3 cold start)
+    if args.update_knowledge:
+        try:
+            kb_path = os.path.join(args.repo_root, '.antlia', 'cache', 'fix_knowledge.json')
+            lock_path = kb_path + '.lock'
+
+            # Acquire simple file lock
+            deadline = time.time() + 10.0
+            locked = False
+            while time.time() < deadline:
+                try:
+                    fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                    os.write(fd, str(os.getpid()).encode())
+                    os.close(fd)
+                    locked = True
+                    break
+                except FileExistsError:
+                    try:
+                        if time.time() - os.path.getmtime(lock_path) > 60:
+                            os.remove(lock_path)
+                            continue
+                    except OSError:
+                        pass
+                    time.sleep(0.2)
+
+            if locked:
+                try:
+                    kb = {'patterns': []}
+                    if os.path.exists(kb_path):
+                        try:
+                            with open(kb_path) as f:
+                                kb = json.load(f)
+                        except Exception:
+                            kb = {'patterns': []}
+
+                    # Deduplicate: same error_category + fix_summary → increment
+                    merged = False
+                    for p in kb['patterns']:
+                        if (p.get('error_category') == error_category and
+                                p.get('fix_summary') == fix_summary):
+                            p['success_count'] = p.get('success_count', 1) + 1
+                            p['last_used'] = time.time()
+                            new_sample = (notes.get('error_output', '') or '')[:100]
+                            if len(new_sample) > len(p.get('error_sample', '')):
+                                p['error_sample'] = new_sample
+                            merged = True
+                            break
+
+                    if not merged:
+                        kb['patterns'].append({
+                            'error_category': error_category,
+                            'error_sample': (notes.get('error_output', '') or '')[:100],
+                            'fix_summary': fix_summary,
+                            'files_changed': files_changed,
+                            'approach': notes.get('approach', ''),
+                            'success_count': 1,
+                        })
+
+                    kb['patterns'].sort(key=lambda x: x.get('success_count', 0), reverse=True)
+                    kb['patterns'] = kb['patterns'][:50]
+
+                    os.makedirs(os.path.dirname(kb_path), exist_ok=True)
+                    with open(kb_path, 'w') as f:
+                        json.dump(kb, f, indent=2)
+                finally:
+                    try:
+                        os.remove(lock_path)
+                    except OSError:
+                        pass
+        except Exception as e:
+            print(f'# fix_knowledge update skipped: {e}', file=sys.stderr)
 
 
 if __name__ == '__main__':

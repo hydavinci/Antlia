@@ -19,7 +19,8 @@ STAGING_RESULT=$(vpython3 ${PLUGIN_TOOLS}/scripts/commit_staging.py \
   --out-dir "${OUT_DIR}" \
   --config-path "${PLUGIN_TOOLS}/antlia-config.json" \
   --obj-target "${OBJ_TARGET}" \
-  --error-category "${ERROR_CATEGORY}")
+  --error-category "${ERROR_CATEGORY}" \
+  --update-knowledge)
 ```
 
 Parse the JSON result:
@@ -107,14 +108,6 @@ Print: `🔔 Committed: ${ISSUE_KEY} — "Pump Sheriff: ${fix_summary}" (${files
 ## Step 7: Post-Commit
 
 1. Update state.json: mark issue status, increment `fixes_since_last_gn_check`, add to `committed_since_last_gn_check`. If `has_gn_files` was true in staging result, set `gn_files_modified_in_session: true` in state (used by final GN check to skip when no GN files were modified).
-2. Update fix knowledge base:
-
-```bash
-vpython3 ${PLUGIN_TOOLS}/scripts/update_fix_knowledge.py \
-  --repo-root "${REPO_ROOT}" \
-  --issue-key "${ISSUE_KEY}" \
-  --issue-slug "${ISSUE_SLUG}" \
-  --error-category "${ERROR_CATEGORY}"
-```
+2. Fix knowledge base was already updated by `commit_staging.py --update-knowledge` in Step 1 (no separate vpython3 call needed).
 
 **Never push.** Human pushes.

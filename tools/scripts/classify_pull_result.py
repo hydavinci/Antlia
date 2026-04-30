@@ -141,16 +141,13 @@ def main() -> None:
 
     build_id_to_def = {}
 
-    # Load cached definitions (24h TTL)
+    # Load cached definitions (permanent — buildId→definitionId is immutable)
     cache_path = args.repo_root + '/.antlia/cache/ado_definitions.json'
-    cache_ttl_seconds = 86400  # 24 hours
     cached_defs = {}
     try:
         if os.path.exists(cache_path):
-            cache_age = time.time() - os.path.getmtime(cache_path)
-            if cache_age < cache_ttl_seconds:
-                with open(cache_path) as f:
-                    cached_defs = json.load(f)
+            with open(cache_path) as f:
+                cached_defs = json.load(f)
     except Exception:
         cached_defs = {}
 

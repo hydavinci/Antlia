@@ -11,24 +11,9 @@ refresh_token_if_needed() {
 
   set +x
   while [ $retry -lt $max_retries ]; do
-    # Single az call to get both token and expiry (saves 2-4s vs separate calls)
-    local token_json=$(az account get-access-token --resource "$resource" -o json 2>/dev/null)
-    if [ -z "$token_json" ]; then
-      retry=$((retry + 1))
-      if [ $retry -lt $max_retries ]; then
-        sleep $((2 ** retry))
-      fi
-      continue
-    fi
-
-    local current_token=""
-    local expiry=""
-    eval $(echo "$token_json" | vpython3 -c "
-import json,sys
-d=json.load(sys.stdin)
-print('current_token=' + repr(d['accessToken']))
-print('expiry=' + repr(d['expiresOn']))
-" 2>/dev/null)
+    # Get token and expiry in separate az calls (avoids vpython3 cold start ~500ms)
+    local current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv 2>/dev/null)
+    local expiry=$(az account get-access-token --resource "$resource" --query expiresOn -o tsv 2>/dev/null)
 
     if [ -z "$current_token" ]; then
       retry=$((retry + 1))
@@ -44,10 +29,9 @@ print('expiry=' + repr(d['expiresOn']))
     if echo "$expiry" | grep -qE '^[0-9]+$'; then
       exp_epoch=$expiry
     else
-      # Try GNU date, then BSD date, then Python fallback for reliable cross-platform parsing
+      # Try GNU date, then BSD date for cross-platform parsing
       exp_epoch=$(date -d "$expiry" +%s 2>/dev/null \
         || date -j -f "%Y-%m-%d %H:%M:%S" "$expiry" +%s 2>/dev/null \
-        || vpython3 -c "from datetime import datetime; print(int(datetime.fromisoformat('$expiry'.replace('Z','+00:00')).timestamp()))" 2>/dev/null \
         || echo 0)
       if [ "$exp_epoch" = "0" ]; then
         echo "Warning: Could not parse token expiry '$expiry', forcing refresh" >&2

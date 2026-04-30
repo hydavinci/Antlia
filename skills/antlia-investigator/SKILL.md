@@ -29,10 +29,15 @@ Resolve user alias, config, and PumpUI token in parallel (saves 1-3s by overlapp
     # Pre-extract resource IDs for parallel token fetch
     PUMP_RESOURCE="74d1e873-c5d6-4ff5-95dc-107f228f3f62"
 
-    # Start all in parallel
-    CONFIG_TMP="${REPO_ROOT}/.antlia/.config_env_$$"
-    vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile investigator > "$CONFIG_TMP" &
-    CONFIG_PID=$!
+    # Skip config loading if conductor already provided config vars
+    if [ "${CONDUCTOR_MODE}" = "true" ] && [ -n "${CONFIG_OUT_DIR}" ]; then
+      echo "Config pre-loaded by conductor — skipping load_config.py"
+    else
+      # Start config loading in background
+      CONFIG_TMP="${REPO_ROOT}/.antlia/.config_env_$$"
+      vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile investigator > "$CONFIG_TMP" &
+      CONFIG_PID=$!
+    fi
 
     USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//') &
     ALIAS_PID=$!
@@ -45,9 +50,11 @@ Resolve user alias, config, and PumpUI token in parallel (saves 1-3s by overlapp
     set -x
 
     # Wait for all, then apply config (includes retry params + PUMPUI_BASE)
-    wait $CONFIG_PID $ALIAS_PID $PUMP_PID
-    eval $(cat "$CONFIG_TMP")
-    rm -f "$CONFIG_TMP"
+    wait ${CONFIG_PID:-} $ALIAS_PID $PUMP_PID
+    if [ -n "${CONFIG_PID:-}" ]; then
+      eval $(cat "$CONFIG_TMP")
+      rm -f "$CONFIG_TMP"
+    fi
 
 Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or `USER_ALIAS` is empty.
 
