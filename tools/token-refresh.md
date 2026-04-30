@@ -11,9 +11,20 @@ refresh_token_if_needed() {
 
   set +x
   while [ $retry -lt $max_retries ]; do
-    # Get token and expiry in separate az calls (avoids vpython3 cold start ~500ms)
-    local current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv 2>/dev/null)
-    local expiry=$(az account get-access-token --resource "$resource" --query expiresOn -o tsv 2>/dev/null)
+    # Single az call to get both token and expiry (saves ~200-400ms vs two separate calls)
+    local token_json=$(az account get-access-token --resource "$resource" -o json 2>/dev/null)
+
+    if [ -z "$token_json" ]; then
+      retry=$((retry + 1))
+      if [ $retry -lt $max_retries ]; then
+        sleep $((2 ** retry))
+      fi
+      continue
+    fi
+
+    # Parse with bash grep/sed (no vpython3 needed)
+    local current_token=$(echo "$token_json" | grep -o '"accessToken"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"accessToken"[[:space:]]*:[[:space:]]*"//;s/"$//')
+    local expiry=$(echo "$token_json" | grep -o '"expiresOn"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"expiresOn"[[:space:]]*:[[:space:]]*"//;s/"$//')
 
     if [ -z "$current_token" ]; then
       retry=$((retry + 1))

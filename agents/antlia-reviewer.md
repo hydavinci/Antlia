@@ -10,9 +10,12 @@ ${ISSUE_JSON}
 Notes path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json
 Investigation path: ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json
 
+=== DIFF STATS (from conductor) ===
+
+Diff lines: ${DIFF_LINES} | Files changed: ${FILE_COUNT}
+
 === WORKFLOW ===
 
-Follow SKILL.md (/antlia-reviewer). In Step 1, read ALL materials yourself:
-- EDGE_DOWNSTREAM_STYLE from ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
-- Notes, investigation, and diff (git diff HEAD)
+Follow SKILL.md (/antlia-reviewer). In Step 1, read notes, investigation, and diff (git diff HEAD).
+EDGE_DOWNSTREAM_STYLE loads lazily in Step 2 — only for non-format_check/source_scan categories.
 Do NOT edit any files.

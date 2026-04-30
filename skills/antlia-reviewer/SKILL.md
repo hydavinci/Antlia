@@ -31,7 +31,6 @@ Look up the issue details from `.antlia/pull_result.json` — find the item whos
 
 Read the following files:
 
-    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
     REVIEWER_WIKI         = contents of ${REPO_ROOT}/.antlia/wikis/reviewer.md (empty if not found)
 
 Wiki files are optional runtime knowledge bases placed by the user. They are not shipped with the plugin.
@@ -41,7 +40,11 @@ Wiki files are optional runtime knowledge bases placed by the user. They are not
 
 **Apply smart truncation** to `INVESTIGATION` using `truncate_error_output` from `${PLUGIN_TOOLS}/antlia-common-init.md`. If `error_output` exceeds 200 lines, keeps first 50 + last 150 lines.
 
+**Defer EDGE_DOWNSTREAM_STYLE:** Do NOT load the style guide yet. It will be loaded on-demand in Step 2 only if needed (skip for `format_check`/`source_scan` error categories).
+
 Get the diff of changes made by the fixer:
+
+**Conductor fast-path:** If `${DIFF_LINES}` and `${FILE_COUNT}` are provided by conductor, use them for the diff size guard check below without running `git diff --stat`. Still run `git diff HEAD` for the full diff content (needed for review).
 
     GIT_DIFF = output of: git diff HEAD
 
@@ -54,6 +57,12 @@ If `NOTES` is empty, tell the user: "No notes file found for issue `${ISSUE_KEY}
 If `GIT_DIFF` is empty, tell the user: "No uncommitted changes found. If the fix was already committed, use `git diff HEAD~1` to review it, or re-run the fixer." and stop.
 
 ## Step 2: Multi-Dimensional Review
+
+**Load EDGE_DOWNSTREAM_STYLE on demand:** If the error category (from `NOTES` or `ISSUE_JSON`) is NOT `format_check` or `source_scan`, load the style guide now:
+
+    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
+
+For `format_check`/`source_scan` categories, skip loading — the Readability & Style dimension scores automatically as "pass".
 
 Analyze the fix along each dimension below. For each dimension, provide a brief conclusion (pass/concern/fail) and specific observations.
 

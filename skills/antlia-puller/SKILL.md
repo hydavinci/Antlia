@@ -29,24 +29,27 @@ If `--ado-token` was provided, use it. Otherwise fetch per common-init Token Acq
 
 If either token is empty, tell the user: "Token fetch failed. Please run `az login` or pass tokens via `--pump-token` / `--ado-token`." and stop.
 
-Load API base URLs from config:
+Load API base URLs from config (pure bash — no vpython3 needed):
 
 ```bash
-eval $(vpython3 -c "
-import json
-c = json.load(open('${PLUGIN_TOOLS}/antlia-config.json'))
-print(f'PUMPUI_BASE={c[\"api\"][\"endpoints\"][\"pumpui\"][\"baseUrl\"]}')
-print(f'ADO_BASE={c[\"api\"][\"endpoints\"][\"ado\"][\"baseUrl\"]}')
-print(f'ADO_API_VER={c[\"api\"][\"endpoints\"][\"ado\"][\"apiVersion\"]}')
-")
+CONFIG_FILE="${PLUGIN_TOOLS}/antlia-config.json"
+PUMPUI_BASE=$(grep -o '"baseUrl"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | head -1 | sed 's/.*"baseUrl"[[:space:]]*:[[:space:]]*"//;s/"$//')
+ADO_BASE=$(grep -A1 '"ado"' "$CONFIG_FILE" | grep -o '"baseUrl"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"baseUrl"[[:space:]]*:[[:space:]]*"//;s/"$//')
+ADO_API_VER=$(grep -o '"apiVersion"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | sed 's/.*"apiVersion"[[:space:]]*:[[:space:]]*"//;s/"$//')
 ```
 
 Store `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMP_TOKEN`, `ADO_TOKEN`, `PUMPUI_BASE`, `ADO_BASE`, `ADO_API_VER` in memory.
 
 ## Step 1: Ensure output directory exists
 
+**Conductor fast-path:** If conductor already set up `.antlia/`, use inline mkdir:
+
 ```bash
-ensure_antlia_dirs  # from common-init
+if [ "${CONDUCTOR_MODE}" = "true" ]; then
+  mkdir -p "${REPO_ROOT}/.antlia"
+else
+  ensure_antlia_dirs  # from common-init
+fi
 ```
 
 ## Step 2: Fetch failure lists
