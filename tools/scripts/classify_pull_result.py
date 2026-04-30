@@ -11,7 +11,9 @@ Returns: 'ok' on success, 'error: <reason>' on failure
 """
 import argparse
 import json
+import os
 import sys
+import time
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone
@@ -130,7 +132,7 @@ def main() -> None:
         print('error: cannot read pipeline-definition-map.json: ' + str(e))
         sys.exit(1)
 
-    # Resolve buildId -> definitionId via ADO batch API
+    # Resolve buildId -> definitionId via ADO batch API (with 24h file cache)
     all_items = [('build_break', i) for i in bb_items] + [('test_failure', i) for i in tf_items]
     unique_build_ids = list({i.get('buildId', '') for _, i in all_items if i.get('buildId', '')})
 
@@ -138,8 +140,26 @@ def main() -> None:
     unique_build_ids = [bid for bid in unique_build_ids if bid.isdigit()]
 
     build_id_to_def = {}
-    if unique_build_ids:
-        ids_param = ','.join(unique_build_ids)
+
+    # Load cached definitions (24h TTL)
+    cache_path = args.repo_root + '/.antlia/cache/ado_definitions.json'
+    cache_ttl_seconds = 86400  # 24 hours
+    cached_defs = {}
+    try:
+        if os.path.exists(cache_path):
+            cache_age = time.time() - os.path.getmtime(cache_path)
+            if cache_age < cache_ttl_seconds:
+                with open(cache_path) as f:
+                    cached_defs = json.load(f)
+    except Exception:
+        cached_defs = {}
+
+    # Separate cached vs uncached build IDs
+    uncached_ids = [bid for bid in unique_build_ids if bid not in cached_defs]
+    build_id_to_def.update({bid: cached_defs[bid] for bid in unique_build_ids if bid in cached_defs})
+
+    if uncached_ids:
+        ids_param = ','.join(uncached_ids)
         url = (args.ado_base + '/_apis/build/builds?buildIds='
                + ids_param + '&api-version=' + args.ado_api_ver)
         req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + args.ado_token})
@@ -157,8 +177,17 @@ def main() -> None:
                 if attempt == 2:
                     print('error: ADO builds batch API failed after 3 attempts: ' + str(e))
                     sys.exit(1)
-                import time
                 time.sleep(2 ** attempt)
+
+    # Update cache with newly fetched definitions
+    if uncached_ids and build_id_to_def:
+        try:
+            cached_defs.update(build_id_to_def)
+            os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+            with open(cache_path, 'w') as f:
+                json.dump(cached_defs, f)
+        except Exception:
+            pass  # Cache write failure is non-fatal
 
     # Load error classification categories from config
     try:

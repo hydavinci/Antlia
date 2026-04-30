@@ -19,10 +19,15 @@ Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. Load `ISSUE_JSON` from `${
 Run config loading, investigation loading, and fix knowledge loading concurrently (saves 500-1500ms by overlapping vpython3 cold starts):
 
 ```bash
-# Start config loading in background
-CONFIG_TMP="${REPO_ROOT}/.antlia/.config_env_$$"
-vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile fixer > "$CONFIG_TMP" &
-CONFIG_PID=$!
+# Skip config loading if conductor already provided config vars
+if [ "${CONDUCTOR_MODE}" = "true" ] && [ -n "${CONFIG_OUT_DIR}" ]; then
+  echo "Config pre-loaded by conductor — skipping load_config.py"
+else
+  # Start config loading in background
+  CONFIG_TMP="${REPO_ROOT}/.antlia/.config_env_$$"
+  vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile fixer > "$CONFIG_TMP" &
+  CONFIG_PID=$!
+fi
 
 # Load investigation using pure bash (no vpython3 needed)
 INVESTIGATION_FILE="${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json"
@@ -48,9 +53,11 @@ else
 fi
 
 # Wait for all background tasks
-wait $CONFIG_PID
-eval $(cat "$CONFIG_TMP")
-rm -f "$CONFIG_TMP"
+if [ -n "${CONFIG_PID:-}" ]; then
+  wait $CONFIG_PID
+  eval $(cat "$CONFIG_TMP")
+  rm -f "$CONFIG_TMP"
+fi
 
 if [ -n "$KB_PID" ]; then
   wait $KB_PID

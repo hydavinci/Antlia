@@ -109,34 +109,4 @@ Choose the right strategy depending on context (can be combined):
   `TODO(https://task.ms/<id>)` URLs instead of developer aliases.
 - **Assign proper ownership**: New Edge directories must have an `MSOWNERS`
   file.
-- **Copyright headers** - Always ensure copyright headers are accurate and
-  follow these guidelines:
-  - **Edge only files**:
-```cpp
-// Copyright (C) Microsoft Corporation. All rights reserved.
-```
-  - **Unchanged upstream files**: Keep the existing Chromium copyright notice
-```cpp
-// Copyright $YEAR The Chromium Authors
-```
-  - **Modified upstream files**: Keep the existing Chromium copyright notice and
-    add the Microsoft copyright notice below it.
-  - **BSD license line** is required for Chromium and open-source files:
-```cpp
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
-```
-
-## Security Boundaries
-
-### CAN
-- Advise on coding style and file placement
-- Suggest where to place Edge-specific code changes
-
-### CANNOT
-- Modify upstream Chromium files outside of approved patterns
-- Create new divergence without justification
-
-### MUST CONFIRM
-- Adding new `#if BUILDFLAG(MICROSOFT_EDGE_BRANDING)` blocks to upstream files
-- Creating new `BUILD_edge.gni` overlay files
+- **Copyright headers and security boundaries**: See `${PLUGIN_TOOLS}/edge-style-copyright-security.md` for copyright header rules and security boundaries (load only when creating new files or reviewing permissions).

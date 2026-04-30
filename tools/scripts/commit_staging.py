@@ -45,18 +45,26 @@ def main() -> None:
     result['files'] = files_changed
     result['fix_summary'] = fix_summary
 
-    # 2. Check git diff (single call for both file list and stats)
+    # 2. Check git diff (single call for file list + stats)
     try:
-        diff_output = subprocess.check_output(
-            ['git', 'diff', '--name-only'], cwd=args.repo_root,
+        numstat_output = subprocess.check_output(
+            ['git', 'diff', '--numstat'], cwd=args.repo_root,
             text=True, stderr=subprocess.DEVNULL
         ).strip()
     except Exception:
-        diff_output = ''
+        numstat_output = ''
 
-    diff_files = diff_output.splitlines() if diff_output else []
+    diff_files = []
+    diff_lines = 0
+    if numstat_output:
+        for line in numstat_output.splitlines():
+            parts = line.split('\t')
+            if len(parts) >= 3:
+                if parts[0].isdigit() and parts[1].isdigit():
+                    diff_lines += int(parts[0]) + int(parts[1])
+                diff_files.append(parts[2])
 
-    if not diff_output:
+    if not numstat_output:
         result['status'] = 'no_changes'
         result['reason'] = 'no_uncommitted_changes'
         print(json.dumps(result))
@@ -117,21 +125,7 @@ def main() -> None:
     result['has_gn_files'] = bool(gn_files)
     result['files'] = actual_changed if actual_changed else files_changed
 
-    # 6. Compute diff stats for review routing (single call)
-    try:
-        diff_full = subprocess.check_output(
-            ['git', 'diff', '--stat', '--numstat'], cwd=args.repo_root,
-            text=True, stderr=subprocess.DEVNULL
-        ).strip()
-        # Count actual diff lines from numstat (additions + deletions)
-        diff_lines = 0
-        for line in diff_full.splitlines():
-            parts = line.split('\t')
-            if len(parts) >= 2 and parts[0].isdigit():
-                diff_lines += int(parts[0]) + int(parts[1])
-    except Exception:
-        diff_lines = 999  # assume large on error
-
+    # 6. Diff stats already computed in step 2 (single git diff --numstat call)
     result['diff_lines'] = diff_lines
     result['file_count'] = len(files_changed)
 

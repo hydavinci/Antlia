@@ -11,7 +11,11 @@ Issue: ${ISSUE_KEY} (${ISSUE_TYPE})
 Issue JSON path: ${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json
 User: ${USER_ALIAS} | Skip assignment: ${SKIP_ASSIGNMENT_CHECK}
 
+=== PRE-LOADED CONFIG ===
+${CONFIG_VARS}
+If non-empty: these env vars are already set by conductor — skip load_config.py in init.
+
 === WORKFLOW ===
-Follow SKILL.md (/antlia-investigator). Load ANTLIA_ISSUE_INVESTIGATION_SKILL in Step 1.
+Follow SKILL.md (/antlia-investigator). Load ANTLIA_ISSUE_INVESTIGATION_SKILL in Step 1b (skip if cache hit in Step 1).
 Write findings to ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json.
 Do not edit source files, commit, push, or modify state.json.

@@ -88,6 +88,14 @@ Run config loading and token fetching concurrently (saves 500-1500ms by overlapp
     eval $(cat "$CONFIG_TMP")
     rm -f "$CONFIG_TMP"
 
+**Export config vars for subagents:** After loading config, build a `CONFIG_VARS` block that will be injected into agent templates. This allows subagents to skip `load_config.py` entirely when spawned by conductor (saves ~500ms vpython3 cold start per subagent):
+
+```bash
+# Build CONFIG_VARS string for template substitution
+# Include all fixer-relevant config values loaded by load_config.py
+CONFIG_VARS="CONFIG_OUT_DIR=${CONFIG_OUT_DIR} MAX_ATTEMPTS=${MAX_ATTEMPTS} GN_MAX_ITERATIONS=${GN_MAX_ITERATIONS} FLAKY_RUNS=${FLAKY_RUNS} CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES}"
+```
+
 If either token is empty → `"AAD token fetch failed. Run az login."` and stop.
 If USER_ALIAS is empty → set `SKIP_ASSIGNMENT_CHECK = true`.
 

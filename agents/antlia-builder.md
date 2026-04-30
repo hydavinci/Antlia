@@ -11,6 +11,10 @@ Issue JSON path: ${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json
 
 Retry context path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json (read for reviewer_feedback and prior notes if attempt > 1)
 
+=== PRE-LOADED CONFIG ===
+${CONFIG_VARS}
+If non-empty: these env vars are already set by conductor — skip load_config.py in init.
+
 === BATCHED ISSUES ===
 ${BATCHED_ISSUES}
 If non-empty: fix first error → extract pattern → apply in bulk. Rebuild once to verify.
@@ -19,5 +23,5 @@ If non-empty: fix first error → extract pattern → apply in bulk. Rebuild onc
 Path: ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json
 
 === WORKFLOW ===
-Follow SKILL.md (/antlia-builder). Load EDGE_DOWNSTREAM_STYLE in Step 1.
+Follow SKILL.md (/antlia-builder). EDGE_DOWNSTREAM_STYLE loads lazily in Step 3 (Fix), not Step 1.
 Shell: fresh per Bash call; depot_tools available. Do not commit, push, or modify state.json.

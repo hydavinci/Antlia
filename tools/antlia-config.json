@@ -74,8 +74,8 @@
   "cache": {
     "semanticSearch": {
       "enabled": true,
-      "ttlMinutes": 240,
-      "description": "Cache semantic search results; key = hash(branch + error_category + file_path + symbol)"
+      "ttlMinutes": 480,
+      "description": "Cache semantic search results; key = hash(branch + error_category + file_path + symbol). 8h TTL — payload commits don't change during PR lifetime."
     },
     "fixKnowledge": {
       "enabled": true,
