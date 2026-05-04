@@ -33,7 +33,14 @@ After issue selection (or auto-selection), batch all selected pending issues by 
 
 Increment `cycle_count` in state (starts at 0). Set `session_start_time` on first cycle if not already set.
 
-**Progress header:** At the start of each dispatch cycle, print:
+**Progress header:** At the start of each dispatch cycle, print a compact or full header based on cycle count:
+
+Compact (every cycle):
+```
+[C${cycle_count} | ${ELAPSED}] ${INV_COUNT} inv · ${FIX_COUNT} fix · Q: ${QUEUE_SIZE}
+```
+
+Full (every 5th cycle, i.e. cycle_count % 5 == 0):
 ```
 [C${cycle_count} | ${ELAPSED}] ${PHASE} — ${INV_COUNT} inv · ${FIX_COUNT} fix · ${REV_COUNT} rev · Q: ${QUEUE_SIZE} · batches: ${BATCH_COUNT}
 ```

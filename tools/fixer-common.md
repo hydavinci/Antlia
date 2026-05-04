@@ -94,7 +94,8 @@ validate_paths_batch() {
 Build the JSON array from `files_changed` and call once:
 
 ```bash
-FILES_JSON=$(printf '%s\n' "${FILES_CHANGED[@]}" | vpython3 -c "import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))")
+# Build JSON array using pure bash (avoids an extra vpython3 cold start)
+FILES_JSON="[$(printf '"%s",' "${FILES_CHANGED[@]}" | sed 's/,$//')]"
 RESULT=$(validate_paths_batch "$FILES_JSON")
 if [ $? -ne 0 ]; then
   echo "Path validation failed: $RESULT"

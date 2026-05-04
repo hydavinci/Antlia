@@ -15,20 +15,18 @@ If this fails, tell the user: "Error: Not inside a git repository. Run this comm
 ```bash
 # Prefer environment variable if already set (e.g., by conductor)
 if [ -z "${PLUGIN_DIR}" ]; then
-  # Fast path: read from cache file
   CACHE_FILE="$HOME/.claude/.antlia_plugin_dir"
-  if [ -f "$CACHE_FILE" ] && [ -d "$(cat "$CACHE_FILE" 2>/dev/null)" ]; then
-    PLUGIN_DIR=$(cat "$CACHE_FILE")
-  else
-    # Slow path: find and cache for next time
+  PLUGIN_DIR=""
+  # Fast path: read cached path in one step
+  if [ -f "$CACHE_FILE" ]; then
+    PLUGIN_DIR=$(<"$CACHE_FILE")
+    [ -d "$PLUGIN_DIR" ] || PLUGIN_DIR=""
+  fi
+  # Slow path: find and cache for next time
+  if [ -z "$PLUGIN_DIR" ]; then
     PLUGIN_DIR=$(find ~/.claude/plugins/cache -type d -name "antlia" 2>/dev/null | head -1)
-    if [ -z "$PLUGIN_DIR" ]; then
-      PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
-    fi
-    if [ -n "$PLUGIN_DIR" ]; then
-      mkdir -p "$(dirname "$CACHE_FILE")" 2>/dev/null
-      echo "$PLUGIN_DIR" > "$CACHE_FILE" 2>/dev/null
-    fi
+    [ -z "$PLUGIN_DIR" ] && PLUGIN_DIR=$(find ~/.claude -type d -name "antlia" 2>/dev/null | head -1)
+    [ -n "$PLUGIN_DIR" ] && mkdir -p "$(dirname "$CACHE_FILE")" 2>/dev/null && echo "$PLUGIN_DIR" > "$CACHE_FILE" 2>/dev/null
   fi
 fi
 ```
@@ -51,20 +49,21 @@ Shared function to truncate long error output. Used when writing investigation/n
 ```bash
 # truncate_error_output <text> [max_head] [max_tail]
 # Keeps first max_head (default 50) + last max_tail (default 150) lines.
+# Uses awk for single-pass processing instead of multiple head/tail/wc calls.
 truncate_error_output() {
   local text="$1" max_head="${2:-50}" max_tail="${3:-150}"
-  local total=$(echo "$text" | wc -l)
   local threshold=$((max_head + max_tail))
-  if [ "$total" -gt "$threshold" ]; then
-    local omitted=$((total - max_head - max_tail))
-    echo "$text" | head -n "$max_head"
-    echo ""
-    echo "... [${omitted} lines truncated] ..."
-    echo ""
-    echo "$text" | tail -n "$max_tail"
-  else
-    echo "$text"
-  fi
+  echo "$text" | awk -v mh="$max_head" -v mt="$max_tail" -v th="$threshold" '
+    { lines[NR] = $0 }
+    END {
+      if (NR <= th) { for (i=1; i<=NR; i++) print lines[i]; next }
+      for (i=1; i<=mh; i++) print lines[i]
+      print ""
+      print "... [" (NR - mh - mt) " lines truncated] ..."
+      print ""
+      for (i=NR-mt+1; i<=NR; i++) print lines[i]
+    }
+  '
 }
 ```
 
@@ -144,12 +143,19 @@ c. Sync dependencies:
 If `${CONDUCTOR_MODE}` is `"true"`, skip sync entirely. Otherwise, check for upstream changes before syncing:
 
 ```bash
-# Fast check: skip sync if HEAD matches remote (saves 60-600s)
-git fetch origin ${BRANCH} --quiet 2>/dev/null
-if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/${BRANCH} 2>/dev/null)" ]; then
-  echo "No upstream changes, skipping gclient sync"
+# Fast check: compare local HEAD vs tracking ref BEFORE fetching (saves 2-5s network round-trip)
+LOCAL_HEAD=$(git rev-parse HEAD)
+TRACKING_REF=$(git rev-parse @{u} 2>/dev/null || echo "unknown")
+if [ "$LOCAL_HEAD" = "$TRACKING_REF" ]; then
+  echo "No upstream changes (local tracking up to date), skipping gclient sync"
 else
-  timeout 600 gclient sync -D
+  # Tracking ref differs or unknown — fetch to confirm
+  git fetch origin ${BRANCH} --quiet 2>/dev/null
+  if [ "$LOCAL_HEAD" = "$(git rev-parse origin/${BRANCH} 2>/dev/null)" ]; then
+    echo "No upstream changes, skipping gclient sync"
+  else
+    timeout 600 gclient sync -D
+  fi
 fi
 ```
 
@@ -161,16 +167,16 @@ Wait for full completion before proceeding.
 d. Resolve out dir:
 
 ```bash
-OUT_DIR=""
-if [ -f "${REPO_ROOT}/.github/.edge-agent-state" ]; then
+# Fast path: use conductor-provided config value first (no subprocess needed)
+OUT_DIR="${CONFIG_OUT_DIR:-}"
+
+# Fallback: parse from .edge-agent-state if config didn't provide it
+if [ -z "$OUT_DIR" ] && [ -f "${REPO_ROOT}/.github/.edge-agent-state" ]; then
   OUT_DIR=$(vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" < "${REPO_ROOT}/.github/.edge-agent-state" 2>/dev/null)
 fi
-```
 
-If `OUT_DIR` is empty, use `CONFIG_OUT_DIR` (loaded by `load_config.py` during init):
-
-```bash
-OUT_DIR=${CONFIG_OUT_DIR:-Release}
+# Default fallback
+OUT_DIR=${OUT_DIR:-Release}
 ```
 
 If still empty, run `autogn --list`, pick a config, and run `autogn <config>`.
