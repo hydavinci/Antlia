@@ -64,11 +64,16 @@ Then run the failing test using the binary you just built:
     MAX_ATTEMPTS=${MAX_ATTEMPTS:-3}
     if [ "${ATTEMPT_NUMBER}" -eq "${MAX_ATTEMPTS}" ]; then
       FLAKY_RUNS=${FLAKY_RUNS:-3}
+      # Run all flaky detection attempts in parallel (saves 40-60s for 20s tests)
+      for i in $(seq 1 $FLAKY_RUNS); do
+        (out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${TEST_NAME} > ${REPO_ROOT}/.antlia/flaky_run_${i}.log 2>&1; echo $? > ${REPO_ROOT}/.antlia/flaky_exit_${i}) &
+      done
+      wait
       PASS_COUNT=0; FAIL_COUNT=0
       for i in $(seq 1 $FLAKY_RUNS); do
-        out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${TEST_NAME}
-        if [ $? -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
+        if [ "$(cat ${REPO_ROOT}/.antlia/flaky_exit_${i})" -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
       done
+      rm -f ${REPO_ROOT}/.antlia/flaky_run_*.log ${REPO_ROOT}/.antlia/flaky_exit_*
 
       # Evaluate results INSIDE the conditional:
       # - All PASS → return "not_repro" (previous fix or upstream change resolved it)

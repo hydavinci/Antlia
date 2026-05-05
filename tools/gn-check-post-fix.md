@@ -33,9 +33,10 @@ for i in $(seq 1 ${GN_MAX_ITERATIONS:-5}); do
   GN_HASH=$(echo "$GN_OUTPUT" | sort | md5sum | cut -d' ' -f1)
   if echo "$GN_ERROR_HASHES" | grep -q "$GN_HASH"; then
     echo "GN check oscillating (same errors repeating). Stopping."
-    # Return failed with error sample for debugging
+    # Return failed with error sample for debugging (bash escaping, no vpython3)
     GN_SAMPLE=$(echo "$GN_OUTPUT" | head -10)
-    echo "{\"status\": \"failed\", \"reason\": \"gn_check_oscillating\", \"error_sample\": $(echo "$GN_SAMPLE" | vpython3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}"
+    GN_SAMPLE_ESC=$(printf '%s' "$GN_SAMPLE" | sed 's/\\/\\\\/g; s/"/\\"/g; s/$/\\n/' | tr -d '\n' | sed 's/\\n$//')
+    echo "{\"status\": \"failed\", \"reason\": \"gn_check_oscillating\", \"error_sample\": \"$GN_SAMPLE_ESC\"}"
     break
   fi
   GN_ERROR_HASHES="$GN_ERROR_HASHES $GN_HASH"
@@ -45,7 +46,8 @@ for i in $(seq 1 ${GN_MAX_ITERATIONS:-5}); do
 
   if [ $i -eq ${GN_MAX_ITERATIONS:-5} ]; then
     GN_SAMPLE=$(echo "$GN_OUTPUT" | head -10)
-    echo "{\"status\": \"failed\", \"reason\": \"gn_check_failed\", \"error_sample\": $(echo "$GN_SAMPLE" | vpython3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}"
+    GN_SAMPLE_ESC=$(printf '%s' "$GN_SAMPLE" | sed 's/\\/\\\\/g; s/"/\\"/g; s/$/\\n/' | tr -d '\n' | sed 's/\\n$//')
+    echo "{\"status\": \"failed\", \"reason\": \"gn_check_failed\", \"error_sample\": \"$GN_SAMPLE_ESC\"}"
   fi
 done
 ```

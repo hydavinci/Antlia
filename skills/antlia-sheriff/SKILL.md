@@ -93,7 +93,17 @@ Run config loading and token fetching concurrently (saves 500-1500ms by overlapp
 ```bash
 # Build CONFIG_VARS string for template substitution
 # Include all fixer-relevant config values loaded by load_config.py
-CONFIG_VARS="CONFIG_OUT_DIR=${CONFIG_OUT_DIR} MAX_ATTEMPTS=${MAX_ATTEMPTS} GN_MAX_ITERATIONS=${GN_MAX_ITERATIONS} FLAKY_RUNS=${FLAKY_RUNS} CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES}"
+# Also detect platform and stat flavor once for all subagents
+UNAME=$(uname -s)
+case "$UNAME" in
+  MINGW*|MSYS*|CYGWIN*) PLATFORM="windows" ;;
+  Darwin) PLATFORM="mac" ;;
+  *) PLATFORM="linux" ;;
+esac
+# Detect stat mtime flag (GNU vs BSD) once — avoids failed subprocess per cache check
+if stat --version 2>/dev/null | grep -q GNU; then STAT_MTIME_FLAG="-c %Y"; else STAT_MTIME_FLAG="-f %m"; fi
+
+CONFIG_VARS="CONFIG_OUT_DIR=${CONFIG_OUT_DIR} MAX_ATTEMPTS=${MAX_ATTEMPTS} GN_MAX_ITERATIONS=${GN_MAX_ITERATIONS} FLAKY_RUNS=${FLAKY_RUNS} CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES} PLATFORM=${PLATFORM} STAT_MTIME_FLAG=${STAT_MTIME_FLAG}"
 ```
 
 If either token is empty → `"AAD token fetch failed. Run az login."` and stop.

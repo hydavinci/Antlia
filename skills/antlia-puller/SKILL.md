@@ -77,12 +77,15 @@ wait
 Run the following vpython3 script (use unquoted PYEOF so the shell expands `${REPO_ROOT}` and `${PLUGIN_TOOLS}` before the heredoc):
 
 ```bash
-UNAME=$(uname -s)
-case "$UNAME" in
-  MINGW*|MSYS*|CYGWIN*) PLATFORM="windows" ;;
-  Darwin) PLATFORM="mac" ;;
-  *) PLATFORM="linux" ;;
-esac
+# Use cached PLATFORM from conductor if available, otherwise detect
+if [ -z "${PLATFORM}" ]; then
+  UNAME=$(uname -s)
+  case "$UNAME" in
+    MINGW*|MSYS*|CYGWIN*) PLATFORM="windows" ;;
+    Darwin) PLATFORM="mac" ;;
+    *) PLATFORM="linux" ;;
+  esac
+fi
 
 if [ -z "$PLATFORM" ]; then
   echo "error: platform detection failed"

@@ -69,21 +69,21 @@ Never modify BUILD.gn lines outside an `if (is_msedge_branded)` block or the ove
 After fixing, run **incremental** re-check on affected targets (parallel with output capture):
 
 ```bash
-# Incremental: check all affected targets in parallel, capture output to temp files
+# Incremental: check all affected targets in parallel, capture results in associative array
 ALL_CLEAN=true
+declare -A GN_TARGET_RESULTS
 for target in $AFFECTED_TARGETS; do
-  gn check out/${OUT_DIR} //$target > ${REPO_ROOT}/.antlia/gn_check_${target//\//_}.tmp 2>&1 &
+  GN_TARGET_RESULTS["$target"]=$(gn check out/${OUT_DIR} //$target 2>&1) &
 done
 wait
 
-# Check results from temp files
+# Check results from memory (no temp files needed)
 for target in $AFFECTED_TARGETS; do
-  TMPFILE=${REPO_ROOT}/.antlia/gn_check_${target//\//_}.tmp
-  if [ -s "$TMPFILE" ] && grep -q "ERROR" "$TMPFILE"; then
+  if [ -n "${GN_TARGET_RESULTS[$target]}" ] && echo "${GN_TARGET_RESULTS[$target]}" | grep -q "ERROR"; then
     ALL_CLEAN=false
+    GN_OUTPUT="${GN_TARGET_RESULTS[$target]}"
     break
   fi
-  rm -f "$TMPFILE"
 done
 
 # Final iteration: full check to catch any cross-target issues

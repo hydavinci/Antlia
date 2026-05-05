@@ -32,7 +32,7 @@ Parse the JSON result:
 
 ## Step 2: Build Verification
 
-**Culprit staleness check (optional):** If investigation file exists and contains `culprit_commits`, verify at least one culprit is still present in the branch: `git log --oneline -1 ${CULPRIT_HASH}`. If ALL culprits are missing (reverted upstream), print `⚠ Culprit commit ${HASH} was reverted — issue may have auto-resolved. Re-investigating...` and re-queue for investigation instead of committing.
+**Culprit staleness check (optional):** If investigation file exists and contains `culprit_commits`, batch-check all culprits in one git call: `printf '%s\n' "${CULPRIT_HASHES[@]}" | git cat-file --batch-check 2>/dev/null`. If ALL culprits return "missing", print `⚠ Culprit commits were reverted — issue may have auto-resolved. Re-investigating...` and re-queue for investigation instead of committing.
 
 For single-file fixes, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja`. For multi-file or test failures: run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` directly.
 

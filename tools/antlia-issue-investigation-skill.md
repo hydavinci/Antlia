@@ -87,7 +87,7 @@ CACHE_FILE="${CACHE_DIR}/${CACHE_KEY}.json"
 CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES:-240}
 CACHE_HIT=false
 if [ -f "$CACHE_FILE" ]; then
-  FILE_AGE_SEC=$(( $(date +%s) - $(stat -c %Y "$CACHE_FILE" 2>/dev/null || stat -f %m "$CACHE_FILE" 2>/dev/null || echo 0) ))
+  FILE_AGE_SEC=$(( $(date +%s) - $(stat ${STAT_MTIME_FLAG:--c %Y} "$CACHE_FILE" 2>/dev/null || stat -f %m "$CACHE_FILE" 2>/dev/null || echo 0) ))
   if [ $FILE_AGE_SEC -lt $((CACHE_TTL_MINUTES * 60)) ]; then
     CACHE_HIT=true
   fi
