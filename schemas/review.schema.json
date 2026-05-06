@@ -3,31 +3,36 @@
   "title": "Antlia Review Result",
   "type": "object",
   "required": ["verdict", "feedback", "confidence", "score", "grade", "risk_level", "dimensions"],
+  "additionalProperties": false,
   "properties": {
     "verdict": { "type": "string", "enum": ["approved", "rejected"] },
-    "feedback": { "type": "string", "description": "One or two sentences explaining the decision" },
+    "feedback": { "type": "string", "maxLength": 5000, "description": "One or two sentences explaining the decision" },
     "confidence": { "type": "string", "enum": ["high", "medium", "low"] },
     "score": { "type": "integer", "minimum": 0, "maximum": 100 },
     "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F"] },
     "must_fix": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": { "type": "string", "minLength": 1 },
+      "maxItems": 20,
       "description": "Issues that block approval"
     },
     "should_fix": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": { "type": "string", "minLength": 1 },
+      "maxItems": 20,
       "description": "Strongly recommended improvements"
     },
     "nits": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": { "type": "string", "minLength": 1 },
+      "maxItems": 20,
       "description": "Optional style or improvement suggestions"
     },
     "risk_level": { "type": "string", "enum": ["low", "medium", "high"] },
     "dimensions": {
       "type": "object",
       "required": ["fix_accuracy_correctness", "safety", "minimality", "readability_style", "build_platform"],
+      "additionalProperties": false,
       "properties": {
         "fix_accuracy_correctness": { "$ref": "#/$defs/dimension_result" },
         "safety": { "$ref": "#/$defs/dimension_result" },

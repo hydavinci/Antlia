@@ -34,11 +34,7 @@ Only load if needed:
 
 ## Step 2: Reproduce
 
-**If investigation findings are available** AND reproduced == true, skip reproduction — proceed to Step 3 (Fix). Use build-once optimization: check if the test binary is already up-to-date:
-
-    ninja -n -C out/${OUT_DIR} ${BUILD_TARGET} 2>&1 | tail -1
-
-If output contains "no work to do", the binary is current — skip build. Otherwise rebuild before running tests.
+**If investigation findings are available** AND reproduced == true, skip reproduction — proceed to Step 3 (Fix). Use **build-once optimization** per `${PLUGIN_TOOLS}/fixer-common.md` § Build-Once Optimization.
 
 **If the INVESTIGATION_BLOCK is empty**, reproduce the issue yourself:
 
@@ -84,11 +80,7 @@ Then run the failing test using the binary you just built:
 
 ## Step 3: Fix
 
-**Load EDGE_DOWNSTREAM_STYLE now** (deferred from Step 1):
-
-    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
-
-Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
+> **Follow `${PLUGIN_TOOLS}/fixer-common.md` § Lazy Style Loading** before applying fixes.
 
 Diagnose why the test fails. Common causes during a pump:
 - Upstream API rename: update the call site to use the new API name

@@ -24,6 +24,15 @@ Thumbs.db
 # Logs
 *.log
 
+# Python testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+
 # Environment files (tokens, secrets)
 .env
 .env.local

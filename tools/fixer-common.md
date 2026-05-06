@@ -76,6 +76,22 @@ If `FIX_KNOWLEDGE` is non-empty, use it as reference context: "Historical fix pa
 
 > **Follow `${PLUGIN_TOOLS}/gn-check-post-fix.md`** for the complete GN check post-fix validation workflow (oscillation detection, incremental checks, max iterations). Skip if no `.gn`/`.gni` files were changed.
 
+## Build-Once Optimization
+
+When investigation findings confirm the issue is reproduced (`INVESTIGATION_BLOCK` contains `reproduced: true`), check if the binary is already current before rebuilding:
+
+    ninja -n -C out/${OUT_DIR} ${BUILD_TARGET} 2>&1 | tail -1
+
+If output contains "no work to do", the binary is up-to-date — skip build. Otherwise rebuild before applying fix or running tests.
+
+## Lazy Style Loading (Step 3 preamble)
+
+Load `EDGE_DOWNSTREAM_STYLE` only when proceeding to fix (not on `not_repro` early exit):
+
+    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
+
+Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
+
 ## Path Safety Validation
 
 Use batch validation to check all file paths in one vpython3 call (avoids per-file cold start):
@@ -199,3 +215,12 @@ Do not commit. Do not push. Do not modify state.json. Only fix the code and writ
 
 - **CAN**: Read/edit source files, run builds/tests, write `.antlia/notes/*.json`
 - **CANNOT**: Commit, push, modify `.antlia/state.json`, delete files outside `.antlia/`
+
+## Definition: Minimal Fix
+
+A "minimal fix" means:
+- Only touch files directly related to the error
+- Prefer API updates (e.g. rename, add parameter) over refactors
+- Do not fix unrelated issues in the same file
+- Do not reformat code beyond what's needed for the fix
+- Prefer the smallest diff that resolves the build/test error

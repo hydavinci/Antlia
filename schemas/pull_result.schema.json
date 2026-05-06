@@ -5,14 +5,14 @@
   "required": ["platform", "build_breaks", "test_failures", "fetched_at"],
   "properties": {
     "platform": { "type": "string", "enum": ["windows", "mac", "linux", "android", "ios"] },
-    "fetched_at": { "type": "string", "format": "date-time", "description": "ISO timestamp when data was fetched from PumpUI" },
+    "fetched_at": { "type": "string", "format": "date-time", "description": "ISO 8601 with timezone, e.g. 2026-05-06T10:30:00Z" },
     "build_breaks": {
       "type": "array",
       "items": {
         "type": "object",
         "required": ["uniqueLookup", "description", "pipeline_group", "platform_match"],
         "properties": {
-          "uniqueLookup": { "type": "string" },
+          "uniqueLookup": { "type": "string", "minLength": 1 },
           "description": { "type": "string" },
           "buildId": { "type": "string" },
           "pipeline_group": { "type": "string" },
@@ -22,7 +22,11 @@
             "properties": {
               "target": { "type": "string", "description": "Path-like target from uniqueLookup" },
               "error": { "type": "string", "description": "Short error category from description" },
-              "error_category": { "type": "string", "description": "Classified error category (e.g. type_conversion, missing_include, unknown)" }
+              "error_category": {
+                "type": "string",
+                "enum": ["type_conversion", "missing_include", "undefined_reference", "link_error", "format_check", "source_scan", "redefinition", "static_assert", "incomplete_type", "ambiguous", "assertion_failure", "null_pointer", "timeout_failure", "policy_test", "gn_dependency", "unknown"],
+                "description": "Classified error category"
+              }
             }
           },
           "raw": { "type": "object" }

@@ -1,4 +1,28 @@
-# GN Check Post-Fix Validation
+# GN Check — Fix & Post-Fix Validation
+
+## Quick Reference
+
+Fixes GN dependency check errors. Use when asked to "fix gn check", "fix dependency errors", or "gn check fails".
+
+### Prerequisites
+
+- **Out dir**: `${OUT_DIR}` must be resolved.
+
+### Basic Workflow
+
+1. Run `gn check out/${OUT_DIR}`
+2. For each error, locate the target's BUILD.gn and add the missing `deps` entry
+3. Re-run `gn check` until no errors
+
+### Security Boundaries
+
+- **CAN**: Run `gn check` to identify dependency errors; add missing `deps` entries to BUILD.gn files
+- **CANNOT**: Remove existing dependencies without confirmation; modify files outside the current repository
+- **MUST CONFIRM**: Changes to upstream Chromium BUILD.gn files (prefer overlay files)
+
+---
+
+## Post-Fix Validation Loop
 
 **Skip this step** if none of the files changed are `BUILD.gn`, `BUILD_edge.gni`, or other `.gn`/`.gni` files.
 

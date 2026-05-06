@@ -38,11 +38,7 @@ Wiki files are optional runtime knowledge bases placed by the user.
 
 ## Step 2: Reproduce
 
-**If investigation findings are available** (INVESTIGATION_BLOCK contains a reproduced investigation), skip reproduction — proceed to Step 3 (Fix). Use build-once optimization: check if the build target is already up-to-date:
-
-    ninja -n -C out/${OUT_DIR} ${BUILD_TARGET} 2>&1 | tail -1
-
-If output contains "no work to do", the binary is current — skip build. Otherwise rebuild before applying fix.
+**If investigation findings are available** (INVESTIGATION_BLOCK contains a reproduced investigation), skip reproduction — proceed to Step 3 (Fix). Use **build-once optimization** per `${PLUGIN_TOOLS}/fixer-common.md` § Build-Once Optimization.
 
 **If the INVESTIGATION_BLOCK is empty**, reproduce the issue yourself:
 
@@ -65,11 +61,7 @@ For all other build breaks:
 
 ## Step 3: Fix
 
-**Load EDGE_DOWNSTREAM_STYLE now** (deferred from Step 1):
-
-    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
-
-Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
+> **Follow `${PLUGIN_TOOLS}/fixer-common.md` § Lazy Style Loading** before applying fixes.
 
 Diagnose the root cause. Apply a minimal fix. Build again to confirm the error is resolved.
 

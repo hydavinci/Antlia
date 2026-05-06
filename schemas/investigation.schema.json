@@ -3,21 +3,23 @@
   "title": "Antlia Investigation Findings",
   "type": "object",
   "required": ["issue_key", "issue_slug", "reproduced"],
+  "additionalProperties": false,
   "properties": {
-    "issue_key": { "type": "string" },
-    "issue_slug": { "type": "string" },
+    "issue_key": { "type": "string", "minLength": 1 },
+    "issue_slug": { "type": "string", "minLength": 1, "pattern": "^[a-zA-Z0-9_.-]+$" },
     "issue_type": { "type": "string", "enum": ["build_break", "test_failure"] },
     "reproduced": { "type": "boolean" },
     "build_target": { "type": "string" },
     "test_name": { "type": "string", "description": "Fully qualified test name for test failures (e.g. SuiteName.TestCase)" },
-    "error_output": { "type": "string" },
-    "root_cause_summary": { "type": "string" },
+    "error_output": { "type": "string", "maxLength": 50000 },
+    "root_cause_summary": { "type": "string", "maxLength": 5000 },
     "culprit_commits": {
       "type": "array",
+      "maxItems": 20,
       "items": {
         "type": "object",
         "properties": {
-          "hash": { "type": "string" },
+          "hash": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
           "author": { "type": "string" },
           "message": { "type": "string" },
           "relevance": { "type": "string" }
@@ -25,8 +27,8 @@
         "required": ["hash", "message"]
       }
     },
-    "affected_files": { "type": "array", "items": { "type": "string" }, "description": "Files mentioned in error or modified by culprit commits" },
-    "suggested_fix_direction": { "type": "string" },
+    "affected_files": { "type": "array", "items": { "type": "string" }, "maxItems": 50, "description": "Files mentioned in error or modified by culprit commits" },
+    "suggested_fix_direction": { "type": "string", "maxLength": 5000 },
     "affected_code_snippets": {
       "type": "array",
       "maxItems": 5,
@@ -44,13 +46,18 @@
     },
     "upstream_diff_summary": {
       "type": "string",
+      "maxLength": 20000,
       "description": "Key parts of the upstream commit diff that caused the break, max 100 lines. Helps Builder understand the API change without running git log."
     },
     "batch_id": { "type": "string", "description": "Batch key (obj_target::error_category) if investigating on behalf of a batch" },
-    "batch_members": { "type": "array", "items": { "type": "string" }, "description": "Issue keys of all batch members" },
-    "batch_fix_pattern": { "type": "string", "description": "Fix pattern applicable to all batch members" },
+    "batch_members": { "type": "array", "items": { "type": "string" }, "maxItems": 50, "description": "Issue keys of all batch members" },
+    "batch_fix_pattern": { "type": "string", "maxLength": 5000, "description": "Fix pattern applicable to all batch members" },
     "flaky": { "type": "boolean", "description": "True if test showed intermittent pass/fail behavior" },
     "flaky_pass_rate": { "type": "string", "pattern": "^[0-9]{1,3}/[0-9]{1,3}$", "description": "Pass rate during flaky detection, e.g. 1/3 or 2/5" },
-    "error_category": { "type": "string", "description": "Classified error category from pull_result (e.g. type_conversion, missing_include)" }
+    "error_category": {
+      "type": "string",
+      "enum": ["type_conversion", "missing_include", "undefined_reference", "link_error", "format_check", "source_scan", "redefinition", "static_assert", "incomplete_type", "ambiguous", "assertion_failure", "null_pointer", "timeout_failure", "policy_test", "gn_dependency", "unknown"],
+      "description": "Classified error category from pull_result"
+    }
   }
 }

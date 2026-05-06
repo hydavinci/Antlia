@@ -19,6 +19,16 @@ import subprocess
 import sys
 import time
 
+# Ensure sibling modules are importable
+sys.path.insert(0, os.path.dirname(__file__))
+from path_utils import validate_file_paths, load_path_config, sanitize_slug
+from file_lock import FileLock
+from error_category import resolve_error_category
+
+# Constants
+MAX_KB_PATTERNS = 50
+ERROR_SAMPLE_MAX_LEN = 100
+
 
 def main() -> None:
     """Validate paths, check diff, compute stats, and determine commit readiness."""
@@ -36,6 +46,13 @@ def main() -> None:
     args = parser.parse_args()
 
     result = {'status': 'failed', 'files': [], 'fix_summary': '', 'reason': ''}
+
+    # Validate slug safety
+    slug_ok, slug_err = sanitize_slug(args.issue_slug)
+    if not slug_ok:
+        result['reason'] = f'invalid_slug: {slug_err}'
+        print(json.dumps(result))
+        return
 
     # 1. Read notes
     notes_path = os.path.join(args.repo_root, '.antlia', 'notes', f'{args.issue_slug}.json')
@@ -58,7 +75,8 @@ def main() -> None:
             ['git', 'diff', '--numstat'], cwd=args.repo_root,
             text=True, stderr=subprocess.DEVNULL
         ).strip()
-    except Exception:
+    except Exception as e:
+        print(f'Warning: git diff failed: {e}', file=sys.stderr)
         numstat_output = ''
 
     diff_files = []
@@ -84,47 +102,14 @@ def main() -> None:
     except Exception:
         config = {}
 
-    allowed_ext = config.get('fixer', {}).get('allowedFileExtensions', [])
-    blocked_patterns = config.get('fixer', {}).get('blockedFilePatterns', [])
+    allowed_ext, blocked_patterns = load_path_config(config)
 
     # 4. Path safety validation (authoritative — final gate before commit)
-    # Note: Builder/Tester also has a bash pre-check (validate_path_safety in common-init).
-    # This Python version is the definitive validation; both must stay in sync.
-    for f in files_changed:
-        full_path = os.path.join(args.repo_root, f)
-
-        # Resolve and check repo boundary
-        try:
-            real_path = os.path.realpath(full_path)
-        except Exception:
-            real_path = full_path
-
-        repo_real = os.path.realpath(args.repo_root)
-        if not (real_path == repo_real or real_path.startswith(repo_real + os.sep)):
-            result['reason'] = f'path_violation: {f} outside repo root'
-            print(json.dumps(result))
-            return
-
-        # Reject symlinks
-        if os.path.islink(full_path):
-            result['reason'] = f'path_violation: {f} is a symlink'
-            print(json.dumps(result))
-            return
-
-        # Extension whitelist
-        _, ext = os.path.splitext(f)
-        if ext and allowed_ext and ext not in allowed_ext:
-            result['reason'] = f'disallowed_file_type: {ext}'
-            print(json.dumps(result))
-            return
-
-        # Blocked patterns
-        basename = os.path.basename(f)
-        for pattern in blocked_patterns:
-            if pattern in basename:
-                result['reason'] = f'blocked_pattern: {pattern} in {f}'
-                print(json.dumps(result))
-                return
+    ok, err = validate_file_paths(files_changed, args.repo_root, allowed_ext, blocked_patterns)
+    if not ok:
+        result['reason'] = err
+        print(json.dumps(result))
+        return
 
     # 5. Check for GN files — reuse diff_files from step 2 for actual changes
     actual_changed = diff_files if diff_files else files_changed
@@ -136,19 +121,9 @@ def main() -> None:
     result['diff_lines'] = diff_lines
     result['file_count'] = len(files_changed)
 
-    # 7. Read error_category: prefer CLI arg, fall back to pull_result.json
-    error_category = args.error_category if args.error_category else 'unknown'
-    if not args.error_category:
-        try:
-            pr_path = os.path.join(args.repo_root, '.antlia', 'pull_result.json')
-            with open(pr_path) as f:
-                pr = json.load(f)
-            for item in pr.get('build_breaks', []) + pr.get('test_failures', []):
-                if item.get('uniqueLookup', '').lower() == args.issue_key.lower():
-                    error_category = item.get('build_target_hint', {}).get('error_category', 'unknown')
-                    break
-        except Exception:
-            pass
+    # 7. Resolve error_category
+    pr_path = os.path.join(args.repo_root, '.antlia', 'pull_result.json')
+    error_category = resolve_error_category(args.issue_key, pr_path, args.error_category)
     result['error_category'] = error_category
 
     result['status'] = 'ready'
@@ -156,75 +131,58 @@ def main() -> None:
 
     # Optional: update fix knowledge base in-process (saves ~500ms vpython3 cold start)
     if args.update_knowledge:
-        try:
-            kb_path = os.path.join(args.repo_root, '.antlia', 'cache', 'fix_knowledge.json')
-            lock_path = kb_path + '.lock'
+        _update_knowledge(args, notes, files_changed, fix_summary, error_category)
 
-            # Acquire simple file lock
-            deadline = time.time() + 10.0
-            locked = False
-            while time.time() < deadline:
-                try:
-                    fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                    os.write(fd, str(os.getpid()).encode())
-                    os.close(fd)
-                    locked = True
-                    break
-                except FileExistsError:
-                    try:
-                        if time.time() - os.path.getmtime(lock_path) > 60:
-                            os.remove(lock_path)
-                            continue
-                    except OSError:
-                        pass
-                    time.sleep(0.2)
 
-            if locked:
+def _update_knowledge(args, notes, files_changed, fix_summary, error_category):
+    """Update fix_knowledge.json with the successful fix pattern."""
+    try:
+        kb_path = os.path.join(args.repo_root, '.antlia', 'cache', 'fix_knowledge.json')
+
+        with FileLock(kb_path) as locked:
+            if not locked:
+                print('Warning: Could not acquire lock for fix_knowledge.json', file=sys.stderr)
+                return
+
+            kb = {'patterns': []}
+            if os.path.exists(kb_path):
                 try:
+                    with open(kb_path) as f:
+                        kb = json.load(f)
+                except Exception:
                     kb = {'patterns': []}
-                    if os.path.exists(kb_path):
-                        try:
-                            with open(kb_path) as f:
-                                kb = json.load(f)
-                        except Exception:
-                            kb = {'patterns': []}
 
-                    # Deduplicate: same error_category + fix_summary → increment
-                    merged = False
-                    for p in kb['patterns']:
-                        if (p.get('error_category') == error_category and
-                                p.get('fix_summary') == fix_summary):
-                            p['success_count'] = p.get('success_count', 1) + 1
-                            p['last_used'] = time.time()
-                            new_sample = (notes.get('error_output', '') or '')[:100]
-                            if len(new_sample) > len(p.get('error_sample', '')):
-                                p['error_sample'] = new_sample
-                            merged = True
-                            break
+            # Deduplicate: same error_category + fix_summary -> increment
+            merged = False
+            for p in kb['patterns']:
+                if (p.get('error_category') == error_category and
+                        p.get('fix_summary') == fix_summary):
+                    p['success_count'] = p.get('success_count', 1) + 1
+                    p['last_used'] = time.time()
+                    new_sample = (notes.get('error_output', '') or '')[:ERROR_SAMPLE_MAX_LEN]
+                    if len(new_sample) > len(p.get('error_sample', '')):
+                        p['error_sample'] = new_sample
+                    merged = True
+                    break
 
-                    if not merged:
-                        kb['patterns'].append({
-                            'error_category': error_category,
-                            'error_sample': (notes.get('error_output', '') or '')[:100],
-                            'fix_summary': fix_summary,
-                            'files_changed': files_changed,
-                            'approach': notes.get('approach', ''),
-                            'success_count': 1,
-                        })
+            if not merged:
+                kb['patterns'].append({
+                    'error_category': error_category,
+                    'error_sample': (notes.get('error_output', '') or '')[:ERROR_SAMPLE_MAX_LEN],
+                    'fix_summary': fix_summary,
+                    'files_changed': files_changed,
+                    'approach': notes.get('approach', ''),
+                    'success_count': 1,
+                })
 
-                    kb['patterns'].sort(key=lambda x: x.get('success_count', 0), reverse=True)
-                    kb['patterns'] = kb['patterns'][:50]
+            kb['patterns'].sort(key=lambda x: x.get('success_count', 0), reverse=True)
+            kb['patterns'] = kb['patterns'][:MAX_KB_PATTERNS]
 
-                    os.makedirs(os.path.dirname(kb_path), exist_ok=True)
-                    with open(kb_path, 'w') as f:
-                        json.dump(kb, f, indent=2)
-                finally:
-                    try:
-                        os.remove(lock_path)
-                    except OSError:
-                        pass
-        except Exception as e:
-            print(f'# fix_knowledge update skipped: {e}', file=sys.stderr)
+            os.makedirs(os.path.dirname(kb_path), exist_ok=True)
+            with open(kb_path, 'w') as f:
+                json.dump(kb, f, indent=2)
+    except Exception as e:
+        print(f'# fix_knowledge update skipped: {e}', file=sys.stderr)
 
 
 if __name__ == '__main__':

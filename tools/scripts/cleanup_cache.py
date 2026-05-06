@@ -13,6 +13,9 @@ import os
 import time
 from typing import Dict, List, Tuple
 
+# Constants
+SECONDS_PER_DAY = 86400
+
 
 def cleanup_semantic_cache(cache_dir: str, ttl_minutes: int, quota_mb: int) -> None:
     """Evict expired entries and enforce disk quota for semantic search cache."""
@@ -67,7 +70,7 @@ def cleanup_fix_knowledge(kb_path: str, max_patterns: int, max_age_days: int = 3
         return
 
     now = time.time()
-    cutoff = now - (max_age_days * 86400)
+    cutoff = now - (max_age_days * SECONDS_PER_DAY)
     original_count = len(patterns)
 
     # Remove entries older than max_age_days (by last_used or created timestamp)

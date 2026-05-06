@@ -26,9 +26,9 @@ The following variables must already be set by the caller's config loading (e.g.
 If any are missing, use defaults:
 
 ```bash
-RETRY_MAX_ATTEMPTS=${RETRY_MAX_ATTEMPTS:-5}
+RETRY_MAX_ATTEMPTS=${RETRY_MAX_ATTEMPTS:-10}
 RETRY_TOTAL_TIMEOUT=${RETRY_TOTAL_TIMEOUT:-60}
-RETRY_TIMEOUT_PER=${RETRY_TIMEOUT_PER:-15}
+RETRY_TIMEOUT_PER=${RETRY_TIMEOUT_PER:-10}
 RETRY_MAX_DELAY=${RETRY_MAX_DELAY:-16}
 PUMPUI_BASE=${PUMPUI_BASE:-https://pumpui.azurewebsites.net}
 ```

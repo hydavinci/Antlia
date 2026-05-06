@@ -104,8 +104,14 @@ def main() -> None:
     for var_name, path in PROFILES[args.profile]:
         value = resolve(config, path)
         if value is not None:
+            str_value = str(value)
+            # Reject values with control characters (newlines, null bytes, etc.)
+            if any(c in str_value for c in ('\n', '\r', '\0', '\x1b')):
+                print(f'echo "ERROR: Config value {var_name} contains control characters"',
+                      file=sys.stdout)
+                sys.exit(1)
             # Shell-safe: quote the value
-            safe_value = str(value).replace("'", "'\\''")
+            safe_value = str_value.replace("'", "'\\''")
             print(f"{var_name}='{safe_value}'")
 
     # Always export OUT_DIR default

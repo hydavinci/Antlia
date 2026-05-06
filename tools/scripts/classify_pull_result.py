@@ -98,13 +98,13 @@ def main() -> None:
 
     # Load raw API responses
     try:
-        with open(args.repo_root + '/.antlia/bb_items.json') as f:
+        with open(os.path.join(args.repo_root, '.antlia', 'bb_items.json')) as f:
             bb_raw = json.load(f)
     except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
         print('error: failed to parse build-break response: ' + str(e))
         sys.exit(1)
     try:
-        with open(args.repo_root + '/.antlia/tf_items.json') as f:
+        with open(os.path.join(args.repo_root, '.antlia', 'tf_items.json')) as f:
             tf_raw = json.load(f)
     except (json.JSONDecodeError, FileNotFoundError, OSError) as e:
         print('error: failed to parse test-failure response: ' + str(e))
@@ -122,7 +122,7 @@ def main() -> None:
 
     # Load pipeline definition map
     try:
-        with open(args.plugin_tools + '/pipeline-definition-map.json') as f:
+        with open(os.path.join(args.plugin_tools, 'pipeline-definition-map.json')) as f:
             def_map_raw = json.load(f)
         def_map = {}
         for group_name, group_data in def_map_raw.get('filterGroups', {}).items():
@@ -142,13 +142,14 @@ def main() -> None:
     build_id_to_def = {}
 
     # Load cached definitions (permanent — buildId→definitionId is immutable)
-    cache_path = args.repo_root + '/.antlia/cache/ado_definitions.json'
+    cache_path = os.path.join(args.repo_root, '.antlia', 'cache', 'ado_definitions.json')
     cached_defs = {}
     try:
         if os.path.exists(cache_path):
             with open(cache_path) as f:
                 cached_defs = json.load(f)
-    except Exception:
+    except Exception as e:
+        print(f'Warning: Failed to load definition cache: {e}', file=sys.stderr)
         cached_defs = {}
 
     # Separate cached vs uncached build IDs
@@ -183,12 +184,12 @@ def main() -> None:
             os.makedirs(os.path.dirname(cache_path), exist_ok=True)
             with open(cache_path, 'w') as f:
                 json.dump(cached_defs, f)
-        except Exception:
-            pass  # Cache write failure is non-fatal
+        except Exception as e:
+            print(f'Warning: Cache write failed: {e}', file=sys.stderr)
 
     # Load error classification categories from config
     try:
-        with open(args.plugin_tools + '/antlia-config.json') as f:
+        with open(os.path.join(args.plugin_tools, 'antlia-config.json')) as f:
             _cfg = json.load(f)
         error_categories = _cfg.get('errorClassification', {}).get('categories', {})
     except Exception as e:
@@ -228,7 +229,7 @@ def main() -> None:
     if not result['build_breaks'] and not result['test_failures']:
         print('No failures found', file=sys.stderr)
 
-    out_path = args.repo_root + '/.antlia/pull_result.json'
+    out_path = os.path.join(args.repo_root, '.antlia', 'pull_result.json')
     with open(out_path, 'w') as f:
         json.dump(result, f, indent=2)
 

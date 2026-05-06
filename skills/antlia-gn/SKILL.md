@@ -29,7 +29,7 @@ If `--out-dir` was provided, use it. Otherwise resolve OUT_DIR per common-init.
 Read the following files and store in memory:
 
     EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
-    GNCHECK_SKILL         = contents of ${PLUGIN_TOOLS}/gncheck-skill.md
+    GNCHECK_SKILL         = contents of ${PLUGIN_TOOLS}/gn-check-post-fix.md
     BUILD_GN_EDGE_WIKI    = contents of ${PLUGIN_TOOLS}/build-gn-edge-wiki.md
 
 Follow the coding standards in EDGE_DOWNSTREAM_STYLE, GN error fixing methodology in GNCHECK_SKILL, and BUILD.gn overlay patterns in BUILD_GN_EDGE_WIKI.

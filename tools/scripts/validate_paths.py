@@ -13,6 +13,10 @@ import os
 import sys
 from typing import List
 
+# Ensure sibling modules are importable
+sys.path.insert(0, os.path.dirname(__file__))
+from path_utils import validate_file_paths, load_path_config
+
 
 def main() -> None:
     """Validate all file paths against repo boundary, symlink, extension, and pattern rules."""
@@ -40,56 +44,15 @@ def main() -> None:
     except Exception:
         config = {}
 
-    allowed_ext = config.get('fixer', {}).get('allowedFileExtensions', [])
-    blocked_patterns = config.get('fixer', {}).get('blockedFilePatterns', [])
-    repo_real = os.path.realpath(args.repo_root)
+    allowed_ext, blocked_patterns = load_path_config(config)
+    ok, err = validate_file_paths(files, args.repo_root, allowed_ext, blocked_patterns)
 
-    for file_path in files:
-        if not file_path:
-            msg = 'PATH_VIOLATION: empty file path'
-            print(msg, file=sys.stderr)
-            print(msg)
-            sys.exit(1)
-
-        full_path = os.path.join(args.repo_root, file_path)
-
-        # Resolve and check repo boundary
-        try:
-            real_path = os.path.realpath(full_path)
-        except Exception:
-            real_path = full_path
-
-        if not (real_path == repo_real or real_path.startswith(repo_real + os.sep)):
-            msg = f'PATH_VIOLATION: {file_path} is outside repo root'
-            print(msg, file=sys.stderr)
-            print(msg)
-            sys.exit(1)
-
-        # Reject symlinks
-        if os.path.islink(full_path):
-            msg = f'PATH_VIOLATION: {file_path} is a symlink'
-            print(msg, file=sys.stderr)
-            print(msg)
-            sys.exit(1)
-
-        # Extension whitelist
-        _, ext = os.path.splitext(file_path)
-        if ext and allowed_ext and ext not in allowed_ext:
-            msg = f'BLOCKED_EXT: {ext}'
-            print(msg, file=sys.stderr)
-            print(msg)
-            sys.exit(1)
-
-        # Blocked patterns
-        basename = os.path.basename(file_path)
-        for pattern in blocked_patterns:
-            if pattern in basename:
-                msg = f'BLOCKED_PATTERN: {pattern} in {file_path}'
-                print(msg, file=sys.stderr)
-                print(msg)
-                sys.exit(1)
-
-    print('ok')
+    if ok:
+        print('ok')
+    else:
+        print(err, file=sys.stderr)
+        print(err)
+        sys.exit(1)
 
 
 if __name__ == '__main__':

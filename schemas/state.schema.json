@@ -4,15 +4,15 @@
   "type": "object",
   "required": ["pr_id", "branch", "phase", "last_poll", "parallel", "orchestrator", "issues"],
   "properties": {
-    "pr_id": { "type": "integer", "description": "Azure DevOps Pull Request ID" },
-    "branch": { "type": "string", "description": "Git branch name" },
-    "phase": { "type": "string", "enum": ["gn_check", "build_break", "test_failure"], "description": "Phase order: gn_check → build_break → test_failure" },
-    "last_poll": { "type": "string", "format": "date-time" },
-    "last_sync_at": { "type": ["string", "null"], "format": "date-time", "description": "Timestamp of last git pull --rebase + gclient sync" },
-    "token_fetched_at": { "type": ["string", "null"], "format": "date-time", "description": "Updated on every token fetch/refresh" },
+    "pr_id": { "type": "integer", "minimum": 1, "description": "Azure DevOps Pull Request ID" },
+    "branch": { "type": "string", "minLength": 1, "description": "Git branch name" },
+    "phase": { "type": "string", "enum": ["gn_check", "build_break", "test_failure"], "description": "Phase order: gn_check -> build_break -> test_failure" },
+    "last_poll": { "type": "string", "format": "date-time", "description": "ISO 8601 with timezone, e.g. 2026-05-06T10:30:00Z" },
+    "last_sync_at": { "type": ["string", "null"], "format": "date-time", "description": "Timestamp of last git pull --rebase + gclient sync (ISO 8601 with timezone)" },
+    "token_fetched_at": { "type": ["string", "null"], "format": "date-time", "description": "Updated on every token fetch/refresh (ISO 8601 with timezone)" },
     "gn_check_passed": { "type": "boolean" },
     "cycle_count": { "type": "integer", "minimum": 0, "description": "Number of dispatch cycles completed" },
-    "session_start_time": { "type": ["string", "null"], "format": "date-time", "description": "When the sheriff session started" },
+    "session_start_time": { "type": ["string", "null"], "format": "date-time", "description": "When the sheriff session started (ISO 8601 with timezone)" },
     "parallel": { "type": "integer", "minimum": 1, "maximum": 10 },
     "puller_consecutive_failures": { "type": "integer", "minimum": 0, "maximum": 20, "default": 0, "description": "Consecutive Puller failures for circuit breaker. Reset to 0 on success." },
     "orchestrator": {
@@ -29,12 +29,13 @@
               "status": { "type": "string", "enum": ["idle", "busy"] },
               "agent_type": { "type": ["string", "null"], "enum": ["investigator", "builder", "tester", "gn", null] },
               "issue_key": { "type": ["string", "null"] },
-              "start_time": { "type": ["string", "null"], "format": "date-time", "description": "When the agent was spawned. Used for timeout detection on unresponsive agents." }
+              "start_time": { "type": ["string", "null"], "format": "date-time", "description": "When the agent was spawned (ISO 8601). Used for timeout detection." }
             }
           }
         },
         "fix_queue": {
           "type": "array",
+          "maxItems": 200,
           "items": { "type": "string", "description": "Issue keys (uniqueLookup) awaiting fix" }
         },
         "active_fixers": {
@@ -47,6 +48,7 @@
         },
         "active_reviewers": {
           "type": "array",
+          "maxItems": 20,
           "items": { "type": "string", "description": "Issue keys currently being reviewed" }
         },
         "fixes_since_last_gn_check": { "type": "integer", "minimum": 0, "description": "Counter tracking commits since last gn check" },
@@ -58,7 +60,7 @@
         "file_locks": {
           "type": "object",
           "additionalProperties": { "type": "string" },
-          "description": "Map of file_path → issue_key for files being actively modified by busy agents. Prevents parallel file conflicts."
+          "description": "Map of file_path -> issue_key for files being actively modified by busy agents. Prevents parallel file conflicts."
         }
       }
     },
@@ -71,7 +73,7 @@
           "status": {
             "type": "string",
             "enum": ["pending", "in_progress", "fixed", "not_repro", "blocked", "skipped", "skip-already-assigned", "api-error", "flaky"],
-            "description": "Lifecycle: pending → in_progress → fixed|not_repro|blocked|skipped|flaky"
+            "description": "Lifecycle: pending -> in_progress -> fixed|not_repro|blocked|skipped|flaky"
           },
           "issue_type": { "type": "string", "enum": ["build_break", "test_failure"] },
           "pipeline_group": { "type": "string", "description": "Values come from pipeline-definition-map.json; not constrained to a fixed set" },
@@ -82,7 +84,11 @@
           "review_skipped": { "type": "boolean", "description": "True when independent review was bypassed per reviewBypass config" },
           "review_skip_reason": { "type": ["string", "null"], "description": "Why review was skipped (e.g. format_check, auto_small_diff)" },
           "verification_failed": { "type": "boolean", "description": "Set when pre-commit build verification failed" },
-          "error_category": { "type": "string", "description": "Classified error category from puller" },
+          "error_category": {
+            "type": "string",
+            "enum": ["type_conversion", "missing_include", "undefined_reference", "link_error", "format_check", "source_scan", "redefinition", "static_assert", "incomplete_type", "ambiguous", "assertion_failure", "null_pointer", "timeout_failure", "policy_test", "gn_dependency", "unknown"],
+            "description": "Classified error category from puller"
+          },
           "batch_id": { "type": ["string", "null"], "description": "Batch key (obj_target::error_category)" }
         }
       }
@@ -95,7 +101,10 @@
         "properties": {
           "representative": { "type": "string", "description": "Issue key of the batch representative" },
           "members": { "type": "array", "items": { "type": "string" } },
-          "error_category": { "type": "string" },
+          "error_category": {
+            "type": "string",
+            "enum": ["type_conversion", "missing_include", "undefined_reference", "link_error", "format_check", "source_scan", "redefinition", "static_assert", "incomplete_type", "ambiguous", "assertion_failure", "null_pointer", "timeout_failure", "policy_test", "gn_dependency", "unknown"]
+          },
           "obj_target": { "type": "string" },
           "status": { "type": "string", "enum": ["pending", "investigating", "investigated", "fixing", "done"] }
         }

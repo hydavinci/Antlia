@@ -8,11 +8,19 @@ Returns matching patterns as JSON array (max 5), or empty string if no match.
 """
 import argparse
 import json
+import os
 import sys
+
+# Ensure sibling modules are importable
+sys.path.insert(0, os.path.dirname(__file__))
+from error_category import resolve_error_category
+
+# Constants
+MAX_KB_MATCHES = 5
 
 
 def main() -> None:
-    """Match issue's error_category against knowledge base and print top 5 patterns."""
+    """Match issue's error_category against knowledge base and print top matches."""
     parser = argparse.ArgumentParser()
     parser.add_argument('--kb-path', required=True, help='Path to fix_knowledge.json')
     parser.add_argument('--pr-path', required=True, help='Path to pull_result.json')
@@ -24,27 +32,11 @@ def main() -> None:
                         help='Pre-resolved error category (avoids re-reading pull_result.json)')
     args = parser.parse_args()
 
-    # Determine error_category: prefer CLI arg, fall back to pull_result
-    error_category = args.error_category if args.error_category else 'unknown'
-    if not args.error_category:
-        try:
-            with open(args.pr_path) as f:
-                pr = json.load(f)
-
-            # build_break searches both lists; test_failure searches test_failures only
-            search_lists = []
-            if args.issue_type == 'build_break':
-                search_lists = pr.get('build_breaks', []) + pr.get('test_failures', [])
-            else:
-                search_lists = pr.get('test_failures', [])
-
-            for item in search_lists:
-                if item.get('uniqueLookup', '').lower() == args.issue_key.lower():
-                    error_category = item.get('build_target_hint', {}).get(
-                        'error_category', 'unknown')
-                    break
-        except Exception:
-            pass
+    # Resolve error_category using shared utility
+    search_both = args.issue_type == 'build_break'
+    error_category = resolve_error_category(
+        args.issue_key, args.pr_path, args.error_category,
+        issue_type=args.issue_type, search_both_lists=search_both)
 
     # Filter knowledge base for matching error_category
     try:
@@ -61,7 +53,7 @@ def main() -> None:
     matches = [p for p in kb.get('patterns', [])
                if p.get('error_category') == error_category]
     if matches:
-        print(json.dumps(matches[:5], indent=2))
+        print(json.dumps(matches[:MAX_KB_MATCHES], indent=2))
     else:
         print('')
 
