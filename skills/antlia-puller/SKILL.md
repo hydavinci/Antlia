@@ -16,6 +16,17 @@ User types: `/antlia-puller <pr_id> [--pump-token <token>] [--ado-token <token>]
 
 Parse `<pr_id>` from the args. If missing, ask: "Please provide a PR ID. Usage: `/antlia-puller <pr_id>`" and stop.
 
+## MCP Fast-Path
+
+If the `antlia_poll` and `antlia_init_session` MCP tools are available, prefer them over bash curl:
+
+1. If tokens are not provided, call `antlia_init_session` with `pr_id` to get `ado_token`, `pump_token`, `user_alias`, `branch`
+2. Call `antlia_poll` with `pr_id`, `ado_token`, `pump_token` (optional), `user_alias` (optional)
+3. The MCP tool writes `.antlia/pull_result.json` automatically and returns a slim result
+4. Skip to Step 4 (Return) below
+
+If MCP tools are not available, continue with the bash workflow below.
+
 ## Step 0: Resolve Context
 
 > **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.

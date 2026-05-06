@@ -222,6 +222,21 @@ Both empty on first attempt.
 
 ## Token Acquisition
 
+### MCP Fast-Path
+
+If the `antlia_init_session` MCP tool is available, prefer it over manual `az` calls:
+
+```
+Call antlia_init_session with: pr_id
+Returns: { ado_token, pump_token, user_alias, branch, pr_title, pr_author, token_fetched_at }
+```
+
+For token refresh, use `antlia_refresh_tokens` (no inputs) instead of the manual refresh workflow.
+
+If MCP tools are not available, continue with the bash workflow below.
+
+### Manual Token Acquisition
+
 **Important:** Always wrap token commands in `set +x` / `set -x` to prevent token leakage in shell logs.
 
 **ADO + PumpUI tokens (parallel):**
@@ -262,3 +277,20 @@ Sheriff should call this before each dispatch cycle that requires API access. On
 ## Reference Codes
 
 > **See `${PLUGIN_TOOLS}/reference-codes.md`** for: Issue Lifecycle (State Machine), Failure Reason Codes, Subagent Return Status Codes.
+
+## Observability
+
+To enable tool-call logging for debugging and performance analysis:
+
+```bash
+export ANTLIA_HOOKS=1   # bash
+$env:ANTLIA_HOOKS="1"   # PowerShell
+```
+
+Events are written to `${REPO_ROOT}/.antlia/events-YYYY-MM-DD.jsonl` (JSONL format with pre/post phases, timestamps, and tool-specific metadata).
+
+To visualize execution timelines, open `dashboard/index.html` in a browser and drag-and-drop the JSONL file. The waterfall dashboard shows:
+- Tool call sequence with duration bars
+- Bottleneck detection (configurable threshold)
+- Filtering by type (Command, Subagent, MCP, Other)
+- Drill-down detail panel for each tool call

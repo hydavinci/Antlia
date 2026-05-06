@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# PostToolUse hook — logs tool results to .antlia/ as JSONL events.
+# Writes both human-readable text log and machine-readable JSONL for dashboard.
+#
+# Gated by ANTLIA_HOOKS env var. To enable:
+#   export ANTLIA_HOOKS=1        (bash)
+#   $env:ANTLIA_HOOKS="1"        (PowerShell)
+
+set -euo pipefail
+
+[[ "${ANTLIA_HOOKS:-}" == "1" ]] || exit 0
+
+# Resolve log directory: prefer .antlia/ in repo root, fallback to home
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
+if [ -n "$REPO_ROOT" ]; then
+  LOG_DIR="${REPO_ROOT}/.antlia"
+else
+  LOG_DIR="$HOME/.antlia-logs"
+fi
+mkdir -p "$LOG_DIR"
+
+DATE_TAG=$(date +%Y-%m-%d)
+LOG_FILE="$LOG_DIR/tool-log-${DATE_TAG}.log"
+JSONL_FILE="$LOG_DIR/events-${DATE_TAG}.jsonl"
+TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
+EPOCH_MS=$(date +%s%3N 2>/dev/null || date +%s000)
+
+# Read hook input from stdin
+INPUT=$(cat)
+
+# Extract tool name
+if command -v jq &>/dev/null; then
+  TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // "unknown"' 2>/dev/null || echo "unknown")
+else
+  TOOL_NAME=$(echo "$INPUT" | grep -oP '"tool_name"\s*:\s*"\K[^"]+' 2>/dev/null || echo "unknown")
+fi
+
+# --- JSONL output ---
+if command -v jq &>/dev/null; then
+  case "$TOOL_NAME" in
+    Bash|bash|PowerShell|run_in_terminal)
+      TYPE="COMMAND"
+      CMD=$(echo "$INPUT" | jq -r '.tool_input.command // .tool_input.COMMAND // "N/A"' 2>/dev/null || echo "N/A")
+      EXIT_CODE=$(echo "$INPUT" | jq -r '.tool_output.exit_code // .tool_output.exitCode // .tool_exit_code // "N/A"' 2>/dev/null || echo "N/A")
+      OUTPUT=$(echo "$INPUT" | jq -r '.tool_output.output // .tool_output.stdout // "N/A"' 2>/dev/null | head -c 500 || echo "N/A")
+      STDERR=$(echo "$INPUT" | jq -r '.tool_output.stderr // "N/A"' 2>/dev/null | head -c 300 || echo "N/A")
+      jq -nc \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
+        --arg tool "$TOOL_NAME" --arg cmd "$CMD" \
+        --arg exit "$EXIT_CODE" --arg out "$OUTPUT" --arg err "$STDERR" \
+        '{ts:$ts,epoch:$epoch,phase:"post",tool:$tool,type:"COMMAND",command:$cmd,exitCode:$exit,output:$out,stderr:$err}' \
+        >> "$JSONL_FILE"
+      ;;
+    Agent|task|runSubagent)
+      TYPE="SUBAGENT"
+      AGENT=$(echo "$INPUT" | jq -r '.tool_input.subagent_type // .tool_input.agentName // "default"' 2>/dev/null || echo "default")
+      DESC=$(echo "$INPUT" | jq -r '.tool_input.description // "N/A"' 2>/dev/null || echo "N/A")
+      RESULT=$(echo "$INPUT" | jq -r '.tool_output.result // .tool_output // "N/A"' 2>/dev/null | head -c 1000 || echo "N/A")
+      jq -nc \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
+        --arg tool "$TOOL_NAME" --arg agent "$AGENT" \
+        --arg desc "$DESC" --arg result "$RESULT" \
+        '{ts:$ts,epoch:$epoch,phase:"post",tool:$tool,type:"SUBAGENT",agent:$agent,description:$desc,result:$result}' \
+        >> "$JSONL_FILE"
+      ;;
+    antlia_*)
+      TYPE="MCP"
+      STATUS=$(echo "$INPUT" | jq -r '.tool_output.error // "ok"' 2>/dev/null || echo "unknown")
+      RESULT=$(echo "$INPUT" | jq -r 'if .tool_output | type == "string" then .tool_output else (.tool_output | tostring) end' 2>/dev/null | head -c 500 || echo "N/A")
+      jq -nc \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
+        --arg tool "$TOOL_NAME" --arg status "$STATUS" --arg result "$RESULT" \
+        '{ts:$ts,epoch:$epoch,phase:"post",tool:$tool,type:"MCP",status:$status,result:$result}' \
+        >> "$JSONL_FILE"
+      ;;
+    *)
+      TYPE="OTHER"
+      STATUS=$(echo "$INPUT" | jq -r '.tool_output.error // "ok"' 2>/dev/null || echo "unknown")
+      jq -nc \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
+        --arg tool "$TOOL_NAME" --arg status "$STATUS" \
+        '{ts:$ts,epoch:$epoch,phase:"post",tool:$tool,type:"OTHER",status:$status}' \
+        >> "$JSONL_FILE"
+      ;;
+  esac
+fi
+
+# --- Human-readable text log ---
+LOG_ENTRY="----------------------------------------
+[POST-TOOL-USE] $TIMESTAMP
+Tool: $TOOL_NAME"
+
+case "$TOOL_NAME" in
+  Bash|bash|PowerShell|run_in_terminal)
+    LOG_ENTRY+="\nType: COMMAND"
+    if [[ -n "${CMD:-}" ]]; then
+      LOG_ENTRY+="\nCommand: $CMD\nExit Code: $EXIT_CODE\nOutput (truncated):\n  $OUTPUT"
+      if [[ "${STDERR:-}" != "N/A" ]] && [[ -n "${STDERR:-}" ]]; then
+        LOG_ENTRY+="\nStderr (truncated):\n  $STDERR"
+      fi
+    fi
+    ;;
+  Agent|task|runSubagent)
+    LOG_ENTRY+="\nType: SUBAGENT"
+    if [[ -n "${AGENT:-}" ]]; then
+      LOG_ENTRY+="\nAgent: $AGENT\nDescription: $DESC\nResult (truncated):\n  $RESULT"
+    fi
+    ;;
+  antlia_*)
+    LOG_ENTRY+="\nType: MCP"
+    if [[ -n "${STATUS:-}" ]]; then
+      LOG_ENTRY+="\nStatus: $STATUS"
+    fi
+    ;;
+  *)
+    LOG_ENTRY+="\nType: OTHER"
+    if [[ -n "${STATUS:-}" ]]; then
+      LOG_ENTRY+="\nStatus: $STATUS"
+    fi
+    ;;
+esac
+
+LOG_ENTRY+="\n"
+printf '%b\n' "$LOG_ENTRY" >> "$LOG_FILE"
+
+exit 0

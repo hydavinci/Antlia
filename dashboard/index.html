@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Antlia — Sequence Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --green: #3fb950; --red: #f85149; --orange: #d29922;
+    --purple: #bc8cff; --pink: #f778ba; --cyan: #39d353;
+    --teal: #2dd4bf; --yellow: #e3b341;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.5; }
+  .mono { font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace; }
+
+  header { padding: 12px 20px; border-bottom: 1px solid var(--border);
+           display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header h1 span { color: var(--accent); }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .controls select, .controls input {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 10px; font-size: 12px; }
+  .btn { background: var(--accent); color: #fff; border: none; border-radius: 6px;
+         padding: 5px 12px; font-size: 12px; cursor: pointer; }
+  .btn-secondary { background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+
+  .drop-zone { border: 2px dashed var(--border); border-radius: 12px; padding: 48px 24px;
+    text-align: center; margin: 24px; cursor: pointer; transition: all 0.2s; }
+  .drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: rgba(88,166,255,0.05); }
+  .drop-zone.hidden { display: none; }
+
+  .dashboard { display: none; padding: 12px 20px; }
+  .dashboard.active { display: block; }
+
+  /* Summary strip */
+  .summary { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; padding: 10px 14px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+  .summary .item { display: flex; gap: 6px; align-items: center; }
+  .summary .val { font-weight: 700; }
+
+  /* Bottleneck callout */
+  .bottleneck-bar { margin-bottom: 14px; padding: 10px 14px;
+    background: rgba(248,81,73,0.08); border: 1px solid rgba(248,81,73,0.25); border-radius: 8px; }
+  .bottleneck-bar h3 { font-size: 13px; color: var(--red); margin-bottom: 6px; }
+  .bottleneck-item { display: flex; gap: 12px; align-items: center; font-size: 12px; padding: 3px 0; cursor: pointer; }
+  .bottleneck-item:hover { background: rgba(248,81,73,0.06); }
+  .bottleneck-item .dur { font-weight: 700; color: var(--red); min-width: 60px; text-align: right; }
+  .bottleneck-item .name { color: var(--text); }
+  .bottleneck-item .detail { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Waterfall */
+  .waterfall-container { position: relative; overflow-x: auto; }
+  .waterfall-header { display: flex; border-bottom: 1px solid var(--border); padding: 6px 0;
+    position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  .col-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .wf-col-seq { width: 36px; text-align: center; flex-shrink: 0; }
+  .wf-col-tool { width: 130px; flex-shrink: 0; padding-left: 6px; }
+  .wf-col-info { width: 260px; flex-shrink: 0; padding-left: 6px; }
+  .wf-col-dur { width: 65px; flex-shrink: 0; text-align: right; padding-right: 8px; }
+  .wf-col-bar { flex: 1; min-width: 400px; position: relative; }
+
+  .wf-row { display: flex; align-items: center; min-height: 24px; border-bottom: 1px solid rgba(48,54,61,0.3);
+    font-size: 12px; transition: background 0.1s; cursor: pointer; }
+  .wf-row:hover { background: rgba(88,166,255,0.05); }
+  .wf-row.selected { background: rgba(88,166,255,0.1); }
+  .wf-row.bottleneck { background: rgba(248,81,73,0.05); }
+
+  .wf-seq { width: 36px; text-align: center; color: var(--muted); font-size: 10px; flex-shrink: 0; }
+  .wf-tool { width: 130px; flex-shrink: 0; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wf-info { width: 260px; flex-shrink: 0; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .wf-dur { width: 65px; flex-shrink: 0; text-align: right; padding-right: 8px; font-weight: 600; }
+  .wf-bar-cell { flex: 1; min-width: 400px; position: relative; height: 16px; }
+
+  .wf-bar { position: absolute; height: 12px; top: 2px; border-radius: 3px; min-width: 2px; opacity: 0.85; }
+  .wf-bar:hover { opacity: 1; }
+  .wf-bar.type-command { background: var(--accent); }
+  .wf-bar.type-subagent { background: var(--purple); }
+  .wf-bar.type-mcp { background: var(--teal); }
+  .wf-bar.type-other { background: var(--muted); }
+  .wf-bar.failed { background: var(--red); }
+  .wf-bar.slow { box-shadow: 0 0 0 1.5px var(--orange); }
+
+  .time-axis { position: relative; height: 20px; min-width: 400px; }
+  .time-tick { position: absolute; top: 0; font-size: 10px; color: var(--muted); transform: translateX(-50%); }
+  .time-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(48,54,61,0.4); pointer-events: none; z-index: 0; }
+
+  /* Detail panel */
+  .detail-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px; margin-bottom: 14px; display: none; font-size: 13px; max-height: 400px; overflow-y: auto; }
+  .detail-panel.active { display: block; }
+  .detail-panel h3 { font-size: 14px; margin-bottom: 8px; color: var(--accent); }
+  .detail-grid { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; }
+  .detail-grid .lbl { color: var(--muted); font-size: 12px; }
+  .detail-grid .val { font-size: 12px; word-break: break-all; }
+  .detail-grid .val pre { white-space: pre-wrap; font-family: inherit; margin: 0; max-height: 180px; overflow: auto; }
+
+  .legend { display: flex; gap: 16px; margin-bottom: 10px; font-size: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 4px; }
+  .legend-swatch { width: 12px; height: 12px; border-radius: 3px; }
+
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 500; }
+  .badge-cmd { background: rgba(88,166,255,0.15); color: var(--accent); }
+  .badge-agent { background: rgba(188,140,255,0.15); color: var(--purple); }
+  .badge-mcp { background: rgba(45,212,191,0.15); color: var(--teal); }
+  .badge-other { background: rgba(139,148,158,0.15); color: var(--muted); }
+  .badge-fail { background: rgba(248,81,73,0.15); color: var(--red); }
+  .badge-slow { background: rgba(227,179,65,0.15); color: var(--yellow); }
+
+  @media (max-width: 800px) {
+    .wf-info, .wf-col-info { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span>&#9883;</span> Antlia Sequence</h1>
+  <div class="controls" id="controls" style="display:none">
+    <select id="filterType">
+      <option value="all">All Types</option>
+      <option value="COMMAND">Commands</option>
+      <option value="SUBAGENT">Subagents</option>
+      <option value="MCP">MCP Tools</option>
+      <option value="OTHER">Other</option>
+    </select>
+    <input type="text" id="filterSearch" placeholder="Search..." style="width:160px">
+    <label style="font-size:12px;color:var(--muted)">
+      <input type="checkbox" id="hideSmall"> Hide &lt;50ms
+    </label>
+    <label style="font-size:12px;color:var(--muted)">
+      Slow &ge;
+      <input type="number" id="slowThreshold" value="5000" style="width:60px" min="100" step="500"> ms
+    </label>
+    <button class="btn btn-secondary" onclick="document.getElementById('fileInput').click()">Load More</button>
+    <button class="btn btn-secondary" onclick="resetAll()">Reset</button>
+  </div>
+</header>
+
+<div class="drop-zone" id="dropZone">
+  <h2>Drop JSONL log files here</h2>
+  <p>Drag <code>events-*.jsonl</code> from <code>.antlia/</code> or click to browse</p>
+  <input type="file" id="fileInput" multiple accept=".jsonl,.json" style="display:none">
+</div>
+
+<div class="dashboard" id="dashboard">
+  <div class="summary" id="summary"></div>
+  <div class="bottleneck-bar" id="bottleneckBar" style="display:none"></div>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--accent)"></div> Command</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--purple)"></div> Subagent</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--teal)"></div> MCP</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--muted)"></div> Other</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:var(--red)"></div> Failed</div>
+    <div class="legend-item"><div class="legend-swatch" style="border:1.5px solid var(--orange);background:transparent"></div> Slow</div>
+  </div>
+  <div class="detail-panel" id="detailPanel"></div>
+  <div class="waterfall-container" id="waterfallContainer"></div>
+</div>
+
+<script>
+/* ===== State ===== */
+let rawEvents = [];
+let paired = [];
+
+/* ===== File loading ===== */
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+function resetAll() {
+  rawEvents = []; paired = [];
+  dropZone.classList.remove('hidden');
+  document.getElementById('dashboard').classList.remove('active');
+  document.getElementById('controls').style.display = 'none';
+  document.getElementById('detailPanel').classList.remove('active');
+}
+
+async function handleFiles(files) {
+  for (const file of files) {
+    const text = await file.text();
+    for (const line of text.trim().split('\n')) {
+      if (!line.trim()) continue;
+      try { rawEvents.push(JSON.parse(line)); } catch(e) {}
+    }
+  }
+  rawEvents.sort((a, b) => (a.epoch || 0) - (b.epoch || 0));
+  pairEvents();
+  dropZone.classList.add('hidden');
+  document.getElementById('dashboard').classList.add('active');
+  document.getElementById('controls').style.display = 'flex';
+  render();
+}
+
+/* ===== Pair pre->post events (FIFO matching) ===== */
+function pairEvents() {
+  paired = [];
+  const pendingQueues = {};
+
+  function makeKey(e) {
+    if (e.type === 'COMMAND') return e.tool + '|' + (e.command || '');
+    if (e.type === 'SUBAGENT') return e.tool + '|' + (e.agent || '');
+    if (e.type === 'MCP') return e.tool + '|';
+    return e.tool + '|';
+  }
+
+  function infoFor(e) {
+    if (e.type === 'COMMAND') return e.command || e.explanation || '';
+    if (e.type === 'SUBAGENT') return (e.agent || '?') + ': ' + (e.description || '');
+    if (e.type === 'MCP') return e.inputKeys || e.tool || '';
+    return e.inputKeys || e.tool || '';
+  }
+
+  const sorted = [...rawEvents].sort((a, b) => {
+    const d = (a.epoch || 0) - (b.epoch || 0);
+    if (d !== 0) return d;
+    if (a.phase === 'pre' && b.phase !== 'pre') return -1;
+    if (a.phase !== 'pre' && b.phase === 'pre') return 1;
+    return 0;
+  });
+
+  for (const e of sorted) {
+    const key = makeKey(e);
+
+    if (e.phase === 'pre') {
+      if (!pendingQueues[key]) pendingQueues[key] = [];
+      pendingQueues[key].push(e);
+      continue;
+    }
+
+    let pre = null;
+    if (pendingQueues[key] && pendingQueues[key].length > 0) {
+      pre = pendingQueues[key].shift();
+    } else {
+      const fallbackKey = e.tool + '|';
+      if (pendingQueues[fallbackKey] && pendingQueues[fallbackKey].length > 0) {
+        pre = pendingQueues[fallbackKey].shift();
+      } else {
+        for (const qk of Object.keys(pendingQueues)) {
+          if (qk.startsWith(e.tool + '|') && pendingQueues[qk].length > 0) {
+            pre = pendingQueues[qk].shift();
+            break;
+          }
+        }
+      }
+    }
+
+    if (pre) {
+      const dur = e.epoch - pre.epoch;
+      const failed = e.exitCode && e.exitCode !== '0' && e.exitCode !== 'N/A';
+      paired.push({
+        tool: pre.tool, type: pre.type, info: infoFor(pre),
+        startEpoch: pre.epoch, endEpoch: e.epoch,
+        durationMs: dur, pre, post: e, failed
+      });
+    } else {
+      paired.push({
+        tool: e.tool, type: e.type || 'OTHER', info: infoFor(e),
+        startEpoch: e.epoch, endEpoch: e.epoch,
+        durationMs: 0, pre: null, post: e,
+        failed: e.exitCode && e.exitCode !== '0' && e.exitCode !== 'N/A'
+      });
+    }
+  }
+
+  for (const queue of Object.values(pendingQueues)) {
+    for (const pre of queue) {
+      paired.push({
+        tool: pre.tool, type: pre.type, info: infoFor(pre),
+        startEpoch: pre.epoch, endEpoch: null,
+        durationMs: null, pre, post: null, failed: false
+      });
+    }
+  }
+
+  paired.sort((a, b) => a.startEpoch - b.startEpoch);
+  paired.forEach((p, i) => p.seq = i + 1);
+}
+
+/* ===== Filters ===== */
+document.getElementById('filterType').addEventListener('change', render);
+document.getElementById('filterSearch').addEventListener('input', render);
+document.getElementById('hideSmall').addEventListener('change', render);
+document.getElementById('slowThreshold').addEventListener('change', render);
+
+function getFiltered() {
+  const type = document.getElementById('filterType').value;
+  const search = document.getElementById('filterSearch').value.toLowerCase();
+  const hideSmall = document.getElementById('hideSmall').checked;
+  return paired.filter(p => {
+    if (type !== 'all' && p.type !== type) return false;
+    if (search && !JSON.stringify(p).toLowerCase().includes(search)) return false;
+    if (hideSmall && p.durationMs !== null && p.durationMs < 50) return false;
+    return true;
+  });
+}
+
+/* ===== Render ===== */
+function render() {
+  const items = getFiltered();
+  const slowMs = parseInt(document.getElementById('slowThreshold').value) || 5000;
+  renderSummary(items, slowMs);
+  renderBottlenecks(items, slowMs);
+  renderWaterfall(items, slowMs);
+}
+
+function fmt(ms) {
+  if (ms === null || ms === undefined) return '...';
+  if (ms < 1000) return ms + 'ms';
+  if (ms < 60000) return (ms / 1000).toFixed(1) + 's';
+  return (ms / 60000).toFixed(1) + 'm';
+}
+
+function esc(s) {
+  if (!s) return '';
+  const el = document.createElement('span');
+  el.textContent = s;
+  return el.innerHTML;
+}
+function trunc(s, n) { return (s || '').length > n ? s.substring(0, n) + '...' : (s || ''); }
+
+function badgeFor(type) {
+  if (type === 'COMMAND') return '<span class="badge badge-cmd">CMD</span>';
+  if (type === 'SUBAGENT') return '<span class="badge badge-agent">AGENT</span>';
+  if (type === 'MCP') return '<span class="badge badge-mcp">MCP</span>';
+  return '<span class="badge badge-other">OTHER</span>';
+}
+
+function renderSummary(items, slowMs) {
+  const withDur = items.filter(p => p.durationMs !== null);
+  const total = withDur.reduce((s, p) => s + p.durationMs, 0);
+  const cmds = withDur.filter(p => p.type === 'COMMAND');
+  const agents = withDur.filter(p => p.type === 'SUBAGENT');
+  const mcps = withDur.filter(p => p.type === 'MCP');
+  const fails = withDur.filter(p => p.failed);
+  const slow = withDur.filter(p => p.durationMs >= slowMs);
+  const slowTotal = slow.reduce((s, p) => s + p.durationMs, 0);
+  const wallStart = items.length ? items[0].startEpoch : 0;
+  const wallEnd = items.length ? Math.max(...items.map(p => p.endEpoch || p.startEpoch)) : 0;
+  const wall = wallEnd - wallStart;
+
+  document.getElementById('summary').innerHTML =
+    `<div class="item"><span class="val">${items.length}</span> operations</div>` +
+    `<div class="item">Wall: <span class="val">${fmt(wall)}</span></div>` +
+    `<div class="item">Tool time: <span class="val">${fmt(total)}</span></div>` +
+    `<div class="item">Commands: <span class="val" style="color:var(--accent)">${cmds.length}</span> (${fmt(cmds.reduce((s, p) => s + p.durationMs, 0))})</div>` +
+    `<div class="item">Subagents: <span class="val" style="color:var(--purple)">${agents.length}</span> (${fmt(agents.reduce((s, p) => s + p.durationMs, 0))})</div>` +
+    `<div class="item">MCP: <span class="val" style="color:var(--teal)">${mcps.length}</span> (${fmt(mcps.reduce((s, p) => s + p.durationMs, 0))})</div>` +
+    `<div class="item" style="color:var(--red)">Bottlenecks: <span class="val">${slow.length}</span> (${fmt(slowTotal)} = ${wall > 0 ? Math.round(slowTotal / wall * 100) : 0}% wall)</div>` +
+    (fails.length ? `<div class="item" style="color:var(--red)">Failures: <span class="val">${fails.length}</span></div>` : '');
+}
+
+function renderBottlenecks(items, slowMs) {
+  const bar = document.getElementById('bottleneckBar');
+  const slow = items.filter(p => p.durationMs !== null && p.durationMs >= slowMs)
+    .sort((a, b) => b.durationMs - a.durationMs).slice(0, 10);
+  if (!slow.length) { bar.style.display = 'none'; return; }
+  bar.style.display = 'block';
+  bar.innerHTML = '<h3>&#9888; Top Bottlenecks (>' + fmt(slowMs) + ')</h3>' +
+    slow.map(p => {
+      return `<div class="bottleneck-item" onclick="scrollToSeq(${p.seq})">
+        <span class="dur">${fmt(p.durationMs)}</span>
+        ${badgeFor(p.type)}
+        <span class="name mono">${esc(p.tool)}</span>
+        <span class="detail mono">${esc(trunc(p.info, 100))}</span>
+      </div>`;
+    }).join('');
+}
+
+function scrollToSeq(seq) {
+  const row = document.querySelector(`.wf-row[data-seq="${seq}"]`);
+  if (row) {
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.add('selected');
+    setTimeout(() => row.classList.remove('selected'), 2000);
+  }
+}
+
+function renderWaterfall(items, slowMs) {
+  const container = document.getElementById('waterfallContainer');
+  if (!items.length) {
+    container.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">No events</div>';
+    return;
+  }
+
+  const globalStart = Math.min(...items.map(p => p.startEpoch));
+  const globalEnd = Math.max(...items.map(p => p.endEpoch || p.startEpoch));
+  const totalSpan = globalEnd - globalStart || 1;
+
+  const numTicks = 10;
+  let ticksHtml = '', gridHtml = '';
+  for (let i = 0; i <= numTicks; i++) {
+    const pct = i / numTicks * 100;
+    const ms = globalStart + totalSpan * i / numTicks;
+    const d = new Date(ms);
+    const label = d.getHours().toString().padStart(2, '0') + ':' +
+      d.getMinutes().toString().padStart(2, '0') + ':' +
+      d.getSeconds().toString().padStart(2, '0');
+    ticksHtml += `<span class="time-tick" style="left:${pct}%">${label}</span>`;
+    gridHtml += `<div class="time-gridline" style="left:${pct}%"></div>`;
+  }
+
+  let html = `<div class="waterfall-header">
+    <div class="wf-col-seq col-label">#</div>
+    <div class="wf-col-tool col-label">Tool</div>
+    <div class="wf-col-info col-label">Info</div>
+    <div class="wf-col-dur col-label">Duration</div>
+    <div class="wf-col-bar"><div class="time-axis">${ticksHtml}</div></div>
+  </div>`;
+
+  items.forEach((p, idx) => {
+    const startPct = (p.startEpoch - globalStart) / totalSpan * 100;
+    const endEp = p.endEpoch || p.startEpoch;
+    const widthPct = Math.max(0.15, (endEp - p.startEpoch) / totalSpan * 100);
+    const isSlow = p.durationMs !== null && p.durationMs >= slowMs;
+    const barClass = 'wf-bar type-' + p.type.toLowerCase() + (p.failed ? ' failed' : '') + (isSlow ? ' slow' : '');
+    const rowClass = 'wf-row' + (isSlow ? ' bottleneck' : '');
+    const durText = p.durationMs !== null ? fmt(p.durationMs) : '<span style="color:var(--muted)">...</span>';
+    const durStyle = isSlow ? 'color:var(--red)' : p.durationMs !== null && p.durationMs >= slowMs * 0.5 ? 'color:var(--orange)' : '';
+    let badge = '';
+    if (p.failed) badge = ' <span class="badge badge-fail">FAIL</span>';
+    else if (isSlow) badge = ' <span class="badge badge-slow">SLOW</span>';
+
+    html += `<div class="${rowClass}" data-idx="${idx}" data-seq="${p.seq}" onclick="showDetail(${idx})">
+      <div class="wf-seq">${p.seq}</div>
+      <div class="wf-tool mono">${esc(p.tool)}${badge}</div>
+      <div class="wf-info mono" title="${esc(p.info)}">${esc(trunc(p.info, 45))}</div>
+      <div class="wf-dur" style="${durStyle}">${durText}</div>
+      <div class="wf-bar-cell">${gridHtml}<div class="${barClass}" style="left:${startPct}%;width:${widthPct}%" title="${esc(p.tool)} — ${fmt(p.durationMs)}"></div></div>
+    </div>`;
+  });
+
+  container.innerHTML = html;
+}
+
+/* ===== Detail panel ===== */
+function showDetail(idx) {
+  const items = getFiltered();
+  const p = items[idx];
+  if (!p) return;
+
+  document.querySelectorAll('.wf-row.selected').forEach(r => r.classList.remove('selected'));
+  const row = document.querySelector('.wf-row[data-idx="' + idx + '"]');
+  if (row) row.classList.add('selected');
+
+  const panel = document.getElementById('detailPanel');
+  panel.classList.add('active');
+
+  const typeBadge = p.type === 'COMMAND' ? 'cmd' : p.type === 'SUBAGENT' ? 'agent' : p.type === 'MCP' ? 'mcp' : 'other';
+  let d = '<h3>#' + p.seq + ' — ' + esc(p.tool) + ' <span class="badge badge-' + typeBadge + '">' + p.type + '</span>';
+  if (p.failed) d += ' <span class="badge badge-fail">FAILED</span>';
+  if (p.durationMs !== null && p.durationMs >= (parseInt(document.getElementById('slowThreshold').value) || 5000))
+    d += ' <span class="badge badge-slow">SLOW</span>';
+  d += '</h3><div class="detail-grid">';
+  d += '<div class="lbl">Duration</div><div class="val"><strong>' + fmt(p.durationMs) + '</strong></div>';
+  d += '<div class="lbl">Start</div><div class="val mono">' + (p.pre?.ts || '?') + '</div>';
+  d += '<div class="lbl">End</div><div class="val mono">' + (p.post?.ts || '(pending)') + '</div>';
+
+  if (p.type === 'COMMAND') {
+    d += '<div class="lbl">Command</div><div class="val mono"><pre>' + esc(p.pre?.command || p.post?.command || '') + '</pre></div>';
+    d += '<div class="lbl">Explanation</div><div class="val">' + esc(p.pre?.explanation || '') + '</div>';
+    d += '<div class="lbl">Mode</div><div class="val">' + esc(p.pre?.mode || '') + '</div>';
+    if (p.post) {
+      d += '<div class="lbl">Exit Code</div><div class="val mono" style="color:' + (p.failed ? 'var(--red)' : 'var(--green)') + '">' + esc(p.post.exitCode || '?') + '</div>';
+      d += '<div class="lbl">Output</div><div class="val mono"><pre>' + esc(p.post.output || '') + '</pre></div>';
+      if (p.post.stderr && p.post.stderr !== 'N/A')
+        d += '<div class="lbl">Stderr</div><div class="val mono" style="color:var(--red)"><pre>' + esc(p.post.stderr) + '</pre></div>';
+    }
+  } else if (p.type === 'SUBAGENT') {
+    d += '<div class="lbl">Agent</div><div class="val mono">' + esc(p.pre?.agent || p.post?.agent || '') + '</div>';
+    d += '<div class="lbl">Model</div><div class="val">' + esc(p.pre?.model || '') + '</div>';
+    d += '<div class="lbl">Description</div><div class="val">' + esc(p.pre?.description || p.post?.description || '') + '</div>';
+    d += '<div class="lbl">Prompt</div><div class="val mono"><pre>' + esc(p.pre?.prompt || '') + '</pre></div>';
+    if (p.post) d += '<div class="lbl">Result</div><div class="val mono"><pre>' + esc(p.post.result || '') + '</pre></div>';
+  } else if (p.type === 'MCP') {
+    d += '<div class="lbl">Input Keys</div><div class="val mono">' + esc(p.pre?.inputKeys || '') + '</div>';
+    if (p.post) {
+      d += '<div class="lbl">Status</div><div class="val">' + esc(p.post.status || '') + '</div>';
+      d += '<div class="lbl">Result</div><div class="val mono"><pre>' + esc(p.post.result || '') + '</pre></div>';
+    }
+  } else {
+    d += '<div class="lbl">Input Keys</div><div class="val mono">' + esc(p.pre?.inputKeys || '') + '</div>';
+    if (p.post) d += '<div class="lbl">Status</div><div class="val">' + esc(p.post.status || '') + '</div>';
+  }
+
+  d += '</div>';
+  panel.innerHTML = d;
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/* ===== Auto-load bundled data ===== */
+if (typeof ANTLIA_DASHBOARD_DATA !== 'undefined' && Array.isArray(ANTLIA_DASHBOARD_DATA)) {
+  rawEvents = ANTLIA_DASHBOARD_DATA;
+  rawEvents.sort((a, b) => (a.epoch || 0) - (b.epoch || 0));
+  pairEvents();
+  dropZone.classList.add('hidden');
+  document.getElementById('dashboard').classList.add('active');
+  document.getElementById('controls').style.display = 'flex';
+  render();
+}
+</script>
+</body>
+</html>

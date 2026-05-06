@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# PreToolUse hook — logs tool invocations to .antlia/ as JSONL events.
+# Writes both human-readable text log and machine-readable JSONL for dashboard.
+#
+# Gated by ANTLIA_HOOKS env var. To enable:
+#   export ANTLIA_HOOKS=1        (bash)
+#   $env:ANTLIA_HOOKS="1"        (PowerShell)
+
+set -euo pipefail
+
+[[ "${ANTLIA_HOOKS:-}" == "1" ]] || exit 0
+
+# Resolve log directory: prefer .antlia/ in repo root, fallback to home
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
+if [ -n "$REPO_ROOT" ]; then
+  LOG_DIR="${REPO_ROOT}/.antlia"
+else
+  LOG_DIR="$HOME/.antlia-logs"
+fi
+mkdir -p "$LOG_DIR"
+
+DATE_TAG=$(date +%Y-%m-%d)
+LOG_FILE="$LOG_DIR/tool-log-${DATE_TAG}.log"
+JSONL_FILE="$LOG_DIR/events-${DATE_TAG}.jsonl"
+TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
+EPOCH_MS=$(date +%s%3N 2>/dev/null || date +%s000)
+
+# Read hook input from stdin
+INPUT=$(cat)
+
+# Extract tool name — try jq first, fall back to grep
+if command -v jq &>/dev/null; then
+  TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // "unknown"' 2>/dev/null || echo "unknown")
+else
+  TOOL_NAME=$(echo "$INPUT" | grep -oP '"tool_name"\s*:\s*"\K[^"]+' 2>/dev/null || echo "unknown")
+fi
+
+# --- JSONL output (all values go through jq --arg for safe escaping) ---
+if command -v jq &>/dev/null; then
+  case "$TOOL_NAME" in
+    Bash|bash|PowerShell|run_in_terminal)
+      TYPE="COMMAND"
+      CMD=$(echo "$INPUT" | jq -r '.tool_input.command // .tool_input.COMMAND // "N/A"' 2>/dev/null || echo "N/A")
+      EXPLANATION=$(echo "$INPUT" | jq -r '.tool_input.explanation // .tool_input.description // "N/A"' 2>/dev/null || echo "N/A")
+      MODE=$(echo "$INPUT" | jq -r '.tool_input.mode // .tool_input.run_in_background // "N/A"' 2>/dev/null || echo "N/A")
+      TIMEOUT=$(echo "$INPUT" | jq -r '.tool_input.timeout // "N/A"' 2>/dev/null || echo "N/A")
+      jq -nc \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
+        --arg tool "$TOOL_NAME" --arg cmd "$CMD" \
+        --arg expl "$EXPLANATION" --arg mode "$MODE" --arg tmout "$TIMEOUT" \
+        '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"COMMAND",command:$cmd,explanation:$expl,mode:$mode,timeout:$tmout}' \
+        >> "$JSONL_FILE"
+      ;;
+    Agent|task|runSubagent)
+      TYPE="SUBAGENT"
+      AGENT=$(echo "$INPUT" | jq -r '.tool_input.subagent_type // .tool_input.agentName // "default"' 2>/dev/null || echo "default")
+      DESC=$(echo "$INPUT" | jq -r '.tool_input.description // "N/A"' 2>/dev/null || echo "N/A")
+      PROMPT_TEXT=$(echo "$INPUT" | jq -r '.tool_input.prompt // "N/A"' 2>/dev/null || echo "N/A")
+      MODEL=$(echo "$INPUT" | jq -r '.tool_input.model // "N/A"' 2>/dev/null || echo "N/A")
+      jq -nc \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
+        --arg tool "$TOOL_NAME" --arg agent "$AGENT" \
+        --arg model "$MODEL" --arg desc "$DESC" --arg prompt "$PROMPT_TEXT" \
+        '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"SUBAGENT",agent:$agent,model:$model,description:$desc,prompt:$prompt}' \
+        >> "$JSONL_FILE"
+      ;;
+    antlia_*)
+      TYPE="MCP"
+      KEYS=$(echo "$INPUT" | jq -r '.tool_input | keys | join(", ")' 2>/dev/null || echo "?")
+      jq -nc \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
+        --arg tool "$TOOL_NAME" --arg keys "$KEYS" \
+        '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"MCP",inputKeys:$keys}' \
+        >> "$JSONL_FILE"
+      ;;
+    *)
+      TYPE="OTHER"
+      KEYS=$(echo "$INPUT" | jq -r '.tool_input | keys | join(", ")' 2>/dev/null || echo "?")
+      jq -nc \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
+        --arg tool "$TOOL_NAME" --arg keys "$KEYS" \
+        '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"OTHER",inputKeys:$keys}' \
+        >> "$JSONL_FILE"
+      ;;
+  esac
+fi
+
+# --- Human-readable text log ---
+LOG_ENTRY="========================================
+[PRE-TOOL-USE] $TIMESTAMP
+Tool: $TOOL_NAME"
+
+case "$TOOL_NAME" in
+  Bash|bash|PowerShell|run_in_terminal)
+    LOG_ENTRY+="\nType: COMMAND"
+    if [[ -n "${CMD:-}" ]]; then
+      LOG_ENTRY+="\nExplanation: $EXPLANATION\nMode: $MODE\nTimeout: $TIMEOUT\nCommand:\n  $CMD"
+    fi
+    ;;
+  Agent|task|runSubagent)
+    LOG_ENTRY+="\nType: SUBAGENT"
+    if [[ -n "${AGENT:-}" ]]; then
+      LOG_ENTRY+="\nAgent: $AGENT\nModel: $MODEL\nDescription: $DESC\nPrompt:\n  $PROMPT_TEXT"
+    fi
+    ;;
+  antlia_*)
+    LOG_ENTRY+="\nType: MCP"
+    if [[ -n "${KEYS:-}" ]]; then
+      LOG_ENTRY+="\nInput keys: $KEYS"
+    fi
+    ;;
+  *)
+    LOG_ENTRY+="\nType: OTHER"
+    if [[ -n "${KEYS:-}" ]]; then
+      LOG_ENTRY+="\nInput keys: $KEYS"
+    fi
+    ;;
+esac
+
+LOG_ENTRY+="\n"
+printf '%b\n' "$LOG_ENTRY" >> "$LOG_FILE"
+
+exit 0

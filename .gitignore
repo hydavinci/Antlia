@@ -33,6 +33,9 @@ htmlcov/
 .venv/
 venv/
 
+# Node.js (MCP server)
+mcp-server/node_modules/
+
 # Environment files (tokens, secrets)
 .env
 .env.local

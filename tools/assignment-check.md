@@ -2,6 +2,18 @@
 
 This reference defines the PumpUI assignment check workflow used by the Investigator (and potentially other agents that need to claim issues).
 
+## MCP Fast-Path
+
+If the `antlia_check_assignment` MCP tool is available, use it instead of the bash curl workflow below. It handles retries internally and returns a clean status:
+
+```
+Call antlia_check_assignment with:
+  pr_id, issue_key, issue_type, user_alias, pump_token
+Returns: { status: "ok"|"skip-already-assigned"|"api-error", action?: "self-assigned"|"already-assigned-self" }
+```
+
+If using MCP, skip all sections below.
+
 ## Prerequisites
 
 The following variables must be set before calling this workflow:

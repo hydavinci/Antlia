@@ -188,6 +188,7 @@ Each sub-agent works standalone (`/antlia-*`) or orchestrated by Sheriff.
 
 | Optimization | Effect |
 |---|---|
+| **MCP Server** | Node.js MCP tools replace bash curl + vpython3 for API calls (zero token cost, no cold starts) |
 | **Error classification** | Config-driven pattern matching categorizes errors at pull time |
 | **Pre-dispatch batching** | Issues with same `(target, error_category)` share one investigation |
 | **Semantic search caching** | Cache key = `hash(branch, category, file, symbol)`, 4-hour TTL |
@@ -203,11 +204,63 @@ Each sub-agent works standalone (`/antlia-*`) or orchestrated by Sheriff.
 | **Tester parallelization** | Different test binaries use separate out dirs (`max 2`), serial within same binary |
 | **Review bypass** | Skip independent Reviewer for trivial fixes (format, single-line, small diffs) |
 
+## MCP Server
+
+Antlia includes a Node.js MCP server that provides tools callable by Claude without consuming model tokens. The server starts automatically when the plugin loads (configured in `.mcp.json`).
+
+### Setup
+
+```bash
+cd mcp-server && npm install
+```
+
+### Available MCP Tools
+
+| Tool | Description | Key Inputs |
+|------|-------------|------------|
+| `antlia_init_session` | Fetch AAD tokens + resolve PR branch | `pr_id` |
+| `antlia_poll` | Fetch build breaks + test failures from PumpUI | `pr_id`, `ado_token`, `pump_token?`, `user_alias?` |
+| `antlia_refresh_tokens` | Re-fetch expired AAD tokens | (none) |
+| `antlia_check_assignment` | Check/self-assign a PumpUI issue | `pr_id`, `issue_key`, `issue_type`, `user_alias`, `pump_token` |
+| `antlia_check_test_disabled` | Check if test already disabled | `pr_id`, `issue_key`, `pump_token` |
+
+**Benefits over bash curl:**
+- No vpython3 cold start (~500ms saved per call)
+- API responses processed in-process (no token cost for JSON parsing)
+- Config-driven: all URLs and resource IDs read from `antlia-config.json`
+- Automatic retries with exponential backoff (settings from config)
+
+Skills fall back to bash curl if MCP tools are unavailable.
+
+## Observability
+
+### Event Logging
+
+Enable tool-call logging by setting an environment variable:
+
+```bash
+export ANTLIA_HOOKS=1   # bash
+$env:ANTLIA_HOOKS="1"   # PowerShell
+```
+
+Every tool call (Bash, Agent, MCP, etc.) is logged as JSONL events to `.antlia/events-YYYY-MM-DD.jsonl` with pre/post phases, timestamps, and tool-specific metadata.
+
+### Waterfall Dashboard
+
+Open `dashboard/index.html` in a browser and drag-and-drop a JSONL file to visualize:
+
+- **Waterfall chart** — tool calls as colored bars on a timeline (blue=Command, purple=Subagent, teal=MCP)
+- **Summary stats** — wall time, tool time, operation count
+- **Bottleneck detection** — top 10 slowest operations (configurable threshold)
+- **Detail panel** — click any bar for full input/output drill-down
+- **Filters** — by type, search text, duration; hide sub-50ms calls
+
 ## Directory Structure
 
 ```
 Antlia/
 ├── .claude-plugin/          # Plugin manifest + marketplace config
+├── .mcp.json                # MCP server auto-start configuration
 ├── agents/                  # Agent templates (thin wrappers for Conductor dispatch)
 │   ├── antlia-builder.md
 │   ├── antlia-gn.md
@@ -216,6 +269,16 @@ Antlia/
 │   ├── antlia-reviewer.md
 │   ├── antlia-sheriff.md
 │   └── antlia-tester.md
+├── dashboard/               # Observability dashboard
+│   └── index.html           # Waterfall timeline visualization (single-file)
+├── hooks/                   # Claude Code hooks for observability
+│   ├── hooks.json           # Hook registration (PreToolUse, PostToolUse)
+│   ├── run-hook.cmd         # Cross-platform polyglot bash/cmd wrapper
+│   ├── pre-tool-use         # JSONL event logger (tool invocations)
+│   └── post-tool-use        # JSONL event logger (tool results)
+├── mcp-server/              # MCP server (Node.js)
+│   ├── antlia-tools.js      # 5 MCP tools (poll, init, refresh, assign, disable check)
+│   └── package.json         # Dependencies (@modelcontextprotocol/sdk)
 ├── schemas/                 # JSON schemas for runtime files
 │   ├── investigation.schema.json
 │   ├── notes.schema.json
@@ -239,7 +302,7 @@ Antlia/
 │   ├── edge-downstream-style-skill.md   # Edge coding standards
 │   ├── commit-staging.md                # Commit staging workflow
 │   ├── fixer-common.md                  # Shared workflow for Builder/Tester
-│   ├── gncheck-skill.md                 # GN error fixing methodology
+│   ├── gn-check-post-fix.md             # GN error fixing methodology
 │   ├── phase-transitions.md             # Sheriff phase transition logic
 │   ├── pipeline-definition-map.json     # ADO pipeline → PumpUI group mapping
 │   ├── progress-display-reference.md    # Console output conventions
@@ -249,11 +312,15 @@ Antlia/
 │       ├── classify_pull_result.py      # Classify PumpUI failures by platform/category
 │       ├── cleanup_cache.py             # Evict expired cache + trim knowledge base
 │       ├── commit_staging.py            # Pre-commit validation (path safety, diff)
+│       ├── error_category.py            # Shared error category resolution
+│       ├── file_lock.py                 # File-based locking (context manager)
 │       ├── load_config.py               # Profile-based config loader
 │       ├── load_fix_knowledge.py        # Load fix knowledge base entries
 │       ├── load_investigation.py        # Load investigation findings
+│       ├── path_utils.py                # Path validation and slug sanitization
 │       ├── update_fix_knowledge.py      # Update knowledge base after fix
 │       ├── validate_json.py             # Schema validation for runtime JSON
+│       ├── validate_paths.py            # File path whitelist validation
 │       └── test_*.py                    # Unit tests
 ├── CLAUDE.md                # Project instructions for Claude Code
 ├── CHANGELOG.md

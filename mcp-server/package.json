@@ -1,0 +1,13 @@
+{
+  "name": "antlia-mcp-server",
+  "version": "1.0.0",
+  "description": "MCP tools for Antlia pump automation",
+  "main": "antlia-tools.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node antlia-tools.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  }
+}
