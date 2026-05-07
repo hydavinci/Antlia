@@ -134,42 +134,35 @@ function httpsGet(url, headers) {
   return httpsRequest(url, "GET", headers);
 }
 
-async function pumpGet(urlPath, pumpToken) {
+async function pumpRequest(urlPath, method, pumpToken) {
   const config = loadConfig();
   const baseUrl = config.api.endpoints.pumpui.baseUrl;
-  const maxRetries = config.retry?.assignmentCheck?.maxAttempts || 10;
+  const retryConfig = config.retry?.assignmentCheck || {};
+  const maxRetries = retryConfig.maxAttempts || 10;
+  const initialDelay = (retryConfig.initialDelaySeconds || 1) * 1000;
+  const maxDelay = (retryConfig.maxDelaySeconds || 16) * 1000;
   let lastErr;
   for (let i = 0; i < maxRetries; i++) {
     try {
-      return await httpsRequest(`${baseUrl}/${urlPath}`, "GET", {
+      return await httpsRequest(`${baseUrl}/${urlPath}`, method, {
         Authorization: `Bearer ${pumpToken}`,
         "Content-Type": "application/json",
       });
     } catch (e) {
       lastErr = e;
-      await new Promise((r) => setTimeout(r, 1000));
+      const delay = Math.min(initialDelay * Math.pow(2, i), maxDelay);
+      await new Promise((r) => setTimeout(r, delay + Math.random() * 200));
     }
   }
   throw lastErr;
 }
 
+async function pumpGet(urlPath, pumpToken) {
+  return pumpRequest(urlPath, "GET", pumpToken);
+}
+
 async function pumpPost(urlPath, pumpToken) {
-  const config = loadConfig();
-  const baseUrl = config.api.endpoints.pumpui.baseUrl;
-  const maxRetries = config.retry?.assignmentCheck?.maxAttempts || 10;
-  let lastErr;
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      return await httpsRequest(`${baseUrl}/${urlPath}`, "POST", {
-        Authorization: `Bearer ${pumpToken}`,
-        "Content-Type": "application/json",
-      });
-    } catch (e) {
-      lastErr = e;
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-  }
-  throw lastErr;
+  return pumpRequest(urlPath, "POST", pumpToken);
 }
 
 // ---------------------------------------------------------------------------
@@ -266,7 +259,7 @@ server.tool(
         return err(`Cannot read pipeline-definition-map.json: ${e.message}`);
       }
 
-      // Batch-fetch ADO build definitions
+      // Batch-fetch ADO build definitions (with disk cache — buildId→defId is immutable)
       const allItems = [
         ...bbItems.map((i) => ({ type: "build_break", item: i })),
         ...tfItems.map((i) => ({ type: "test_failure", item: i })),
@@ -275,9 +268,25 @@ server.tool(
         ...new Set(allItems.map((x) => x.item.buildId).filter(Boolean).map(String)),
       ];
 
+      const adoDefCachePath = path.join(antliaDir, "cache", "ado_definitions.json");
+      let adoDefCache = {};
+      try {
+        fs.mkdirSync(path.join(antliaDir, "cache"), { recursive: true });
+        adoDefCache = JSON.parse(fs.readFileSync(adoDefCachePath, "utf8"));
+      } catch { /* no cache yet */ }
+
       const buildIdToDef = {};
-      if (uniqueBuildIds.length > 0) {
-        const idsParam = uniqueBuildIds.join(",");
+      const uncachedIds = [];
+      for (const bid of uniqueBuildIds) {
+        if (adoDefCache[bid]) {
+          buildIdToDef[bid] = adoDefCache[bid];
+        } else {
+          uncachedIds.push(bid);
+        }
+      }
+
+      if (uncachedIds.length > 0) {
+        const idsParam = uncachedIds.join(",");
         try {
           const batchData = await httpsGet(
             `${adoBase}/_apis/build/builds?buildIds=${idsParam}&api-version=${adoApiVer}`,
@@ -286,8 +295,13 @@ server.tool(
           for (const build of batchData.value || []) {
             const bid = String(build.id || "");
             const defId = String(build.definition?.id || "");
-            if (bid) buildIdToDef[bid] = defId;
+            if (bid) {
+              buildIdToDef[bid] = defId;
+              adoDefCache[bid] = defId;
+            }
           }
+          // Persist cache
+          try { fs.writeFileSync(adoDefCachePath, JSON.stringify(adoDefCache)); } catch { /* best-effort */ }
         } catch (e) {
           return err(`ADO builds batch API failed: ${e.message}`);
         }
@@ -295,15 +309,15 @@ server.tool(
 
       const currentPlatform = detectPlatform();
 
-      // Assignment lookup
+      // Assignment lookup (parallel)
       const assignmentMap = {};
       if (pump_token) {
-        for (const issueType of ["build_break", "test_failure"]) {
-          try {
-            const data = await pumpGet(
-              `api/editable/assignment?issueTypes=${issueType}&pullRequestId=${pr_id}`,
-              pump_token
-            );
+        try {
+          const [bbAssignments, tfAssignments] = await Promise.all([
+            pumpGet(`api/editable/assignment?issueTypes=build_break&pullRequestId=${pr_id}`, pump_token).catch(() => []),
+            pumpGet(`api/editable/assignment?issueTypes=test_failure&pullRequestId=${pr_id}`, pump_token).catch(() => []),
+          ]);
+          for (const data of [bbAssignments, tfAssignments]) {
             if (Array.isArray(data)) {
               for (const entry of data) {
                 const key = (entry.key || "").toLowerCase();
@@ -315,9 +329,9 @@ server.tool(
                 }
               }
             }
-          } catch {
-            // Assignment lookup is best-effort
           }
+        } catch {
+          // Assignment lookup is best-effort
         }
       }
 

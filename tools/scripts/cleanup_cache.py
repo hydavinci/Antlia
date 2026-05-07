@@ -27,17 +27,17 @@ def cleanup_semantic_cache(cache_dir: str, ttl_minutes: int, quota_mb: int) -> N
     total_size = 0
     files_by_age = []
 
-    for f in os.listdir(cache_dir):
-        path = os.path.join(cache_dir, f)
-        if not os.path.isfile(path):
+    for entry in os.scandir(cache_dir):
+        if not entry.is_file():
             continue
-        mtime = os.path.getmtime(path)
-        size = os.path.getsize(path)
+        stat = entry.stat()
+        mtime = stat.st_mtime
+        size = stat.st_size
         # Evict expired entries
         if now - mtime > ttl_secs:
-            os.remove(path)
+            os.remove(entry.path)
             continue
-        files_by_age.append((mtime, size, path))
+        files_by_age.append((mtime, size, entry.path))
         total_size += size
 
     # Enforce disk quota (evict oldest first)

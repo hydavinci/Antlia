@@ -40,8 +40,10 @@ if command -v jq &>/dev/null; then
   case "$TOOL_NAME" in
     Bash|bash|PowerShell|run_in_terminal)
       TYPE="COMMAND"
-      CMD=$(echo "$INPUT" | jq -r '.tool_input.command // .tool_input.COMMAND // "N/A"' 2>/dev/null || echo "N/A")
-      EXIT_CODE=$(echo "$INPUT" | jq -r '.tool_output.exit_code // .tool_output.exitCode // .tool_exit_code // "N/A"' 2>/dev/null || echo "N/A")
+      eval "$(echo "$INPUT" | jq -r '
+        @sh "CMD=\(.tool_input.command // .tool_input.COMMAND // "N/A")",
+        @sh "EXIT_CODE=\(.tool_output.exit_code // .tool_output.exitCode // .tool_exit_code // "N/A")"
+      ' 2>/dev/null)" || { CMD="N/A"; EXIT_CODE="N/A"; }
       OUTPUT=$(echo "$INPUT" | jq -r '.tool_output.output // .tool_output.stdout // "N/A"' 2>/dev/null | head -c 500 || echo "N/A")
       STDERR=$(echo "$INPUT" | jq -r '.tool_output.stderr // "N/A"' 2>/dev/null | head -c 300 || echo "N/A")
       jq -nc \
@@ -53,8 +55,10 @@ if command -v jq &>/dev/null; then
       ;;
     Agent|task|runSubagent)
       TYPE="SUBAGENT"
-      AGENT=$(echo "$INPUT" | jq -r '.tool_input.subagent_type // .tool_input.agentName // "default"' 2>/dev/null || echo "default")
-      DESC=$(echo "$INPUT" | jq -r '.tool_input.description // "N/A"' 2>/dev/null || echo "N/A")
+      eval "$(echo "$INPUT" | jq -r '
+        @sh "AGENT=\(.tool_input.subagent_type // .tool_input.agentName // "default")",
+        @sh "DESC=\(.tool_input.description // "N/A")"
+      ' 2>/dev/null)" || { AGENT="default"; DESC="N/A"; }
       RESULT=$(echo "$INPUT" | jq -r '.tool_output.result // .tool_output // "N/A"' 2>/dev/null | head -c 1000 || echo "N/A")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \

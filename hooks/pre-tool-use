@@ -40,10 +40,12 @@ if command -v jq &>/dev/null; then
   case "$TOOL_NAME" in
     Bash|bash|PowerShell|run_in_terminal)
       TYPE="COMMAND"
-      CMD=$(echo "$INPUT" | jq -r '.tool_input.command // .tool_input.COMMAND // "N/A"' 2>/dev/null || echo "N/A")
-      EXPLANATION=$(echo "$INPUT" | jq -r '.tool_input.explanation // .tool_input.description // "N/A"' 2>/dev/null || echo "N/A")
-      MODE=$(echo "$INPUT" | jq -r '.tool_input.mode // .tool_input.run_in_background // "N/A"' 2>/dev/null || echo "N/A")
-      TIMEOUT=$(echo "$INPUT" | jq -r '.tool_input.timeout // "N/A"' 2>/dev/null || echo "N/A")
+      eval "$(echo "$INPUT" | jq -r '
+        @sh "CMD=\(.tool_input.command // .tool_input.COMMAND // "N/A")",
+        @sh "EXPLANATION=\(.tool_input.explanation // .tool_input.description // "N/A")",
+        @sh "MODE=\(.tool_input.mode // .tool_input.run_in_background // "N/A")",
+        @sh "TIMEOUT=\(.tool_input.timeout // "N/A")"
+      ' 2>/dev/null)" || { CMD="N/A"; EXPLANATION="N/A"; MODE="N/A"; TIMEOUT="N/A"; }
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg cmd "$CMD" \
@@ -53,10 +55,12 @@ if command -v jq &>/dev/null; then
       ;;
     Agent|task|runSubagent)
       TYPE="SUBAGENT"
-      AGENT=$(echo "$INPUT" | jq -r '.tool_input.subagent_type // .tool_input.agentName // "default"' 2>/dev/null || echo "default")
-      DESC=$(echo "$INPUT" | jq -r '.tool_input.description // "N/A"' 2>/dev/null || echo "N/A")
-      PROMPT_TEXT=$(echo "$INPUT" | jq -r '.tool_input.prompt // "N/A"' 2>/dev/null || echo "N/A")
-      MODEL=$(echo "$INPUT" | jq -r '.tool_input.model // "N/A"' 2>/dev/null || echo "N/A")
+      eval "$(echo "$INPUT" | jq -r '
+        @sh "AGENT=\(.tool_input.subagent_type // .tool_input.agentName // "default")",
+        @sh "DESC=\(.tool_input.description // "N/A")",
+        @sh "PROMPT_TEXT=\(.tool_input.prompt // "N/A")",
+        @sh "MODEL=\(.tool_input.model // "N/A")"
+      ' 2>/dev/null)" || { AGENT="default"; DESC="N/A"; PROMPT_TEXT="N/A"; MODEL="N/A"; }
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg agent "$AGENT" \

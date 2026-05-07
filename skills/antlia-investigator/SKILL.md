@@ -119,15 +119,23 @@ For test failures (`ISSUE_TYPE = "test_failure"`):
 
   Extract test_binary and test_name from the issue details in `ISSUE_JSON`.
 
-  **Flaky test detection:** Run the failing test `flakyDetection.runs` times (from config, default 3) to distinguish deterministic failures from flaky tests:
+  **Flaky test detection:** Run the failing test `flakyDetection.runs` times (from config, default 3) **in parallel** to distinguish deterministic failures from flaky tests:
 
     # FLAKY_RUNS is loaded via load_config.py --profile investigator during init; default 3
     FLAKY_RUNS=${FLAKY_RUNS:-3}
-    PASS_COUNT=0
-    FAIL_COUNT=0
     for i in $(seq 1 $FLAKY_RUNS); do
-      out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name>
-      if [ $? -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
+      (out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name> \
+        > ${REPO_ROOT}/.antlia/flaky_run_${i}.log 2>&1; \
+        echo $? > ${REPO_ROOT}/.antlia/flaky_exit_${i}) &
+    done
+    wait
+    PASS_COUNT=0; FAIL_COUNT=0
+    for i in $(seq 1 $FLAKY_RUNS); do
+      if [ "$(cat ${REPO_ROOT}/.antlia/flaky_exit_${i})" = "0" ]; then
+        PASS_COUNT=$((PASS_COUNT+1))
+      else
+        FAIL_COUNT=$((FAIL_COUNT+1))
+      fi
     done
 
   - If all PASS: write not-repro findings and return `"not_repro"`.
