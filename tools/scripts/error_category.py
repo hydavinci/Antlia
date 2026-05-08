@@ -8,7 +8,31 @@ Usage:
     from error_category import resolve_error_category
 """
 import json
-from typing import List
+from typing import Dict, List
+
+# Module-level cache: pr_path -> {issue_key_lower -> error_category}
+_category_cache: Dict[str, Dict[str, str]] = {}
+
+
+def _load_category_map(pr_path: str) -> Dict[str, str]:
+    """Build a dict mapping issue_key_lower -> error_category from pull_result.json."""
+    if pr_path in _category_cache:
+        return _category_cache[pr_path]
+
+    result: Dict[str, str] = {}
+    try:
+        with open(pr_path) as f:
+            pr = json.load(f)
+        for lst in ('build_breaks', 'test_failures'):
+            for item in pr.get(lst, []):
+                key = item.get('uniqueLookup', '').lower()
+                if key:
+                    result[key] = item.get('build_target_hint', {}).get('error_category', 'unknown')
+    except Exception:
+        pass
+
+    _category_cache[pr_path] = result
+    return result
 
 
 def resolve_error_category(
@@ -36,21 +60,5 @@ def resolve_error_category(
     if cli_category:
         return cli_category
 
-    try:
-        with open(pr_path) as f:
-            pr = json.load(f)
-
-        search_lists: List[dict] = []
-        if search_both_lists or issue_type == 'build_break':
-            search_lists.extend(pr.get('build_breaks', []))
-        if search_both_lists or issue_type == 'test_failure':
-            search_lists.extend(pr.get('test_failures', []))
-
-        issue_key_lower = issue_key.lower()
-        for item in search_lists:
-            if item.get('uniqueLookup', '').lower() == issue_key_lower:
-                return item.get('build_target_hint', {}).get('error_category', 'unknown')
-    except Exception:
-        pass
-
-    return 'unknown'
+    category_map = _load_category_map(pr_path)
+    return category_map.get(issue_key.lower(), 'unknown')

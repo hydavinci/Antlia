@@ -259,14 +259,11 @@ server.tool(
         return err(`Cannot read pipeline-definition-map.json: ${e.message}`);
       }
 
-      // Batch-fetch ADO build definitions (with disk cache — buildId→defId is immutable)
-      const allItems = [
-        ...bbItems.map((i) => ({ type: "build_break", item: i })),
-        ...tfItems.map((i) => ({ type: "test_failure", item: i })),
-      ];
-      const uniqueBuildIds = [
-        ...new Set(allItems.map((x) => x.item.buildId).filter(Boolean).map(String)),
-      ];
+      // Collect unique build IDs for ADO definition lookup
+      const buildIdSet = new Set();
+      for (const item of bbItems) { if (item.buildId) buildIdSet.add(String(item.buildId)); }
+      for (const item of tfItems) { if (item.buildId) buildIdSet.add(String(item.buildId)); }
+      const uniqueBuildIds = [...buildIdSet];
 
       const adoDefCachePath = path.join(antliaDir, "cache", "ado_definitions.json");
       let adoDefCache = {};

@@ -192,7 +192,10 @@ async function handleFiles(files) {
       try { rawEvents.push(JSON.parse(line)); } catch(e) {}
     }
   }
-  rawEvents.sort((a, b) => (a.epoch || 0) - (b.epoch || 0));
+  rawEvents.sort((a, b) => {
+    const d = (a.epoch || 0) - (b.epoch || 0);
+    return d !== 0 ? d : (a.phase === 'pre' ? -1 : b.phase === 'pre' ? 1 : 0);
+  });
   pairEvents();
   dropZone.classList.add('hidden');
   document.getElementById('dashboard').classList.add('active');
@@ -219,13 +222,7 @@ function pairEvents() {
     return e.inputKeys || e.tool || '';
   }
 
-  const sorted = [...rawEvents].sort((a, b) => {
-    const d = (a.epoch || 0) - (b.epoch || 0);
-    if (d !== 0) return d;
-    if (a.phase === 'pre' && b.phase !== 'pre') return -1;
-    if (a.phase !== 'pre' && b.phase === 'pre') return 1;
-    return 0;
-  });
+  const sorted = rawEvents; // already sorted with phase tiebreaker by caller
 
   for (const e of sorted) {
     const key = makeKey(e);
@@ -499,7 +496,10 @@ function showDetail(idx) {
 /* ===== Auto-load bundled data ===== */
 if (typeof ANTLIA_DASHBOARD_DATA !== 'undefined' && Array.isArray(ANTLIA_DASHBOARD_DATA)) {
   rawEvents = ANTLIA_DASHBOARD_DATA;
-  rawEvents.sort((a, b) => (a.epoch || 0) - (b.epoch || 0));
+  rawEvents.sort((a, b) => {
+    const d = (a.epoch || 0) - (b.epoch || 0);
+    return d !== 0 ? d : (a.phase === 'pre' ? -1 : b.phase === 'pre' ? 1 : 0);
+  });
   pairEvents();
   dropZone.classList.add('hidden');
   document.getElementById('dashboard').classList.add('active');
