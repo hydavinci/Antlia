@@ -41,6 +41,10 @@ def main() -> None:
     parser.add_argument('--obj-target', default='')
     parser.add_argument('--error-category', default='',
                         help='Pre-resolved error category (avoids re-reading pull_result.json)')
+    parser.add_argument('--diff-lines', type=int, default=-1,
+                        help='Pre-computed diff line count from review routing (skips git diff)')
+    parser.add_argument('--file-count', type=int, default=-1,
+                        help='Pre-computed changed file count from review routing (skips git diff)')
     parser.add_argument('--update-knowledge', action='store_true',
                         help='Also update fix_knowledge.json after validation (saves a vpython3 cold start)')
     args = parser.parse_args()
@@ -69,31 +73,49 @@ def main() -> None:
     result['files'] = files_changed
     result['fix_summary'] = fix_summary
 
-    # 2. Check git diff (single call for file list + stats)
-    try:
-        numstat_output = subprocess.check_output(
-            ['git', 'diff', '--numstat'], cwd=args.repo_root,
-            text=True, stderr=subprocess.DEVNULL
-        ).strip()
-    except Exception as e:
-        print(f'Warning: git diff failed: {e}', file=sys.stderr)
-        numstat_output = ''
+    # 2. Check git diff — use pre-computed stats if available (saves 50-150ms)
+    if args.diff_lines >= 0 and args.file_count >= 0 and files_changed:
+        # Trust pre-computed stats from review routing; still need to verify changes exist
+        try:
+            status_output = subprocess.check_output(
+                ['git', 'status', '--porcelain'], cwd=args.repo_root,
+                text=True, stderr=subprocess.DEVNULL
+            ).strip()
+        except Exception:
+            status_output = ''
+        if not status_output:
+            result['status'] = 'no_changes'
+            result['reason'] = 'no_uncommitted_changes'
+            print(json.dumps(result))
+            return
+        diff_files = files_changed
+        diff_lines = args.diff_lines
+    else:
+        # Fallback: compute from git diff
+        try:
+            numstat_output = subprocess.check_output(
+                ['git', 'diff', '--numstat'], cwd=args.repo_root,
+                text=True, stderr=subprocess.DEVNULL
+            ).strip()
+        except Exception as e:
+            print(f'Warning: git diff failed: {e}', file=sys.stderr)
+            numstat_output = ''
 
-    diff_files = []
-    diff_lines = 0
-    if numstat_output:
-        for line in numstat_output.splitlines():
-            parts = line.split('\t')
-            if len(parts) >= 3:
-                if parts[0].isdigit() and parts[1].isdigit():
-                    diff_lines += int(parts[0]) + int(parts[1])
-                diff_files.append(parts[2])
+        diff_files = []
+        diff_lines = 0
+        if numstat_output:
+            for line in numstat_output.splitlines():
+                parts = line.split('\t')
+                if len(parts) >= 3:
+                    if parts[0].isdigit() and parts[1].isdigit():
+                        diff_lines += int(parts[0]) + int(parts[1])
+                    diff_files.append(parts[2])
 
-    if not numstat_output:
-        result['status'] = 'no_changes'
-        result['reason'] = 'no_uncommitted_changes'
-        print(json.dumps(result))
-        return
+        if not numstat_output:
+            result['status'] = 'no_changes'
+            result['reason'] = 'no_uncommitted_changes'
+            print(json.dumps(result))
+            return
 
     # 3. Load config for validation
     try:

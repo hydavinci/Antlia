@@ -94,27 +94,27 @@ Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
 
 ## Path Safety Validation
 
-Use batch validation to check all file paths in one vpython3 call (avoids per-file cold start):
+Use the pure bash `validate_path_safety` function for all fixer path validation (avoids vpython3 cold start, saves 400-600ms per fixer). Reserve `validate_paths.py` for `commit_staging.py` only (final gate).
 
 ```bash
-validate_paths_batch() {
-  local files_json="$1"
-  local config_path="${PLUGIN_TOOLS}/antlia-config.json"
-  local repo_root="${REPO_ROOT}"
-
-  vpython3 ${PLUGIN_TOOLS}/scripts/validate_paths.py \
-    --files "$files_json" --config "$config_path" --repo-root "$repo_root"
+validate_all_paths() {
+  local -a files=("$@")
+  for file in "${files[@]}"; do
+    local result=$(validate_path_safety "$file")
+    if [ "$result" != "ok" ]; then
+      echo "Path validation failed for $file: $result"
+      return 1
+    fi
+  done
+  return 0
 }
 ```
 
-Build the JSON array from `files_changed` and call once:
+Call after determining `FILES_CHANGED`:
 
 ```bash
-# Build JSON array using pure bash (avoids an extra vpython3 cold start)
-FILES_JSON="[$(printf '"%s",' "${FILES_CHANGED[@]}" | sed 's/,$//')]"
-RESULT=$(validate_paths_batch "$FILES_JSON")
+validate_all_paths "${FILES_CHANGED[@]}"
 if [ $? -ne 0 ]; then
-  echo "Path validation failed: $RESULT"
   # Return failed with appropriate reason
 fi
 ```

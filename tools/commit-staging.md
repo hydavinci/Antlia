@@ -20,6 +20,8 @@ STAGING_RESULT=$(vpython3 ${PLUGIN_TOOLS}/scripts/commit_staging.py \
   --config-path "${PLUGIN_TOOLS}/antlia-config.json" \
   --obj-target "${OBJ_TARGET}" \
   --error-category "${ERROR_CATEGORY}" \
+  --diff-lines "${DIFF_LINES:--1}" \
+  --file-count "${FILE_COUNT:--1}" \
   --update-knowledge)
 ```
 

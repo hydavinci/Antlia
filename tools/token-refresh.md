@@ -66,8 +66,9 @@ refresh_token_if_needed() {
       set -x
       return 0
     fi
-    # Token near expiry — force refresh
-    current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv --force 2>/dev/null)
+    # Token near expiry — force refresh with single az call (get both new token + expiry)
+    token_json=$(az account get-access-token --resource "$resource" -o json --force 2>/dev/null)
+    current_token=$(echo "$token_json" | grep -o '"accessToken"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"accessToken"[[:space:]]*:[[:space:]]*"//;s/"$//')
     if [ -n "$current_token" ]; then
       echo -n "$current_token" > "$cache_file" 2>/dev/null
       echo "$current_token"
