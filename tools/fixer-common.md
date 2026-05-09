@@ -37,10 +37,10 @@ else
   INVESTIGATION_BLOCK=""
 fi
 
-# Start fix knowledge loading in background
+# Start fix knowledge loading in background (with pre-check to avoid unnecessary vpython3 cold start)
 KB_PATH=${REPO_ROOT}/.antlia/cache/fix_knowledge.json
 KB_TMP="${REPO_ROOT}/.antlia/.kb_result_$$"
-if [ -f "${KB_PATH}" ]; then
+if [ -f "${KB_PATH}" ] && grep -q "\"${ERROR_CATEGORY}\"" "${KB_PATH}" 2>/dev/null; then
   vpython3 ${PLUGIN_TOOLS}/scripts/load_fix_knowledge.py \
     --kb-path "${KB_PATH}" \
     --pr-path "${REPO_ROOT}/.antlia/pull_result.json" \

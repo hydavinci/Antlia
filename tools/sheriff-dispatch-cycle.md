@@ -33,6 +33,8 @@ After issue selection (or auto-selection), batch all selected pending issues by 
 
 Increment `cycle_count` in state (starts at 0). Set `session_start_time` on first cycle if not already set.
 
+**Batch state writes:** Accumulate all state changes during the cycle in memory. Write `state.json` once at the end of Step A (after all results collected) and once at the end of Step B (after all dispatches). Exception: commit staging writes immediately (safety-critical). This reduces file-lock overhead from ~10 writes/cycle to 2-3.
+
 **Progress header:** At the start of each dispatch cycle, print a compact or full header based on cycle count:
 
 Compact (every cycle):
@@ -88,7 +90,7 @@ When dispatching a Tester for a batch, also pass `BATCH_TEST_FILTER` — all tes
 
 **Investigators:** Fill remaining slots. **Spawn one Investigator per batch** (using the representative issue), not one per individual issue. For single-issue batches (or unbatched issues), spawn normally. Spawn all in one message.
 
-**GN Check (background, unconditional):** After every `${GN_BATCH_THRESHOLD}` committed fixes or at phase termination, spawn GN agent with `run_in_background: true` — **do NOT block dispatch**. Continue dispatching investigators/fixers in parallel. When GN agent completes (notification arrives), process results: if errors found, spawn GN fixer in the next dispatch cycle. Maintain `fixes_since_last_gn_check` and `committed_since_last_gn_check` in orchestrator state (reset after each GN check). This runs unconditionally regardless of `gn_files_modified` to catch upstream GN errors and cross-fix interactions.
+**GN Check (background, conditional):** After every `${GN_BATCH_THRESHOLD}` committed fixes or at phase termination, check if any committed fix since last GN check modified `.gn`, `.gni`, or `BUILD.gn` files (tracked via `gn_relevant_since_last_check` counter in orchestrator state). **Only spawn GN agent if `gn_relevant_since_last_check > 0` OR at phase termination (mandatory).** Spawn with `run_in_background: true` — **do NOT block dispatch**. Continue dispatching investigators/fixers in parallel. **When GN agent completes (notification arrives), process results immediately** — do NOT wait for the next dispatch cycle boundary. If errors found, spawn GN fixer right away (interrupt the current wait if needed). Maintain `fixes_since_last_gn_check`, `committed_since_last_gn_check`, and `gn_relevant_since_last_check` in orchestrator state (reset all after each GN check).
 
 **Dry-run:** Print `[DRY RUN] Would fix: ...` instead of spawning.
 

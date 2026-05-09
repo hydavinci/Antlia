@@ -24,47 +24,11 @@ Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. Load `ISSUE_JSON` from `${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json` if it exists. If the file does not exist, look up from `.antlia/pull_result.json`.
 
-Resolve user alias, config, and PumpUI token in parallel (saves 1-3s by overlapping vpython3 cold start with az CLI calls):
-
-    # Pre-extract resource IDs for parallel token fetch
-    PUMP_RESOURCE="74d1e873-c5d6-4ff5-95dc-107f228f3f62"
-
-    # Skip config loading if conductor already provided config vars
-    if [ "${CONDUCTOR_MODE}" = "true" ] && [ -n "${CONFIG_OUT_DIR}" ]; then
-      echo "Config pre-loaded by conductor — skipping load_config.py"
-    else
-      # Start config loading in background
-      CONFIG_TMP="${REPO_ROOT}/.antlia/.config_env_$$"
-      vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile investigator > "$CONFIG_TMP" &
-      CONFIG_PID=$!
-    fi
-
-    USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//') &
-    ALIAS_PID=$!
-
-    set +x
-    PUMP_TOKEN=$(az account get-access-token \
-      --resource $PUMP_RESOURCE \
-      --query accessToken -o tsv) &
-    PUMP_PID=$!
-    set -x
-
-    # Wait for all, then apply config (includes retry params + PUMPUI_BASE)
-    wait ${CONFIG_PID:-} $ALIAS_PID $PUMP_PID
-    if [ -n "${CONFIG_PID:-}" ]; then
-      eval $(cat "$CONFIG_TMP")
-      rm -f "$CONFIG_TMP"
-    fi
-
-Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or `USER_ALIAS` is empty.
-
-## Step 1: Pre-check Semantic Search Cache
-
-Before loading the full investigation skill, check if a cached semantic search result exists (saves loading 8KB if cache hits):
+**Step 0a: Early cache check (before token fetch — saves 600-1500ms on cache hit):**
 
 ```bash
 CACHE_DIR="${REPO_ROOT}/.antlia/cache/semantic_search"
-CACHE_KEY_INPUT="branch:${BRANCH},error_category:${ERROR_CATEGORY},file_path:${FILE_PATH},pr_id:${PR_ID},symbol:${SYMBOL}"
+CACHE_KEY_INPUT="branch:${BRANCH},error_category:${ERROR_CATEGORY},file_path:${FILE_PATH},symbol:${SYMBOL}"
 if [ "${ISSUE_TYPE}" = "test_failure" ] && [ -n "${TEST_NAME}" ]; then
   CACHE_KEY_INPUT="${CACHE_KEY_INPUT},test_name:${TEST_NAME}"
 fi
@@ -81,9 +45,54 @@ if [ -f "$CACHE_FILE" ]; then
 fi
 ```
 
-If `CACHE_HIT` is `true`, skip loading the full investigation skill in Step 1b — go directly to Step 4 (Reproduce) and use `SEMANTIC_RESULTS` in Step 5.
+**Step 0b: Resolve config, user alias, and token — skip token fetch on cache hit + conductor mode:**
 
-## Step 1b: Load Reference Materials (only if no cache hit)
+    # Skip config loading if conductor already provided config vars
+    if [ "${CONDUCTOR_MODE}" = "true" ] && [ -n "${CONFIG_OUT_DIR}" ]; then
+      echo "Config pre-loaded by conductor — skipping load_config.py"
+    else
+      # Start config loading in background
+      CONFIG_TMP="${REPO_ROOT}/.antlia/.config_env_$$"
+      vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile investigator > "$CONFIG_TMP" &
+      CONFIG_PID=$!
+    fi
+
+    USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//') &
+    ALIAS_PID=$!
+
+    # Only fetch PumpUI token if needed (cache miss or assignment check required)
+    PUMP_RESOURCE="74d1e873-c5d6-4ff5-95dc-107f228f3f62"
+    NEED_TOKEN=false
+    if [ "${CACHE_HIT}" = "false" ] || [ "${SKIP_ASSIGNMENT_CHECK}" != "true" ]; then
+      NEED_TOKEN=true
+    fi
+    # Reuse conductor-provided token if available
+    if [ "${CONDUCTOR_MODE}" = "true" ] && [ -n "${PUMP_TOKEN}" ]; then
+      NEED_TOKEN=false
+    fi
+    if [ "${NEED_TOKEN}" = "true" ]; then
+      set +x
+      PUMP_TOKEN=$(az account get-access-token \
+        --resource $PUMP_RESOURCE \
+        --query accessToken -o tsv) &
+      PUMP_PID=$!
+      set -x
+    fi
+
+    # Wait for all, then apply config (includes retry params + PUMPUI_BASE)
+    wait ${CONFIG_PID:-} $ALIAS_PID ${PUMP_PID:-}
+    if [ -n "${CONFIG_PID:-}" ]; then
+      eval $(cat "$CONFIG_TMP")
+      rm -f "$CONFIG_TMP"
+    fi
+
+Set `SKIP_ASSIGNMENT_CHECK` to `true` if `--skip-assignment-check` was passed or `USER_ALIAS` is empty.
+
+## Step 1: Load Reference Materials (conditional)
+
+If `CACHE_HIT` is `true`, skip loading the full investigation skill — go directly to Step 4 (Reproduce) and use `SEMANTIC_RESULTS` in Step 5.
+
+## Step 1b: Load Reference Materials (only if cache miss)
 
 If `CACHE_HIT` is `false`, read into memory:
 
