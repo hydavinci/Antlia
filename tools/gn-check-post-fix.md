@@ -36,8 +36,8 @@ for i in $(seq 1 ${GN_MAX_ITERATIONS:-5}); do
   if [ $i -eq 1 ] || [ $i -eq ${GN_MAX_ITERATIONS:-5} ]; then
     GN_OUTPUT=$(gn check out/${OUT_DIR} 2>&1)
   else
-    # Incremental: only re-check targets that had errors
-    AFFECTED_TARGETS=$(echo "$LAST_GN_OUTPUT" | grep -oP 'ERROR at //\K[^:]+' | sort -u)
+    # Incremental: only re-check targets that had errors (portable — no grep -oP)
+    AFFECTED_TARGETS=$(echo "$LAST_GN_OUTPUT" | sed -n 's/^ERROR at \/\/\([^:]*\).*/\1/p' | sort -u)
     GN_OUTPUT=""
     for target in $AFFECTED_TARGETS; do
       TARGET_OUT=$(gn check out/${OUT_DIR} //$target 2>&1)

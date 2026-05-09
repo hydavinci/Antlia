@@ -28,10 +28,28 @@ _DATETIME_RE = re.compile(
     r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?$'
 )
 
+# Cache compiled regex patterns from schemas to avoid recompilation on repeated validations
+_PATTERN_CACHE: Dict[str, 're.Pattern[str]'] = {}
 
-def validate(data: Any, schema: Dict[str, Any], path: str = '') -> List[str]:
-    """Validate data against a JSON schema (subset of Draft-07)."""
+
+def _get_pattern(pattern_str: str) -> 're.Pattern[str]':
+    """Get a compiled regex pattern, using cache to avoid recompilation."""
+    if pattern_str not in _PATTERN_CACHE:
+        _PATTERN_CACHE[pattern_str] = re.compile(pattern_str)
+    return _PATTERN_CACHE[pattern_str]
+
+
+def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0) -> List[str]:
+    """Validate data against a JSON schema (subset of Draft-07).
+
+    Args:
+        _depth: Internal recursion depth counter to prevent stack overflow
+                on malformed/deeply nested JSON (max 50 levels).
+    """
     errors: List[str] = []
+    if _depth > 50:
+        errors.append(f'{path}: exceeded max nesting depth (50)')
+        return errors
     if not isinstance(data, dict):
         return errors
 
@@ -71,9 +89,9 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '') -> List[str]:
             elif val is not None and not non_null_types and allow_null:
                 errors.append(f'{field_path}: expected null, got {type(val).__name__}')
 
-        # Pattern check (regex)
+        # Pattern check (regex) — uses cache to avoid recompilation
         if 'pattern' in prop and isinstance(val, str):
-            if not re.search(prop['pattern'], val):
+            if not _get_pattern(prop['pattern']).search(val):
                 errors.append(f'{field_path}: "{val}" does not match pattern /{prop["pattern"]}/')
 
         # Format check (date-time)
@@ -90,14 +108,14 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '') -> List[str]:
 
         # Recurse into nested objects
         if isinstance(val, dict) and 'properties' in prop:
-            errors.extend(validate(val, prop, field_path))
+            errors.extend(validate(val, prop, field_path, _depth + 1))
 
         # Validate array items
         if isinstance(val, list) and 'items' in prop:
             item_schema = prop['items']
             for i, item in enumerate(val):
                 if isinstance(item, dict) and 'properties' in item_schema:
-                    errors.extend(validate(item, item_schema, f'{field_path}[{i}]'))
+                    errors.extend(validate(item, item_schema, f'{field_path}[{i}]', _depth + 1))
 
     # additionalProperties check
     additional = schema.get('additionalProperties')

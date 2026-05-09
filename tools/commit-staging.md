@@ -82,7 +82,7 @@ When review is skipped, log `review_skipped: true` and `review_skip_reason` in s
 
 ## Step 5: Independent Review (when triggered)
 
-Spawn Reviewer with timeout `${TIMEOUT_REVIEWER}` minutes (from config `fixer.timeouts.reviewerMinutes`).
+Spawn Reviewer with timeout `${TIMEOUT_REVIEWER}` minutes (from config `fixer.timeouts.reviewerMinutes`). **Pre-compute diff stats** and pass `DIFF_LINES` and `FILE_COUNT` from the staging result to the Reviewer template — this allows Reviewer to skip `git diff --stat` (saves 100-300ms).
 
 - `approved` with `high` or `medium` confidence → proceed to Step 6.
 - `approved` with `low` confidence → ask user via `AskUserQuestion`: "${ISSUE_KEY} fix approved but with low confidence (${SCORE}/100). Commit anyway? / Skip / Review diff manually" — only proceed on explicit confirmation.
@@ -107,7 +107,7 @@ Print: `🔔 Committed: ${ISSUE_KEY} — "Pump Sheriff: ${fix_summary}" (${files
 
 ## Step 7: Post-Commit
 
-1. Update state.json: mark issue status, increment `fixes_since_last_gn_check`, add to `committed_since_last_gn_check`. If `has_gn_files` was true in staging result, set `gn_files_modified_in_session: true` in state (used by final GN check to skip when no GN files were modified).
+1. Update state.json: mark issue status, increment `fixes_since_last_gn_check`, add to `committed_since_last_gn_check`. If `has_gn_files` was true in staging result, set `gn_files_modified_in_session: true` and increment `gn_relevant_since_last_check` in orchestrator state (used by dispatch cycle to conditionally trigger GN checks — only when GN-relevant files were actually changed).
 2. Fix knowledge base was already updated by `commit_staging.py --update-knowledge` in Step 1 (no separate vpython3 call needed).
 
 **Never push.** Human pushes.

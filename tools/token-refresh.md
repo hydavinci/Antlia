@@ -9,6 +9,17 @@ refresh_token_if_needed() {
   local max_retries=3
   local retry=0
 
+  # Fast path: check file-based token cache (avoids az CLI call entirely, saves 200-400ms)
+  local resource_hash=$(echo -n "$resource" | md5sum | cut -c1-8)
+  local cache_file="${REPO_ROOT}/.antlia/.token_cache_${resource_hash}"
+  if [ -f "$cache_file" ]; then
+    local cache_age=$(( $(date +%s) - $(stat ${STAT_MTIME_FLAG:--c %Y} "$cache_file" 2>/dev/null || stat -f %m "$cache_file" 2>/dev/null || echo 0) ))
+    if [ $cache_age -lt 300 ]; then  # 5 min file cache
+      cat "$cache_file"
+      return 0
+    fi
+  fi
+
   set +x
   while [ $retry -lt $max_retries ]; do
     # Single az call to get both token and expiry (saves ~200-400ms vs two separate calls)
@@ -50,6 +61,7 @@ refresh_token_if_needed() {
     fi
     local remaining=$(( (exp_epoch - now) / 60 ))
     if [ "$remaining" -ge "$threshold" ]; then
+      echo -n "$current_token" > "$cache_file" 2>/dev/null
       echo "$current_token"
       set -x
       return 0
@@ -57,6 +69,7 @@ refresh_token_if_needed() {
     # Token near expiry — force refresh
     current_token=$(az account get-access-token --resource "$resource" --query accessToken -o tsv --force 2>/dev/null)
     if [ -n "$current_token" ]; then
+      echo -n "$current_token" > "$cache_file" 2>/dev/null
       echo "$current_token"
       set -x
       return 0

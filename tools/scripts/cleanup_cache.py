@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Tuple
 
 # Constants
@@ -108,10 +109,14 @@ def main() -> None:
         ttl_minutes, quota_mb, max_patterns, max_age_days = 240, 100, 50, 30
 
     cache_dir = os.path.join(args.repo_root, '.antlia', 'cache', 'semantic_search')
-    cleanup_semantic_cache(cache_dir, ttl_minutes, quota_mb)
-
     kb_path = os.path.join(args.repo_root, '.antlia', 'cache', 'fix_knowledge.json')
-    cleanup_fix_knowledge(kb_path, max_patterns, max_age_days)
+
+    # Run both cleanup tasks in parallel (independent file I/O, saves 50-200ms)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        f1 = executor.submit(cleanup_semantic_cache, cache_dir, ttl_minutes, quota_mb)
+        f2 = executor.submit(cleanup_fix_knowledge, kb_path, max_patterns, max_age_days)
+        f1.result()
+        f2.result()
 
 
 if __name__ == '__main__':

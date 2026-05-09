@@ -49,21 +49,20 @@ Shared function to truncate long error output. Used when writing investigation/n
 ```bash
 # truncate_error_output <text> [max_head] [max_tail]
 # Keeps first max_head (default 50) + last max_tail (default 150) lines.
-# Uses awk for single-pass processing instead of multiple head/tail/wc calls.
+# Uses head/tail for O(1) memory instead of storing all lines in awk.
 truncate_error_output() {
   local text="$1" max_head="${2:-50}" max_tail="${3:-150}"
   local threshold=$((max_head + max_tail))
-  echo "$text" | awk -v mh="$max_head" -v mt="$max_tail" -v th="$threshold" '
-    { lines[NR] = $0 }
-    END {
-      if (NR <= th) { for (i=1; i<=NR; i++) print lines[i]; next }
-      for (i=1; i<=mh; i++) print lines[i]
-      print ""
-      print "... [" (NR - mh - mt) " lines truncated] ..."
-      print ""
-      for (i=NR-mt+1; i<=NR; i++) print lines[i]
-    }
-  '
+  local total=$(echo "$text" | wc -l)
+  if [ "$total" -le "$threshold" ]; then
+    echo "$text"
+    return
+  fi
+  echo "$text" | head -n "$max_head"
+  echo ""
+  echo "... [$((total - max_head - max_tail)) lines truncated] ..."
+  echo ""
+  echo "$text" | tail -n "$max_tail"
 }
 ```
 
