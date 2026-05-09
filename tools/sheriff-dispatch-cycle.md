@@ -60,8 +60,10 @@ Collect all completed agent results. **Print a status line for each result** usi
 | Investigator | `reproduced` (non-batch) | Add to `fix_queue` |
 | Investigator | `not_repro` | Mark `not_repro`. If batch representative, mark ALL members `not_repro`. |
 | Investigator | `flaky` | Mark `flaky` (terminal state). If batch representative, mark ALL members `flaky`. Print `⚠ Flaky: ${TEST_NAME} (${flaky_pass_rate} pass)`. Do not retry. |
+| Investigator | `skip_as_disabled` | Mark `disabled_test` (terminal state). If batch representative, mark ALL members `disabled_test`. Print `⏭ Skipped: ${ISSUE_KEY} — test already disabled`. |
 | Investigator | `failed` | Check failure reason: **`api-error`** → mark ALL batch members `api-error` (don't retry individually — same API failure will recur). **`timeout`** → retry representative once with 2× timeout before falling back to individual investigation. **Other** → retry (max `${MAX_ATTEMPTS}`) or `blocked`. If representative exhausts retries, fall back to investigating members individually. |
 | Builder/Tester | `fixed` | → Commit Staging (verify build + GN check BEFORE spawning Reviewer) |
+| Builder/Tester | `disabled_test` | Test was auto-disabled via `git pump-sheriff disable-tests`. **Skip Reviewer** — the auto-disabler output is authoritative. Proceed directly to Commit Staging. Set `reviewer_confidence: "high"` in state. Mark issue `status: "disabled_test"`. If batch, mark all batch members `"disabled_test"`. Print `🔕 Test disabled: ${ISSUE_KEY} — tracking bug created`. |
 | Builder/Tester | `failed` | Read `.antlia/notes/${ISSUE_SLUG}.json`. Check `failure_mode`: **`"build_failure"`** → fix broke compilation, mark issue `status: "blocked"` immediately with no retries (fixer introduced a new error — dangerous to retry). **`"test_still_failing"`** → fix didn't work, retry with full investigation (delete prior investigation, re-investigate). **`"fast_path_failed"`** → if not already fully investigated, delete investigation and fall back to full investigation; if already investigated, retry or mark `"blocked"`. **`"flaky"`** → mark issue `status: "flaky"` (terminal). **`null`/missing** → retry (max `${MAX_ATTEMPTS}`) or mark `"blocked"`. |
 | Reviewer | `approved` | → Commit Staging |
 | Reviewer | `rejected` | Re-queue with feedback (max `${MAX_ATTEMPTS}`) |
@@ -100,8 +102,36 @@ All slots idle + queue empty + all issues in current phase terminal → phase tr
 
 > **Follow `${PLUGIN_TOOLS}/phase-transitions.md`** for the complete phase transition rules (gn_check → build_break → test_failure → done), re-pull logic, and zero-failure handling.
 
-### Step D: Loop
+### Step D: Loop + Stuck Detection
 
 Wait for any agent(s) to complete — collect ALL completed results in one pass before proceeding. After ALL agents in the current dispatch cycle finish (all slots idle), re-pull from PumpUI once: print `🔄 Re-pulling PumpUI...`, spawn Puller → diff against state → update issue statuses. Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection with fresh data.
 
 **Re-pull cadence:** Re-pull once per dispatch cycle (when all slots become idle), NOT per individual batch or agent completion. This avoids API spam while keeping data fresh.
+
+**Stuck detection (after re-pull diff):** Track build break progress to detect when fixes are stalling:
+
+```
+current_bb_pending = count of issues where type="build_break" AND status in ("pending", "in_progress")
+prev_bb_pending = state.build_break_count_last_poll (default 0)
+
+if current_bb_pending > 0 AND current_bb_pending == prev_bb_pending:
+  increment state.build_break_stable_count
+  if build_break_stable_count >= ${STUCK_CYCLES_BEFORE_PIVOT} (from config fixer.stuckDetection.stableCyclesBeforePivot, default 2):
+    set phase = "test_failure"
+    print "⚠ Build breaks stuck at ${current_bb_pending} for ${build_break_stable_count} cycles — pivoting to test failures"
+    # Don't abandon build breaks — they remain pending and will be retried
+    # Test failures can proceed in parallel since they use different build targets
+else:
+  reset state.build_break_stable_count = 0
+
+update state.build_break_count_last_poll = current_bb_pending
+```
+
+**Phase pivot-back:** If `phase` is `"test_failure"` due to stuck detection AND `current_bb_pending` drops to 0 (build breaks resolved externally or by prior fixes taking effect):
+```
+set phase = "build_break"
+reset build_break_stable_count = 0
+print "✔ Build breaks resolved — returning to build_break phase"
+```
+
+This prevents the session from being permanently stuck in the build_break phase when some issues are blocked or awaiting external resolution, while still returning to them when possible.

@@ -22,12 +22,14 @@ gn_check → build_break → test_failure → done
 
 ### Build Break → Test Failure
 
-**Trigger:** All build break issues are in terminal state (`fixed`, `not_repro`, `blocked`, `skipped`, `skip-already-assigned`, `api-error`).
+**Trigger:** All build break issues are in terminal state (`fixed`, `not_repro`, `blocked`, `skipped`, `skip-already-assigned`, `api-error`, `disabled_test`), **OR** stuck detection triggered (build break count unchanged for `stableCyclesBeforePivot` consecutive re-pull cycles — see `sheriff-dispatch-cycle.md` Step D).
 
 **Actions:**
 1. Check `fetched_at` in `pull_result.json` — reuse test_failures data if <15 minutes old. Otherwise re-spawn Puller.
 2. Set `phase: "test_failure"` in state.json.
-3. Print: `✔ Build breaks done. Switching to test failures...`
+3. Print: `✔ Build breaks done. Switching to test failures...` (or `⚠ Build breaks stuck — pivoting to test failures...` if triggered by stuck detection).
+
+**Phase pivot-back (stuck detection only):** If the transition was triggered by stuck detection (not all-terminal), build breaks remain `"pending"` or `"in_progress"`. After each re-pull in the test_failure phase, check if pending build break count has dropped to 0. If so, reset `phase: "build_break"`, `build_break_stable_count: 0`, and print `✔ Build breaks resolved — returning to build_break phase`. This allows the session to recover when blocked build breaks are resolved externally.
 
 ### Test Failure → Done
 
@@ -38,7 +40,7 @@ gn_check → build_break → test_failure → done
 2. If running: `gn check out/${OUT_DIR}`. If GN errors found → spawn GN subagent. Wait for completion.
 3. Print final summary (from progress-display-reference.md).
 4. **Session audit report:** Generate and print review audit:
-   - Count issues by terminal status (fixed, not_repro, blocked, skipped, flaky)
+   - Count issues by terminal status (fixed, not_repro, blocked, skipped, flaky, disabled_test)
    - Count issues by review type (independent review / auto-reviewed / light-reviewed)
    - List all commits with `review_skipped: true` and their skip reason
    - Write audit to `.antlia/audit_${PR_ID}_$(date +%Y%m%d_%H%M%S).json`

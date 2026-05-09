@@ -97,6 +97,10 @@
     "maxParallelBuilders": 2,
     "maxParallelTesters": 2,
     "maxAttemptsBeforeBlocked": 3,
+    "stuckDetection": {
+      "stableCyclesBeforePivot": 2,
+      "description": "Pivot to test_failure phase if build break count remains unchanged for this many consecutive re-pull cycles"
+    },
     "timeouts": {
       "investigatorMinutes": 30,
       "builderMinutes": 40,

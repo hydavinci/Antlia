@@ -104,7 +104,27 @@ If `CACHE_HIT` is `false`, read into memory:
 
 Prerequisites (must be set before this step): `ISSUE_KEY`, `ISSUE_TYPE`, `PR_ID`, `USER_ALIAS`, `PUMP_TOKEN`, `PUMPUI_BASE`, `REPO_ROOT`, `SKIP_ASSIGNMENT_CHECK`.
 
-On `ASSIGNED_OTHER` → return `skip-already-assigned`. On `api-error` → return `api-error`. Otherwise proceed to Step 3.
+On `ASSIGNED_OTHER` → return `skip-already-assigned`. On `api-error` → return `api-error`. Otherwise proceed to Step 2b.
+
+## Step 2b: Disable-Test Pre-Check (test failures only)
+
+If `ISSUE_TYPE` is `"test_failure"`, check whether the test has already been disabled before investing time in reproduction:
+
+If the `antlia_check_test_disabled` MCP tool is available, call it with:
+- `pr_id`: `${PR_ID}`
+- `issue_key`: `${ISSUE_KEY}`
+- `pump_token`: `${PUMP_TOKEN}`
+
+Parse the response:
+- `"disabled"` → The test is already disabled by another engineer or bot. Return immediately:
+  ```json
+  { "status": "skip_as_disabled", "notes_path": "" }
+  ```
+  Print: `⏭ Skipped ${ISSUE_KEY}: test already disabled`
+- `"not_disabled"` → Proceed to Step 3.
+- `"error"` → Log the error and proceed to Step 3 (don't block investigation on API failure).
+
+If the MCP tool is not available, skip this check and proceed to Step 3.
 
 ## Step 3: Branch Check and Sync
 
@@ -201,7 +221,7 @@ Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 
 Return a JSON object as your final message (no other text after it):
 
-    { "status": "reproduced" | "not_repro" | "failed" | "skip-already-assigned" | "api-error", "notes_path": "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" }
+    { "status": "reproduced" | "not_repro" | "failed" | "flaky" | "skip-already-assigned" | "api-error" | "skip_as_disabled", "notes_path": "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" }
 
 See `${PLUGIN_TOOLS}/antlia-common-init.md` — Subagent Return Status Codes for status definitions.
 

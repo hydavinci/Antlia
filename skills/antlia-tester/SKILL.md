@@ -105,6 +105,34 @@ Where `BATCH_TEST_FILTER` = all test names joined by `:` (e.g. `"Test1.Case1:Tes
 
 **Batch fix for same-pattern errors:** When multiple test failures have the same root cause, fix the first, identify the pattern, then apply in bulk to all remaining.
 
+## Step 3b: Auto-Disable (last resort)
+
+If this is the final attempt (`ATTEMPT_NUMBER == MAX_ATTEMPTS`) and the fix still fails (test_still_failing after applying fix), or if the test was identified as flaky in Step 2, consider auto-disabling the test instead of marking it blocked:
+
+**Criteria for auto-disable (ALL must be true):**
+- The test has failed on all retry attempts, OR was detected as flaky
+- The failure is NOT a product bug (i.e., it's a test-infrastructure issue, upstream API change broke test expectations, or flaky behavior)
+- No production code needs fixing — only the test itself is broken
+
+**If criteria met:**
+
+```bash
+git pump-sheriff disable-tests \
+  --pr-id ${PR_ID} \
+  --test-defs "<test_file>;<TestSuite.TestName>" \
+  --disable-platform ${PLATFORM}
+```
+
+This command auto-disables the test and creates a tracking bug in ADO. If the command is not available (Edge tooling missing), fall back to marking the test as `"blocked"`.
+
+**After successful disable:** Write notes with `"status": "disabled_test"` and `"disable_reason"` explaining why. Return:
+
+```json
+{ "status": "disabled_test", "notes_path": "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json" }
+```
+
+The Sheriff will skip the Reviewer for disabled tests (the auto-disabler output is authoritative) and proceed directly to Commit Staging.
+
 ## Steps 4–6: GN Check, Notes, Return
 
 > **Follow `${PLUGIN_TOOLS}/fixer-common.md`** for: GN Check Post-Fix, Notes Writing (set `ISSUE_TYPE = "test_failure"`), Return Format, Security Boundaries.

@@ -149,7 +149,7 @@ Print summary: `▶ Fixing ${TOTAL} issues on ${BRANCH}...` and proceed automati
 
 ## Step 3: Initialize State
 
-**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots.
+**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots. Set `build_break_stable_count: 0` and `build_break_count_last_poll: 0` for stuck detection.
 
 **Resume:** Before resetting slots, validate stale agent state:
 1. For each busy slot with `start_time`: check if output file exists (investigation or notes JSON) with mtime > start_time → agent finished, collect results before resetting.
