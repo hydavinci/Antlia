@@ -27,7 +27,8 @@ gn_check → build_break → test_failure → done
 **Actions:**
 1. Check `fetched_at` in `pull_result.json` — reuse test_failures data if <15 minutes old. Otherwise re-spawn Puller.
 2. Set `phase: "test_failure"` in state.json.
-3. Print: `✔ Build breaks done. Switching to test failures...` (or `⚠ Build breaks stuck — pivoting to test failures...` if triggered by stuck detection).
+3. If `overlapped_tf_active` was true: merge overlapped test failure progress into the main phase. Already-investigated or in-progress test failures retain their state. Set `overlapped_tf_active: false`. Print: `✔ Build breaks done. Merging ${N} overlapped test failures into main phase...`
+4. Print: `✔ Build breaks done. Switching to test failures...` (or `⚠ Build breaks stuck — pivoting to test failures...` if triggered by stuck detection).
 
 **Phase pivot-back (stuck detection only):** If the transition was triggered by stuck detection (not all-terminal), build breaks remain `"pending"` or `"in_progress"`. After each re-pull in the test_failure phase, check if pending build break count has dropped to 0. If so, reset `phase: "build_break"`, `build_break_stable_count: 0`, and print `✔ Build breaks resolved — returning to build_break phase`. This allows the session to recover when blocked build breaks are resolved externally.
 

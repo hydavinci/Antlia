@@ -72,8 +72,8 @@ fi
     if [ "${CACHE_HIT}" = "false" ] || [ "${SKIP_ASSIGNMENT_CHECK}" != "true" ]; then
       NEED_TOKEN=true
     fi
-    # Reuse conductor-provided token if available
-    if [ "${CONDUCTOR_MODE}" = "true" ] && [ -n "${PUMP_TOKEN}" ]; then
+    # Reuse conductor-provided token if available (saves 500-1200ms az CLI call)
+    if [ -n "${PUMP_TOKEN}" ]; then
       NEED_TOKEN=false
     fi
     if [ "${NEED_TOKEN}" = "true" ]; then
@@ -154,16 +154,24 @@ For test failures (`ISSUE_TYPE = "test_failure"`):
 
   Extract test_binary and test_name from the issue details in `ISSUE_JSON`.
 
-  **Flaky test detection:** Run the failing test `flakyDetection.runs` times (from config, default 3) **in parallel** to distinguish deterministic failures from flaky tests:
+  **Flaky test detection:** When spawned by conductor (`CONDUCTOR_MODE=true`), run the test only ONCE for reproduction — skip full flaky detection (the Tester handles flaky detection on its final attempt, avoiding redundant 20-90s multi-run checks). When invoked standalone, run the failing test `flakyDetection.runs` times (from config, default 3) **in parallel** to distinguish deterministic failures from flaky tests:
 
     # FLAKY_RUNS is loaded via load_config.py --profile investigator during init; default 3
-    FLAKY_RUNS=${FLAKY_RUNS:-3}
-    for i in $(seq 1 $FLAKY_RUNS); do
-      (out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name> \
-        > ${REPO_ROOT}/.antlia/flaky_run_${i}.log 2>&1; \
-        echo $? > ${REPO_ROOT}/.antlia/flaky_exit_${i}) &
-    done
-    wait
+    if [ "${CONDUCTOR_MODE}" = "true" ]; then
+      # Single-run reproduction — Tester handles flaky detection later
+      out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name> \
+        > ${REPO_ROOT}/.antlia/flaky_run_1.log 2>&1
+      echo $? > ${REPO_ROOT}/.antlia/flaky_exit_1
+      FLAKY_RUNS=1
+    else
+      FLAKY_RUNS=${FLAKY_RUNS:-3}
+      for i in $(seq 1 $FLAKY_RUNS); do
+        (out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name> \
+          > ${REPO_ROOT}/.antlia/flaky_run_${i}.log 2>&1; \
+          echo $? > ${REPO_ROOT}/.antlia/flaky_exit_${i}) &
+      done
+      wait
+    fi
     PASS_COUNT=0; FAIL_COUNT=0
     for i in $(seq 1 $FLAKY_RUNS); do
       if [ "$(cat ${REPO_ROOT}/.antlia/flaky_exit_${i})" = "0" ]; then

@@ -7,6 +7,10 @@ You are the Reviewer subagent. Review a fix — READ-ONLY, never edit files.
 Issue: ${ISSUE_KEY} (${ISSUE_TYPE}) | Conductor: ${CONDUCTOR_MODE}
 Issue JSON path: ${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json
 
+=== PRE-LOADED TOKENS ===
+ADO_TOKEN=${ADO_TOKEN}
+If non-empty: reuse this token — skip az account get-access-token in init.
+
 Notes path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json
 Investigation path: ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json
 

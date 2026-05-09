@@ -101,6 +101,36 @@ Call this after writing any `.antlia/*.json` file:
 
 If validation fails, log the error and return `{"status": "failed", "reason": "schema_validation_failed"}`.
 
+### Batch Validation (Sheriff only)
+
+For the Sheriff conductor, validate multiple files in one vpython3 call to avoid N cold starts (saves 400-700ms per file):
+
+```bash
+validate_antlia_json_batch() {
+  local schema_dir="${PLUGIN_DIR}/schemas"
+  # $@ = list of "file:schema_name" pairs
+  vpython3 ${PLUGIN_TOOLS}/scripts/validate_json_batch.py \
+    --pairs "$@" --schema-dir "$schema_dir"
+}
+```
+
+Usage in dispatch cycle Step A (after collecting all agent results):
+```bash
+# Collect all newly written files this cycle
+VALIDATE_PAIRS=()
+for slug in "${COMPLETED_SLUGS[@]}"; do
+  if [ -f "${REPO_ROOT}/.antlia/investigation/${slug}.json" ]; then
+    VALIDATE_PAIRS+=("${REPO_ROOT}/.antlia/investigation/${slug}.json:investigation")
+  fi
+  if [ -f "${REPO_ROOT}/.antlia/notes/${slug}.json" ]; then
+    VALIDATE_PAIRS+=("${REPO_ROOT}/.antlia/notes/${slug}.json:notes")
+  fi
+done
+if [ ${#VALIDATE_PAIRS[@]} -gt 0 ]; then
+  validate_antlia_json_batch "${VALIDATE_PAIRS[@]}"
+fi
+```
+
 ## Issue Slug Derivation
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY`: replace `/`, `(`, `)`, and spaces with `_`.

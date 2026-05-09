@@ -150,7 +150,7 @@ Print summary: `▶ Fixing ${TOTAL} issues on ${BRANCH}...` and proceed automati
 
 ## Step 3: Initialize State
 
-**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots. Set `build_break_stable_count: 0` and `build_break_count_last_poll: 0` for stuck detection.
+**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots. Set `build_break_stable_count: 0` and `build_break_count_last_poll: 0` for stuck detection. Set `overlapped_tf_active: false` and `orchestrator.active_targets: []` for overlapped phase execution.
 
 **Resume:** Before resetting slots, validate stale agent state:
 1. For each busy slot with `start_time`: check if output file exists (investigation or notes JSON) with mtime > start_time → agent finished, collect results before resetting.
@@ -212,7 +212,9 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 ### Issue Selection
 
-**Phase order:** Fix GN errors first (already done in GN Check Phase), then build breaks, then test failures.
+**Phase order:** Fix GN errors first (already done in GN Check Phase), then build breaks, then test failures. **Overlapped execution:** When idle slots remain after dispatching all pending build break investigators/fixers, dispatch test failure investigators for test binaries that do NOT share build targets with active build breaks (see Dispatch Cycle Step B).
+
+**Phase state:** The `phase` field in state.json tracks the PRIMARY phase. A new `overlapped_tf_active` boolean (default false) tracks whether test failures are being worked on in parallel with build breaks. This is set to true when overlapped test failure dispatch begins and false when the primary phase transitions to `"test_failure"` (at which point they merge).
 
 **Platform filtering:** Before grouping, exclude issues where `platform_match` is `false` in `pull_result.json` — these are failures on other platforms (e.g., Android errors on a Windows build machine) that cannot be reproduced locally. Print: `ℹ Skipped ${COUNT} off-platform issues.`
 

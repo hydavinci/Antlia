@@ -9,6 +9,11 @@ Issue: ${ISSUE_KEY} (test_failure) | Error Category: ${ERROR_CATEGORY} | Test: $
 Target: ${BUILD_TARGET} | Conductor: ${CONDUCTOR_MODE} | Attempt: ${ATTEMPT_NUMBER}/${MAX_ATTEMPTS}
 Issue JSON path: ${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json
 
+=== PRE-LOADED TOKENS ===
+PUMP_TOKEN=${PUMP_TOKEN}
+ADO_TOKEN=${ADO_TOKEN}
+If non-empty: reuse these tokens — skip az account get-access-token in init.
+
 Retry context path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json (read for reviewer_feedback and prior notes if attempt > 1)
 
 === PRE-LOADED CONFIG ===

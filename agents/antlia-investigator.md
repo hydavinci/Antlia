@@ -11,6 +11,11 @@ Issue: ${ISSUE_KEY} (${ISSUE_TYPE})
 Issue JSON path: ${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json
 User: ${USER_ALIAS} | Skip assignment: ${SKIP_ASSIGNMENT_CHECK}
 
+=== PRE-LOADED TOKENS ===
+PUMP_TOKEN=${PUMP_TOKEN}
+ADO_TOKEN=${ADO_TOKEN}
+If non-empty: reuse these tokens — skip az account get-access-token in init.
+
 === PRE-LOADED CONFIG ===
 ${CONFIG_VARS}
 If non-empty: these env vars are already set by conductor — skip load_config.py in init.

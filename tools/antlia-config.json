@@ -115,7 +115,7 @@
 
   "reviewBypass": {
     "categories": ["format_check", "source_scan"],
-    "lightCategories": ["missing_include", "undefined_reference", "redefinition"],
+    "lightCategories": ["missing_include", "undefined_reference", "redefinition", "incomplete_type", "ambiguous", "static_assert"],
     "lightMaxFiles": 3,
     "lightMaxDiffLines": 30,
     "autoMaxFiles": 1,

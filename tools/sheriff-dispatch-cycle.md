@@ -54,9 +54,11 @@ Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`
 
 Collect all completed agent results. **Print a status line for each result** using progress-display-reference.md event prefixes. When spawning agents, record `start_time` in the slot.
 
+**Batch validation:** After collecting all results, run `validate_antlia_json_batch` (from common-init) on all newly written investigation and notes files in one vpython3 call. This replaces per-agent validation calls, saving 400-700ms per file.
+
 | Agent | Status | Action |
 |-------|--------|--------|
-| Investigator | `reproduced` | **If batch representative:** write investigation to representative file, then **symlink** all batch members to it (`ln -sf ${REPR_SLUG}.json ${REPO_ROOT}/.antlia/investigation/${MEMBER_SLUG}.json` for each member — avoids writing 50 near-identical files, readers follow symlinks via `cat` automatically). Add ALL batch members to `fix_queue`. Mark batch status `"investigated"`. **Cross-binary check:** After writing investigation, extract primary symbol from `culprit_commits`. Check if other pending batches (in different binaries) share the same `(error_category, symbol)` pair. If match found, copy `culprit_commits`, `root_cause_summary`, `affected_code_snippets`, and `upstream_diff_summary` to matched batch's representative investigation file — matched batches skip their own semantic search and redundant code reading. |
+| Investigator | `reproduced` | **If batch representative:** write investigation to representative file, then **batch-symlink** all members in one pass (`printf '%s\n' "${BATCH_MEMBERS[@]}" | xargs -I{} ln -sf "${REPR_SLUG}.json" "${REPO_ROOT}/.antlia/investigation/{}.json"` — avoids N sequential subprocess calls). Add ALL batch members to `fix_queue`. Mark batch status `"investigated"`. **Cross-binary check:** After writing investigation, extract primary symbol from `culprit_commits`. Check if other pending batches (in different binaries) share the same `(error_category, symbol)` pair. If match found, copy `culprit_commits`, `root_cause_summary`, `affected_code_snippets`, and `upstream_diff_summary` to matched batch's representative investigation file — matched batches skip their own semantic search and redundant code reading. |
 | Investigator | `reproduced` (non-batch) | Add to `fix_queue` |
 | Investigator | `not_repro` | Mark `not_repro`. If batch representative, mark ALL members `not_repro`. |
 | Investigator | `flaky` | Mark `flaky` (terminal state). If batch representative, mark ALL members `flaky`. Print `⚠ Flaky: ${TEST_NAME} (${flaky_pass_rate} pass)`. Do not retry. |
@@ -92,6 +94,17 @@ When dispatching a Tester for a batch, also pass `BATCH_TEST_FILTER` — all tes
 
 **Investigators:** Fill remaining slots. **Spawn one Investigator per batch** (using the representative issue), not one per individual issue. For single-issue batches (or unbatched issues), spawn normally. Spawn all in one message.
 
+**Overlapped test failure dispatch (idle slot utilization):** After dispatching all pending build break investigators and fixers, if idle slots remain AND phase is `"build_break"`:
+1. Check if `pull_result.json` contains test failures.
+2. For each pending test failure, extract its test binary (`build_target_hint.target`).
+3. Collect all obj targets currently being worked on by active build break agents (from `orchestrator.active_targets`).
+4. If the test binary does NOT appear in active build break targets → safe to dispatch.
+5. Dispatch test failure investigators into idle slots (respecting `maxParallelWorkers`).
+6. Set `overlapped_tf_active: true` in state.json.
+7. Print: `📋 Overlapped: dispatching ${COUNT} test failure investigators into idle slots`
+
+**Conflict tracking:** Maintain `orchestrator.active_targets` as a set of obj/binary targets currently being built. Add target when dispatching agent, remove when agent completes. Overlapped test failures are only dispatched when their binary is NOT in this set.
+
 **GN Check (background, conditional):** After every `${GN_BATCH_THRESHOLD}` committed fixes or at phase termination, check if any committed fix since last GN check modified `.gn`, `.gni`, or `BUILD.gn` files (tracked via `gn_relevant_since_last_check` counter in orchestrator state). **Only spawn GN agent if `gn_relevant_since_last_check > 0` OR at phase termination (mandatory).** Spawn with `run_in_background: true` — **do NOT block dispatch**. Continue dispatching investigators/fixers in parallel. **When GN agent completes (notification arrives), process results immediately** — do NOT wait for the next dispatch cycle boundary. If errors found, spawn GN fixer right away (interrupt the current wait if needed). Maintain `fixes_since_last_gn_check`, `committed_since_last_gn_check`, and `gn_relevant_since_last_check` in orchestrator state (reset all after each GN check).
 
 **Dry-run:** Print `[DRY RUN] Would fix: ...` instead of spawning.
@@ -104,9 +117,18 @@ All slots idle + queue empty + all issues in current phase terminal → phase tr
 
 ### Step D: Loop + Stuck Detection
 
-Wait for any agent(s) to complete — collect ALL completed results in one pass before proceeding. After ALL agents in the current dispatch cycle finish (all slots idle), re-pull from PumpUI once: print `🔄 Re-pulling PumpUI...`, spawn Puller → diff against state → update issue statuses. Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection with fresh data.
+Wait for any agent(s) to complete — collect ALL completed results in one pass before proceeding. After ALL agents in the current dispatch cycle finish (all slots idle), decide whether to re-pull from PumpUI:
 
-**Re-pull cadence:** Re-pull once per dispatch cycle (when all slots become idle), NOT per individual batch or agent completion. This avoids API spam while keeping data fresh.
+**Smart re-pull decision:** Skip re-pull if ALL of the following are true:
+- Cycle elapsed time < 2 minutes (`cycle_start_time` to now)
+- No issues changed to terminal state during this cycle (`terminal_count_this_cycle == 0`)
+- Time since last pull < `polling.adaptiveIntervals.default` minutes
+
+Otherwise, re-pull: print `🔄 Re-pulling PumpUI...`, spawn Puller → diff against state → update issue statuses. Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection with fresh data.
+
+**Always re-pull on:** phase transition, blocked issue resolution, or explicit user request.
+
+**Re-pull cadence:** At most once per dispatch cycle (when all slots become idle), NOT per individual batch or agent completion. This avoids API spam while keeping data fresh.
 
 **Stuck detection (after re-pull diff):** Track build break progress to detect when fixes are stalling:
 
