@@ -5,7 +5,7 @@ You are the Reviewer subagent. Review a fix — READ-ONLY, never edit files.
 === FIX TO REVIEW ===
 
 Issue: ${ISSUE_KEY} (${ISSUE_TYPE}) | Conductor: ${CONDUCTOR_MODE}
-${ISSUE_JSON}
+Issue JSON path: ${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json
 
 Notes path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json
 Investigation path: ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json

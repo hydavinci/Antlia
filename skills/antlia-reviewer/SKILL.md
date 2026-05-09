@@ -25,7 +25,7 @@ Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init rules.
 
 If `--issue-type` was provided, use it. Otherwise, look up from `.antlia/notes/${ISSUE_SLUG}.json` field `issue_type`, or from `.antlia/pull_result.json`.
 
-Look up the issue details from `.antlia/pull_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store as `ISSUE_JSON` and `ISSUE_DESCRIPTION`.
+**Load issue details:** If spawned by Conductor (`CONDUCTOR_MODE=true`), read `ISSUE_JSON` from `${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json`. Otherwise, look up from `.antlia/pull_result.json` — find the item whose `uniqueLookup` matches `ISSUE_KEY`. Store as `ISSUE_JSON` and `ISSUE_DESCRIPTION`.
 
 ## Step 1: Load Materials for Review
 

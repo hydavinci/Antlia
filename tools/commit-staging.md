@@ -34,7 +34,7 @@ Parse the JSON result:
 
 **Culprit staleness check (optional):** If investigation file exists and contains `culprit_commits`, batch-check all culprits in one git call: `printf '%s\n' "${CULPRIT_HASHES[@]}" | git cat-file --batch-check 2>/dev/null`. If ALL culprits return "missing", print `⚠ Culprit commits were reverted — issue may have auto-resolved. Re-investigating...` and re-queue for investigation instead of committing.
 
-For single-file fixes, run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run) first; if dry-run succeeds, proceed with `autoninja`. For multi-file or test failures: run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` directly.
+**Build verification with dry-run optimization:** First run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run). If the dry-run reports `no work to do` (exit code 0, output contains "no work to do"), the build is already verified — skip the full build and proceed to Step 3. Otherwise, run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` for full verification.
 
 Fail → **rollback** changes with `git checkout -- <files_changed>`, re-queue issue, **stop**.
 
