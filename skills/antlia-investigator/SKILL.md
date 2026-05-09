@@ -57,8 +57,14 @@ fi
       CONFIG_PID=$!
     fi
 
-    USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//') &
-    ALIAS_PID=$!
+    # Skip USER_ALIAS fetch in conductor mode (Sheriff already handled assignment)
+    if [ "${CONDUCTOR_MODE}" = "true" ]; then
+      USER_ALIAS=""
+      SKIP_ASSIGNMENT_CHECK=true
+    else
+      USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//') &
+      ALIAS_PID=$!
+    fi
 
     # Only fetch PumpUI token if needed (cache miss or assignment check required)
     PUMP_RESOURCE="74d1e873-c5d6-4ff5-95dc-107f228f3f62"
@@ -80,7 +86,7 @@ fi
     fi
 
     # Wait for all, then apply config (includes retry params + PUMPUI_BASE)
-    wait ${CONFIG_PID:-} $ALIAS_PID ${PUMP_PID:-}
+    wait ${CONFIG_PID:-} ${ALIAS_PID:-} ${PUMP_PID:-}
     if [ -n "${CONFIG_PID:-}" ]; then
       eval $(cat "$CONFIG_TMP")
       rm -f "$CONFIG_TMP"

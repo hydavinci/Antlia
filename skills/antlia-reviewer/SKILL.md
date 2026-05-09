@@ -42,13 +42,15 @@ Wiki files are optional runtime knowledge bases placed by the user. They are not
 
 **Defer EDGE_DOWNSTREAM_STYLE:** Do NOT load the style guide yet. It will be loaded on-demand in Step 2 only if needed (skip for `format_check`/`source_scan` error categories).
 
-Get the diff of changes made by the fixer:
+**Conductor early-rejection (before generating diff):** If `${DIFF_LINES}` and `${FILE_COUNT}` are provided by conductor, check size limits FIRST:
+- If `DIFF_LINES > 1000`: return `{"verdict": "rejected", "feedback": "Diff too large (${DIFF_LINES} lines) for reliable automated review. Please review manually or split the fix.", "confidence": "high", "score": 0}` immediately — do NOT run `git diff HEAD`.
+- If `DIFF_LINES > 500` or `FILE_COUNT > 30`: note for `"low"` confidence override later, but still generate the diff.
 
-**Conductor fast-path:** If `${DIFF_LINES}` and `${FILE_COUNT}` are provided by conductor, use them for the diff size guard check below without running `git diff --stat`. Still run `git diff HEAD` for the full diff content (needed for review).
+Get the diff of changes made by the fixer:
 
     GIT_DIFF = output of: git diff HEAD
 
-**Diff size guard:** If `GIT_DIFF` exceeds 500 lines or touches more than 30 files, print `⚠ Large diff (${LINE_COUNT} lines, ${FILE_COUNT} files). Review may be less thorough.` Set `confidence` to `"low"` regardless of score. For diffs exceeding 1000 lines, return `{"verdict": "rejected", "feedback": "Diff too large for reliable automated review. Please review manually or split the fix."}` immediately.
+**Diff size guard (standalone mode):** If `${DIFF_LINES}` was NOT pre-provided, compute from `GIT_DIFF`. If exceeds 500 lines or touches more than 30 files, print `⚠ Large diff (${LINE_COUNT} lines, ${FILE_COUNT} files). Review may be less thorough.` Set `confidence` to `"low"` regardless of score. For diffs exceeding 1000 lines, return rejected immediately.
 
 **Note:** When spawned by Conductor, NOTHING is pre-loaded — always read notes, investigation, diff, and coding standards directly here.
 

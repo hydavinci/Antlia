@@ -121,17 +121,20 @@ Run all three concurrently:
 
 **Puller:** Spawn with substituted `agents/antlia-puller.md`. On `"ok"` → read `.antlia/pull_result.json`. On `"error: <reason>"` → increment `puller_consecutive_failures` in state, apply circuit breaker logic (see Pull Loop section). If this is the initial pull (Step 1), stop and tell user: "PumpUI data fetch failed: ${reason}. Check network and try again."
 
-**GN Pre-check (background):** Spawn `gn check out/${OUT_DIR}` via Bash with `run_in_background: true`. Save the task ID as `GN_PRECHECK_TASK`. This runs in parallel with Puller — do NOT wait for it. Results are consumed in the GN Check Phase.
+**GN Pre-check (background, conditional):** After Puller returns, check if `pull_result.json` has any `build_breaks`. If `build_breaks` count is 0 (test-only PR), skip GN pre-check entirely — print `ℹ No build breaks — skipping GN pre-check.` Otherwise, spawn `gn check out/${OUT_DIR}` via Bash with `run_in_background: true`. Save the task ID as `GN_PRECHECK_TASK`. Results are consumed in the GN Check Phase.
+
+**Zero-failure early exit:** If `pull_result.json` has 0 build_breaks AND 0 test_failures: If a stale `state.json` exists for a different PR, auto-clean it and print `ℹ Cleaned up stale session for PR ${OLD_ID}.` Then print `✔ No failures found for PR ${PR_ID}. All clear!` and stop. This check runs BEFORE session setup (Step 2) to avoid unnecessary stash/branch operations.
 
 ## Step 2: Session Check + Confirm
 
 **Working directory check (CRITICAL):** Before anything else, verify the repo is clean:
 ```bash
-if [ -n "$(git status --porcelain)" ]; then
+GIT_STATUS_OUTPUT=$(git status --porcelain)
+if [ -n "$GIT_STATUS_OUTPUT" ]; then
     # Uncommitted changes detected
 fi
 ```
-If dirty, **auto-stash** without prompting: `git stash push -m "antlia-sheriff: stashed before session"`. Print `⚠ Auto-stashed ${FILE_COUNT} uncommitted files.`
+If dirty, **auto-stash** without prompting: `git stash push -m "antlia-sheriff: stashed before session"`. Print `⚠ Auto-stashed ${FILE_COUNT} uncommitted files.` Reset `GIT_STATUS_OUTPUT=""` after stash.
 
 Check `.antlia/state.json` for existing session:
 - Same `pr_id` → validate before resuming:
@@ -140,8 +143,6 @@ Check `.antlia/state.json` for existing session:
   - Resume.
 - Different `pr_id` → **auto-discard** old session. Print `ℹ Discarded stale session for PR ${OLD_ID}. Starting PR ${NEW_ID}.`
 - No state file → new session.
-
-**Zero-failure check:** If `pull_result.json` has 0 build_breaks AND 0 test_failures: If a stale `state.json` exists for a different PR, auto-clean it and print `ℹ Cleaned up stale session for PR ${OLD_ID}.` Then print `✔ No failures found for PR ${PR_ID}. All clear!` and stop.
 
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
 
@@ -154,7 +155,7 @@ Print summary: `▶ Fixing ${TOTAL} issues on ${BRANCH}...` and proceed automati
 **Resume:** Before resetting slots, validate stale agent state:
 1. For each busy slot with `start_time`: check if output file exists (investigation or notes JSON) with mtime > start_time → agent finished, collect results before resetting.
 2. If elapsed > (agent timeout + 5min) and no output file → agent crashed, mark issue `"failed"` (reason: `agent_crash_on_resume`).
-3. Check `git status --porcelain` for uncommitted changes from in-flight fixers → stash with `git stash push -m "antlia-resume: ${ISSUE_KEY}"`.
+3. Reuse `GIT_STATUS_OUTPUT` from Step 2 to check for uncommitted changes from in-flight fixers (no need to re-run `git status`). If non-empty → stash with `git stash push -m "antlia-resume: ${ISSUE_KEY}"`.
 4. Re-pull from PumpUI to validate fix_queue entries still exist.
 Then reset slots to idle, keep `fix_queue` (minus resolved entries), clear `active_fixers` and `active_reviewers`.
 
