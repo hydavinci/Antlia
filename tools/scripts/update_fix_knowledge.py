@@ -19,10 +19,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from file_lock import FileLock
 from error_category import resolve_error_category
 from path_utils import sanitize_slug
-
-# Constants
-MAX_KB_PATTERNS = 50
-ERROR_SAMPLE_MAX_LEN = 100
+from knowledge_utils import merge_fix_pattern
 
 
 def main() -> None:
@@ -73,34 +70,8 @@ def main() -> None:
         error_category = resolve_error_category(
             args.issue_key, pr_path, args.error_category)
 
-        # Deduplicate: same error_category + fix_summary -> increment success_count
         fix_summary = notes.get('fix_summary', '')
-        merged = False
-        for p in kb['patterns']:
-            if (p.get('error_category') == error_category and
-                    p.get('fix_summary') == fix_summary):
-                p['success_count'] = p.get('success_count', 1) + 1
-                p['last_used'] = time.time()
-                # Update error_sample if new one is more detailed
-                new_sample = (notes.get('error_output', '') or '')[:ERROR_SAMPLE_MAX_LEN]
-                if len(new_sample) > len(p.get('error_sample', '')):
-                    p['error_sample'] = new_sample
-                merged = True
-                break
-
-        if not merged:
-            kb['patterns'].append({
-                'error_category': error_category,
-                'error_sample': (notes.get('error_output', '') or '')[:ERROR_SAMPLE_MAX_LEN],
-                'fix_summary': fix_summary,
-                'files_changed': notes.get('files_changed', []),
-                'approach': notes.get('approach', ''),
-                'success_count': 1,
-            })
-
-        # Keep top N by success_count
-        kb['patterns'].sort(key=lambda x: x.get('success_count', 0), reverse=True)
-        kb['patterns'] = kb['patterns'][:MAX_KB_PATTERNS]
+        merge_fix_pattern(kb, error_category, fix_summary, notes)
 
         os.makedirs(os.path.dirname(kb_path), exist_ok=True)
         with open(kb_path, 'w') as f:

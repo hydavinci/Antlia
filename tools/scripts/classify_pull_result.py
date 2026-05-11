@@ -19,13 +19,7 @@ import urllib.error
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-
-PLATFORM_PREFIX_MAP: Dict[str, str] = {
-    'android': 'android', 'ios': 'ios',
-    'win': 'windows', 'windows': 'windows',
-    'mac': 'mac', 'macos': 'mac',
-    'linux': 'linux',
-}
+from platform_utils import PLATFORM_PREFIX_MAP
 
 
 def classify_platform(item: Dict[str, Any], current_platform: str) -> bool:

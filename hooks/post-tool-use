@@ -44,8 +44,8 @@ if command -v jq &>/dev/null; then
         @sh "CMD=\(.tool_input.command // .tool_input.COMMAND // "N/A")",
         @sh "EXIT_CODE=\(.tool_output.exit_code // .tool_output.exitCode // .tool_exit_code // "N/A")"
       ' 2>/dev/null)" || { CMD="N/A"; EXIT_CODE="N/A"; }
-      OUTPUT=$(echo "$INPUT" | jq -r '.tool_output.output // .tool_output.stdout // "N/A"' 2>/dev/null | head -c 500 || echo "N/A")
-      STDERR=$(echo "$INPUT" | jq -r '.tool_output.stderr // "N/A"' 2>/dev/null | head -c 300 || echo "N/A")
+      OUTPUT=$(echo "$INPUT" | jq -r '(.tool_output.output // .tool_output.stdout // "N/A")[:500]' 2>/dev/null || echo "N/A")
+      STDERR=$(echo "$INPUT" | jq -r '(.tool_output.stderr // "N/A")[:300]' 2>/dev/null || echo "N/A")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg cmd "$CMD" \
@@ -59,7 +59,7 @@ if command -v jq &>/dev/null; then
         @sh "AGENT=\(.tool_input.subagent_type // .tool_input.agentName // "default")",
         @sh "DESC=\(.tool_input.description // "N/A")"
       ' 2>/dev/null)" || { AGENT="default"; DESC="N/A"; }
-      RESULT=$(echo "$INPUT" | jq -r '.tool_output.result // .tool_output // "N/A"' 2>/dev/null | head -c 1000 || echo "N/A")
+      RESULT=$(echo "$INPUT" | jq -r '(.tool_output.result // .tool_output // "N/A") | if type == "string" then .[:1000] else (tostring)[:1000] end' 2>/dev/null || echo "N/A")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg agent "$AGENT" \
@@ -70,7 +70,7 @@ if command -v jq &>/dev/null; then
     antlia_*)
       TYPE="MCP"
       STATUS=$(echo "$INPUT" | jq -r '.tool_output.error // "ok"' 2>/dev/null || echo "unknown")
-      RESULT=$(echo "$INPUT" | jq -r 'if .tool_output | type == "string" then .tool_output else (.tool_output | tostring) end' 2>/dev/null | head -c 500 || echo "N/A")
+      RESULT=$(echo "$INPUT" | jq -r 'if .tool_output | type == "string" then (.tool_output)[:500] else (.tool_output | tostring)[:500] end' 2>/dev/null || echo "N/A")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg status "$STATUS" --arg result "$RESULT" \

@@ -11,7 +11,7 @@
     "reproduced": { "type": "boolean" },
     "build_target": { "type": "string" },
     "test_name": { "type": "string", "description": "Fully qualified test name for test failures (e.g. SuiteName.TestCase)" },
-    "error_output": { "type": "string", "maxLength": 50000 },
+    "error_output": { "type": "string", "maxLength": 15000 },
     "root_cause_summary": { "type": "string", "maxLength": 5000 },
     "culprit_commits": {
       "type": "array",

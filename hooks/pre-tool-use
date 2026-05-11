@@ -40,33 +40,39 @@ if command -v jq &>/dev/null; then
   case "$TOOL_NAME" in
     Bash|bash|PowerShell|run_in_terminal)
       TYPE="COMMAND"
+      echo "$INPUT" | jq -c \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" --arg tool "$TOOL_NAME" \
+        '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"COMMAND",
+          command:(.tool_input.command // .tool_input.COMMAND // "N/A"),
+          explanation:(.tool_input.explanation // .tool_input.description // "N/A"),
+          mode:(.tool_input.mode // .tool_input.run_in_background // "N/A"),
+          timeout:(.tool_input.timeout // "N/A")}' \
+        >> "$JSONL_FILE" 2>/dev/null || true
+      # Extract vars for text log
       eval "$(echo "$INPUT" | jq -r '
         @sh "CMD=\(.tool_input.command // .tool_input.COMMAND // "N/A")",
         @sh "EXPLANATION=\(.tool_input.explanation // .tool_input.description // "N/A")",
         @sh "MODE=\(.tool_input.mode // .tool_input.run_in_background // "N/A")",
         @sh "TIMEOUT=\(.tool_input.timeout // "N/A")"
       ' 2>/dev/null)" || { CMD="N/A"; EXPLANATION="N/A"; MODE="N/A"; TIMEOUT="N/A"; }
-      jq -nc \
-        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
-        --arg tool "$TOOL_NAME" --arg cmd "$CMD" \
-        --arg expl "$EXPLANATION" --arg mode "$MODE" --arg tmout "$TIMEOUT" \
-        '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"COMMAND",command:$cmd,explanation:$expl,mode:$mode,timeout:$tmout}' \
-        >> "$JSONL_FILE"
       ;;
     Agent|task|runSubagent)
       TYPE="SUBAGENT"
+      echo "$INPUT" | jq -c \
+        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" --arg tool "$TOOL_NAME" \
+        '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"SUBAGENT",
+          agent:(.tool_input.subagent_type // .tool_input.agentName // "default"),
+          model:(.tool_input.model // "N/A"),
+          description:(.tool_input.description // "N/A"),
+          prompt:(.tool_input.prompt // "N/A")}' \
+        >> "$JSONL_FILE" 2>/dev/null || true
+      # Extract vars for text log
       eval "$(echo "$INPUT" | jq -r '
         @sh "AGENT=\(.tool_input.subagent_type // .tool_input.agentName // "default")",
         @sh "DESC=\(.tool_input.description // "N/A")",
         @sh "PROMPT_TEXT=\(.tool_input.prompt // "N/A")",
         @sh "MODEL=\(.tool_input.model // "N/A")"
       ' 2>/dev/null)" || { AGENT="default"; DESC="N/A"; PROMPT_TEXT="N/A"; MODEL="N/A"; }
-      jq -nc \
-        --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
-        --arg tool "$TOOL_NAME" --arg agent "$AGENT" \
-        --arg model "$MODEL" --arg desc "$DESC" --arg prompt "$PROMPT_TEXT" \
-        '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"SUBAGENT",agent:$agent,model:$model,description:$desc,prompt:$prompt}' \
-        >> "$JSONL_FILE"
       ;;
     antlia_*)
       TYPE="MCP"

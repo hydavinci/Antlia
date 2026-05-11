@@ -16,6 +16,7 @@ The --cleanup flag runs cache cleanup in the same process (saves a vpython3 cold
 """
 import argparse
 import json
+import re
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -106,7 +107,7 @@ def main() -> None:
         if value is not None:
             str_value = str(value)
             # Reject values with control characters (newlines, null bytes, etc.)
-            if any(c in str_value for c in ('\n', '\r', '\0', '\x1b')):
+            if re.search(r'[\x00-\x1f\x7f]', str_value):
                 print(f'echo "ERROR: Config value {var_name} contains control characters"',
                       file=sys.stdout)
                 sys.exit(1)

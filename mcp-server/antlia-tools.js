@@ -74,11 +74,14 @@ const PLATFORM_PREFIX_MAP = {
   linux: "linux",
 };
 
+let _cachedPlatform = null;
 function detectPlatform() {
+  if (_cachedPlatform) return _cachedPlatform;
   const p = process.platform;
-  if (p === "win32") return "windows";
-  if (p === "darwin") return "mac";
-  return "linux";
+  if (p === "win32") _cachedPlatform = "windows";
+  else if (p === "darwin") _cachedPlatform = "mac";
+  else _cachedPlatform = "linux";
+  return _cachedPlatform;
 }
 
 function classifyPlatform(item, currentPlatform) {
@@ -261,8 +264,8 @@ server.tool(
 
       // Collect unique build IDs for ADO definition lookup
       const buildIdSet = new Set();
-      for (const item of bbItems) { if (item.buildId) buildIdSet.add(String(item.buildId)); }
-      for (const item of tfItems) { if (item.buildId) buildIdSet.add(String(item.buildId)); }
+      for (const item of bbItems) { if (item.buildId && /^\d+$/.test(String(item.buildId))) buildIdSet.add(String(item.buildId)); }
+      for (const item of tfItems) { if (item.buildId && /^\d+$/.test(String(item.buildId))) buildIdSet.add(String(item.buildId)); }
       const uniqueBuildIds = [...buildIdSet];
 
       const adoDefCachePath = path.join(antliaDir, "cache", "ado_definitions.json");
@@ -272,15 +275,10 @@ server.tool(
         adoDefCache = JSON.parse(fs.readFileSync(adoDefCachePath, "utf8"));
       } catch { /* no cache yet */ }
 
-      const buildIdToDef = {};
-      const uncachedIds = [];
-      for (const bid of uniqueBuildIds) {
-        if (adoDefCache[bid]) {
-          buildIdToDef[bid] = adoDefCache[bid];
-        } else {
-          uncachedIds.push(bid);
-        }
-      }
+      const uncachedIds = uniqueBuildIds.filter(bid => !adoDefCache[bid]);
+      const buildIdToDef = Object.fromEntries(
+        uniqueBuildIds.filter(bid => adoDefCache[bid]).map(bid => [bid, adoDefCache[bid]])
+      );
 
       if (uncachedIds.length > 0) {
         const idsParam = uncachedIds.join(",");
@@ -298,7 +296,7 @@ server.tool(
             }
           }
           // Persist cache
-          try { fs.writeFileSync(adoDefCachePath, JSON.stringify(adoDefCache)); } catch { /* best-effort */ }
+          try { fs.writeFileSync(adoDefCachePath, JSON.stringify(adoDefCache)); } catch (e) { console.error(`[antlia] cache write failed: ${e.message}`); }
         } catch (e) {
           return err(`ADO builds batch API failed: ${e.message}`);
         }
@@ -310,20 +308,17 @@ server.tool(
       const assignmentMap = {};
       if (pump_token) {
         try {
-          const [bbAssignments, tfAssignments] = await Promise.all([
-            pumpGet(`api/editable/assignment?issueTypes=build_break&pullRequestId=${pr_id}`, pump_token).catch(() => []),
-            pumpGet(`api/editable/assignment?issueTypes=test_failure&pullRequestId=${pr_id}`, pump_token).catch(() => []),
-          ]);
-          for (const data of [bbAssignments, tfAssignments]) {
-            if (Array.isArray(data)) {
-              for (const entry of data) {
-                const key = (entry.key || "").toLowerCase();
-                if (key) {
-                  assignmentMap[key] = {
-                    assigned_to: entry.value || "",
-                    assigned_to_full_name: entry.fullName || "",
-                  };
-                }
+          const allAssignments = await pumpGet(
+            `api/editable/assignment?issueTypes=build_break,test_failure&pullRequestId=${pr_id}`, pump_token
+          ).catch(() => []);
+          if (Array.isArray(allAssignments)) {
+            for (const entry of allAssignments) {
+              const key = (entry.key || "").toLowerCase();
+              if (key) {
+                assignmentMap[key] = {
+                  assigned_to: entry.value || "",
+                  assigned_to_full_name: entry.fullName || "",
+                };
               }
             }
           }
