@@ -34,9 +34,9 @@ Parse the JSON result:
 
 ## Step 2: Build Verification
 
-**Culprit staleness check (optional):** If investigation file exists and contains `culprit_commits`, batch-check all culprits in one git call: `printf '%s\n' "${CULPRIT_HASHES[@]}" | git cat-file --batch-check 2>/dev/null`. If ALL culprits return "missing", print `⚠ Culprit commits were reverted — issue may have auto-resolved. Re-investigating...` and re-queue for investigation instead of committing.
+**Culprit staleness check (mandatory when investigation exists):** If investigation file exists and contains `culprit_commits`, batch-check all culprits in one git call: `printf '%s\n' "${CULPRIT_HASHES[@]}" | git cat-file --batch-check 2>/dev/null`. If ALL culprits return "missing", print `⚠ Culprit commits were reverted — issue may have auto-resolved. Re-investigating...` and re-queue for investigation instead of committing.
 
-**Build verification with dry-run optimization:** First run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run). If the dry-run reports `no work to do` (exit code 0, output contains "no work to do"), the build is already verified — skip the full build and proceed to Step 3. Otherwise, run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` for full verification.
+**Build verification with dry-run optimization:** First run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run). If exit code is 0 AND output contains `no work to do`, the build is already verified — skip the full build and proceed to Step 3. If exit code is non-zero (bad build graph), treat as build failure — rollback and re-queue. Otherwise (exit code 0 but work is needed), run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` for full verification.
 
 Fail → **rollback** changes with `git checkout -- <files_changed>`, re-queue issue, **stop**.
 

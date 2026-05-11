@@ -54,7 +54,7 @@ Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`
 
 Collect all completed agent results. **Print a status line for each result** using progress-display-reference.md event prefixes. When spawning agents, record `start_time` in the slot.
 
-**Batch validation:** After collecting all results, run `validate_antlia_json_batch` (from common-init) on all newly written investigation and notes files in one vpython3 call. This replaces per-agent validation calls, saving 400-700ms per file.
+**Batch validation (eager, before result processing):** Immediately after detecting completed agents and BEFORE processing their results for routing, run `validate_antlia_json_batch` (from common-init) on all newly written investigation and notes files in one vpython3 call. If any file fails validation, mark the corresponding issue `"failed"` (reason: `schema_validation_failed`), free the slot, and skip result processing for that agent. This prevents corrupted JSON from entering the dispatch routing logic. Saves 400-700ms per file vs per-agent validation.
 
 | Agent | Status | Action |
 |-------|--------|--------|
@@ -136,7 +136,7 @@ Otherwise, re-pull: print `🔄 Re-pulling PumpUI...`, spawn Puller → diff aga
 current_bb_pending = count of issues where type="build_break" AND status in ("pending", "in_progress")
 prev_bb_pending = state.build_break_count_last_poll (default 0)
 
-if current_bb_pending > 0 AND current_bb_pending == prev_bb_pending:
+if current_bb_pending > 0 AND current_bb_pending >= prev_bb_pending:
   increment state.build_break_stable_count
   if build_break_stable_count >= ${STUCK_CYCLES_BEFORE_PIVOT} (from config fixer.stuckDetection.stableCyclesBeforePivot, default 2):
     set phase = "test_failure"

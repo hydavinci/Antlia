@@ -172,15 +172,15 @@ c. Sync dependencies:
 If `${CONDUCTOR_MODE}` is `"true"`, skip sync entirely. Otherwise, check for upstream changes before syncing:
 
 ```bash
-# Fast check: compare local HEAD vs tracking ref BEFORE fetching (saves 2-5s network round-trip)
-LOCAL_HEAD=$(git rev-parse HEAD)
-TRACKING_REF=$(git rev-parse @{u} 2>/dev/null || echo "unknown")
-if [ "$LOCAL_HEAD" = "$TRACKING_REF" ]; then
-  echo "No upstream changes (local tracking up to date), skipping gclient sync"
+# Sync dependencies (conductor-spawned agents skip entirely)
+if [ "${CONDUCTOR_MODE}" = "true" ]; then
+  echo "Conductor mode — skipping gclient sync"
 else
-  # Tracking ref differs or unknown — fetch to confirm
+  # Fetch first, then compare to decide if sync is needed
   git fetch origin ${BRANCH} --quiet 2>/dev/null
-  if [ "$LOCAL_HEAD" = "$(git rev-parse origin/${BRANCH} 2>/dev/null)" ]; then
+  LOCAL_HEAD=$(git rev-parse HEAD)
+  REMOTE_HEAD=$(git rev-parse origin/${BRANCH} 2>/dev/null || echo "unknown")
+  if [ "$LOCAL_HEAD" = "$REMOTE_HEAD" ]; then
     echo "No upstream changes, skipping gclient sync"
   else
     timeout 600 gclient sync -D
