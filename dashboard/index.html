@@ -187,9 +187,13 @@ function resetAll() {
 async function handleFiles(files) {
   for (const file of files) {
     const text = await file.text();
+    let parsed = 0, errors = 0;
     for (const line of text.trim().split('\n')) {
       if (!line.trim()) continue;
-      try { rawEvents.push(JSON.parse(line)); } catch(e) {}
+      try { rawEvents.push(JSON.parse(line)); parsed++; } catch(e) { errors++; }
+    }
+    if (parsed === 0 && errors > 0) {
+      alert(`Failed to parse ${file.name}: no valid JSONL lines found (${errors} parse errors)`);
     }
   }
   rawEvents.sort((a, b) => {

@@ -132,8 +132,8 @@ validate_path_safety() {
     return 1
   fi
 
-  # Resolve to absolute path and check repo boundary
-  REAL=$(realpath -m "$file" 2>/dev/null || echo "$file")
+  # Resolve to absolute path and check repo boundary (cross-platform: realpath -m is GNU-only)
+  REAL=$(realpath -m "$file" 2>/dev/null || readlink -f "$file" 2>/dev/null || echo "$(cd "$(dirname "$file")" 2>/dev/null && pwd)/$(basename "$file")")
   if [[ "$REAL" != "${repo_root}/"* ]]; then
     echo "PATH_VIOLATION: $file is outside REPO_ROOT"
     return 1

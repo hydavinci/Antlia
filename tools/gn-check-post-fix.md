@@ -54,7 +54,7 @@ for i in $(seq 1 ${GN_MAX_ITERATIONS:-5}); do
   fi
 
   # Oscillation detection: hash the error output and check for repeats
-  GN_HASH=$(echo "$GN_OUTPUT" | sort | md5sum | cut -d' ' -f1)
+  GN_HASH=$(echo "$GN_OUTPUT" | sort | { md5sum 2>/dev/null || md5; } | cut -d' ' -f1)
   if echo "$GN_ERROR_HASHES" | grep -q "$GN_HASH"; then
     echo "GN check oscillating (same errors repeating). Stopping."
     # Return failed with error sample for debugging (bash escaping, no vpython3)

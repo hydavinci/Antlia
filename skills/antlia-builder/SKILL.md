@@ -71,7 +71,7 @@ When investigation findings are available:
 - Use `upstream_diff_summary` to understand the upstream API/type change without running git log/diff yourself.
 - Use `suggested_fix_direction` as your starting approach.
 
-**Fast-path fallback:** If this was a fast-path fix (formatting, undeclared identifier, undefined reference, etc.) and the build still fails after your fix attempt, set `"fast_path_failed": true` in notes and return `{"status": "failed", "reason": "fast_path_failed"}`. Sheriff will re-queue the issue for full investigation instead of retrying the same approach.
+**Fast-path fallback:** If this was a fast-path fix (formatting, undeclared identifier, undefined reference, etc.) and the build still fails after your fix attempt, set `"fast_path_failed": true` and `"failure_mode": "build_still_failing"` in notes (include truncated `error_output` from the failed build), then return `{"status": "failed", "reason": "fast_path_failed"}`. Sheriff will re-queue the issue for full investigation instead of retrying the same approach.
 
 **Batch fix for same-pattern errors:** First, check if investigation contains `batch_fix_pattern` — if present, apply it directly to all batch members using search-and-replace or scripted edits. Verify by rebuilding. If `batch_fix_pattern` is not present or doesn't apply cleanly, fall back to: fix the first error, identify the fix pattern (e.g. a type cast, an API rename, a missing include), then apply the same pattern to all remaining files in the batch. Do NOT fix each file individually — derive the pattern from the first fix and apply it in bulk.
 
