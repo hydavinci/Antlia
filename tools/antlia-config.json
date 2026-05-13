@@ -97,6 +97,7 @@
     "maxParallelBuilders": 2,
     "maxParallelTesters": 2,
     "maxAttemptsBeforeBlocked": 3,
+    "agentCrashCircuitBreakerThreshold": 3,
     "stuckDetection": {
       "stableCyclesBeforePivot": 2,
       "description": "Pivot to test_failure phase if build break count remains unchanged for this many consecutive re-pull cycles"
@@ -111,6 +112,14 @@
     "allowedFileExtensions": [".cc", ".cpp", ".h", ".mm", ".m", ".gn", ".gni", ".grd", ".grdp", ".py", ".pyl", ".mojom", ".idl", ".proto", ".typemap", ".patch", ".ts", ".js"],
     "blockedFilePatterns": [".env", "credentials", "secrets", ".key", ".pem", ".pfx", "token"],
     "description": "Fixer behavior settings - batch threshold for GN checks, parallel execution, blocking limits, and agent timeouts"
+  },
+
+  "errorOutput": {
+    "truncation": {
+      "headLines": 50,
+      "tailLines": 150,
+      "description": "Error output truncation: keep first N + last M lines. Tail-biased because error context (assertions, stack traces) appears at the end."
+    }
   },
 
   "reviewBypass": {

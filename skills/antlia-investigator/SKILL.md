@@ -18,7 +18,8 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment, OUT_DIR (skip Branch Check if conductor-spawned).
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment, Platform Detection, OUT_DIR (skip Branch Check if conductor-spawned).
+> **Follow `${PLUGIN_TOOLS}/token-management.md`** for: token acquisition functions.
 
 Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/state.json`. Parse `--issue-type` from args or infer from `.antlia/pull_result.json`.
 
@@ -67,22 +68,13 @@ fi
     fi
 
     # Only fetch PumpUI token if needed (cache miss or assignment check required)
-    PUMP_RESOURCE="74d1e873-c5d6-4ff5-95dc-107f228f3f62"
     NEED_TOKEN=false
     if [ "${CACHE_HIT}" = "false" ] || [ "${SKIP_ASSIGNMENT_CHECK}" != "true" ]; then
       NEED_TOKEN=true
     fi
-    # Reuse conductor-provided token if available (saves 500-1200ms az CLI call)
-    if [ -n "${PUMP_TOKEN}" ]; then
-      NEED_TOKEN=false
-    fi
     if [ "${NEED_TOKEN}" = "true" ]; then
-      set +x
-      PUMP_TOKEN=$(az account get-access-token \
-        --resource $PUMP_RESOURCE \
-        --query accessToken -o tsv) &
+      fetch_pump_token_if_needed &
       PUMP_PID=$!
-      set -x
     fi
 
     # Wait for all, then apply config (includes retry params + PUMPUI_BASE)

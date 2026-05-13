@@ -68,6 +68,36 @@ truncate_error_output() {
 
 All agents should use this function (via common-init) instead of inline truncation logic.
 
+## Platform Detection
+
+Shared functions to detect OS platform and platform-specific flags. All agents should use these instead of inline `uname` parsing.
+
+```bash
+# detect_platform
+# Sets: PLATFORM (windows|mac|linux)
+detect_platform() {
+  local UNAME=$(uname -s)
+  case "$UNAME" in
+    MINGW*|MSYS*|CYGWIN*) PLATFORM="windows" ;;
+    Darwin) PLATFORM="mac" ;;
+    *) PLATFORM="linux" ;;
+  esac
+}
+
+# detect_stat_mtime_flag
+# Sets: STAT_MTIME_FLAG (-c %Y for GNU, -f %m for BSD)
+# Used by cache age checks to avoid failed subprocess per check
+detect_stat_mtime_flag() {
+  if stat --version 2>/dev/null | grep -q GNU; then
+    STAT_MTIME_FLAG="-c %Y"
+  else
+    STAT_MTIME_FLAG="-f %m"
+  fi
+}
+```
+
+Sheriff detects these once during init and passes them to subagents via `CONFIG_VARS` (avoiding repeated detection). Standalone agents should call both functions in Step 0.
+
 ## Configuration Loading
 
 Read `${PLUGIN_TOOLS}/antlia-config.json` for API endpoints, resource IDs, retry settings, and other configuration values. Prefer config values over hardcoded constants.
@@ -134,6 +164,46 @@ fi
 ## Issue Slug Derivation
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY`: replace `/`, `(`, `)`, and spaces with `_`.
+
+## Issue JSON Write & Load
+
+Sheriff writes individual issue JSON files before dispatching subagents. Subagents load them on startup.
+
+```bash
+# write_issue_json <issue_key> <issue_slug>
+# Extracts issue data from pull_result.json and writes to .antlia/issue_<slug>.json
+# Called by Sheriff before each agent dispatch
+write_issue_json() {
+  local issue_key="$1"
+  local issue_slug="$2"
+  local target="${REPO_ROOT}/.antlia/issue_${issue_slug}.json"
+  vpython3 -c "
+import json, sys
+pr = json.load(open('${REPO_ROOT}/.antlia/pull_result.json'))
+for section in ['build_breaks', 'test_failures']:
+    for item in pr.get(section, []):
+        if item.get('uniqueLookup') == sys.argv[1]:
+            json.dump(item, open(sys.argv[2], 'w'), indent=2)
+            sys.exit(0)
+print(f'Warning: issue {sys.argv[1]} not found in pull_result.json', file=sys.stderr)
+sys.exit(1)
+" "$issue_key" "$target"
+}
+
+# load_issue_json <issue_slug>
+# Loads issue JSON with defensive check. Sets ISSUE_JSON variable.
+load_issue_json() {
+  local issue_slug="$1"
+  local target="${REPO_ROOT}/.antlia/issue_${issue_slug}.json"
+  if [ ! -f "$target" ]; then
+    echo "error: Issue JSON not found at $target — Sheriff failed pre-write or standalone mode requires pull_result.json"
+    return 1
+  fi
+  ISSUE_JSON=$(cat "$target")
+}
+```
+
+All subagents should call `load_issue_json` at the start of their workflow. If it fails, fall back to looking up from `pull_result.json` directly.
 
 ## Directory Initialization
 

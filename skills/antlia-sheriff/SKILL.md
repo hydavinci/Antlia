@@ -51,7 +51,8 @@ Follow `${PLUGIN_TOOLS}/progress-display-reference.md`.
 
 ## Step 0: Initialize
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
+> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment, Platform Detection.
+> **Follow `${PLUGIN_TOOLS}/token-management.md`** for: token acquisition functions.
 
 Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-reference.md` once into memory. Run `ensure_antlia_dirs` (from common-init) to create all `.antlia/` subdirectories.
 
@@ -64,44 +65,31 @@ Print startup steps:
 
 Run config loading and token fetching concurrently (saves 500-1500ms by overlapping vpython3 cold start with az CLI calls):
 
-    # Extract resource IDs quickly (avoids waiting for full config load)
-    ADO_RESOURCE="499b84ac-1321-427f-aa17-267ca6975798"
-    PUMP_RESOURCE="74d1e873-c5d6-4ff5-95dc-107f228f3f62"
-
     # Start all in parallel
     CONFIG_TMP="${REPO_ROOT}/.antlia/.config_env_$$"
     vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile sheriff \
       --cleanup --repo-root "${REPO_ROOT}" > "$CONFIG_TMP" &
     CONFIG_PID=$!
 
-    set +x
-    ADO_TOKEN=$(az account get-access-token --resource $ADO_RESOURCE --query accessToken -o tsv) &
-    ADO_PID=$!
-    PUMP_TOKEN=$(az account get-access-token --resource $PUMP_RESOURCE --query accessToken -o tsv) &
-    PUMP_PID=$!
-    set -x
-    USER_ALIAS=$(az account show --query "user.name" -o tsv | sed 's/@.*//') &
+    fetch_ado_pump_tokens &
+    TOKENS_PID=$!
+    fetch_user_alias &
     ALIAS_PID=$!
 
     # Wait for all, then apply config
-    wait $CONFIG_PID $ADO_PID $PUMP_PID $ALIAS_PID
+    wait $CONFIG_PID $TOKENS_PID $ALIAS_PID
     eval $(cat "$CONFIG_TMP")
     rm -f "$CONFIG_TMP"
+    validate_tokens ADO_TOKEN PUMP_TOKEN || exit 1
 
 **Export config vars for subagents:** After loading config, build a `CONFIG_VARS` block that will be injected into agent templates. This allows subagents to skip `load_config.py` entirely when spawned by conductor (saves ~500ms vpython3 cold start per subagent):
 
 ```bash
 # Build CONFIG_VARS string for template substitution
 # Include all fixer-relevant config values loaded by load_config.py
-# Also detect platform and stat flavor once for all subagents
-UNAME=$(uname -s)
-case "$UNAME" in
-  MINGW*|MSYS*|CYGWIN*) PLATFORM="windows" ;;
-  Darwin) PLATFORM="mac" ;;
-  *) PLATFORM="linux" ;;
-esac
-# Detect stat mtime flag (GNU vs BSD) once — avoids failed subprocess per cache check
-if stat --version 2>/dev/null | grep -q GNU; then STAT_MTIME_FLAG="-c %Y"; else STAT_MTIME_FLAG="-f %m"; fi
+# Detect platform and stat flavor once for all subagents (from common-init)
+detect_platform
+detect_stat_mtime_flag
 
 CONFIG_VARS="CONFIG_OUT_DIR=${CONFIG_OUT_DIR} MAX_ATTEMPTS=${MAX_ATTEMPTS} GN_MAX_ITERATIONS=${GN_MAX_ITERATIONS} FLAKY_RUNS=${FLAKY_RUNS} CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES} PLATFORM=${PLATFORM} STAT_MTIME_FLAG=${STAT_MTIME_FLAG}"
 ```
