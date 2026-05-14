@@ -51,10 +51,13 @@ Follow `${PLUGIN_TOOLS}/progress-display-reference.md`.
 
 ## Step 0: Initialize
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment, Platform Detection.
+> **Follow `${PLUGIN_TOOLS}/common-init-core.md`** for: REPO_ROOT, PLUGIN_TOOLS, dirs, shell notes.
+> **Follow `${PLUGIN_TOOLS}/common-init-branch.md`** for: Platform Detection, Branch Check & Sync, OUT_DIR.
+> **Follow `${PLUGIN_TOOLS}/common-init-tokens.md`** for: Token acquisition, refresh, observability.
+> **Follow `${PLUGIN_TOOLS}/common-init-utils.md`** for: validate_antlia_json_batch, write_issue_json.
 > **Follow `${PLUGIN_TOOLS}/token-management.md`** for: token acquisition functions.
 
-Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-reference.md` once into memory. Run `ensure_antlia_dirs` (from common-init) to create all `.antlia/` subdirectories.
+Resolve `PLUGIN_AGENTS = ${PLUGIN_DIR}/agents`. Read `${PLUGIN_TOOLS}/progress-display-reference.md` once into memory. Run `ensure_antlia_dirs` to create all `.antlia/` subdirectories.
 
 **Load config + fetch tokens + alias in parallel:**
 
@@ -86,12 +89,11 @@ Run config loading and token fetching concurrently (saves 500-1500ms by overlapp
 
 ```bash
 # Build CONFIG_VARS string for template substitution
-# Include all fixer-relevant config values loaded by load_config.py
-# Detect platform and stat flavor once for all subagents (from common-init)
+# Include all fixer-relevant config values + shared context (avoids subagent re-detection)
 detect_platform
 detect_stat_mtime_flag
 
-CONFIG_VARS="CONFIG_OUT_DIR=${CONFIG_OUT_DIR} MAX_ATTEMPTS=${MAX_ATTEMPTS} GN_MAX_ITERATIONS=${GN_MAX_ITERATIONS} FLAKY_RUNS=${FLAKY_RUNS} CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES} PLATFORM=${PLATFORM} STAT_MTIME_FLAG=${STAT_MTIME_FLAG}"
+CONFIG_VARS="CONFIG_OUT_DIR=${CONFIG_OUT_DIR} MAX_ATTEMPTS=${MAX_ATTEMPTS} GN_MAX_ITERATIONS=${GN_MAX_ITERATIONS} FLAKY_RUNS=${FLAKY_RUNS} CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES} PLATFORM=${PLATFORM} STAT_MTIME_FLAG='${STAT_MTIME_FLAG}' REPO_ROOT=${REPO_ROOT} PLUGIN_DIR=${PLUGIN_DIR} PLUGIN_TOOLS=${PLUGIN_TOOLS}"
 ```
 
 If either token is empty → `"AAD token fetch failed. Run az login."` and stop.

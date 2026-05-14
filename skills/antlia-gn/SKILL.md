@@ -18,11 +18,11 @@ No required arguments — all context can be auto-detected.
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
+> **Follow `${PLUGIN_TOOLS}/common-init-core.md`** for: REPO_ROOT, PLUGIN_TOOLS, shell notes.
 
 If `--branch` was provided, use it. Otherwise detect: `BRANCH=$(git branch --show-current)`
 
-If `--out-dir` was provided, use it. Otherwise resolve OUT_DIR per common-init.
+If `--out-dir` was provided, use it. Otherwise resolve OUT_DIR per `${PLUGIN_TOOLS}/common-init-branch.md`.
 
 ## Step 1: Load Reference Materials
 

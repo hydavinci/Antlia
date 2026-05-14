@@ -18,7 +18,9 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment, Platform Detection, OUT_DIR (skip Branch Check if conductor-spawned).
+> **Follow `${PLUGIN_TOOLS}/common-init-core.md`** for: REPO_ROOT, PLUGIN_TOOLS, ISSUE_SLUG, shell notes.
+> If standalone (not conductor-spawned): **Follow `${PLUGIN_TOOLS}/common-init-branch.md`** for: Platform Detection, Branch Check & Sync, OUT_DIR.
+> **Follow `${PLUGIN_TOOLS}/common-init-utils.md`** for: truncate_error_output, validate_antlia_json, load_issue_json.
 > **Follow `${PLUGIN_TOOLS}/token-management.md`** for: token acquisition functions.
 
 Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/state.json`. Parse `--issue-type` from args or infer from `.antlia/pull_result.json`.
@@ -98,7 +100,9 @@ If `CACHE_HIT` is `false`, read into memory:
 
 ## Step 2: Assignment Check & Self-Assign
 
-> **Follow `${PLUGIN_TOOLS}/assignment-check.md`** for the complete assignment check and self-assign workflow.
+**Skip if `CONDUCTOR_MODE=true` or `SKIP_ASSIGNMENT_CHECK=true`** — the conductor handles assignment.
+
+Otherwise: **Follow `${PLUGIN_TOOLS}/assignment-check.md`** for the complete assignment check and self-assign workflow.
 
 Prerequisites (must be set before this step): `ISSUE_KEY`, `ISSUE_TYPE`, `PR_ID`, `USER_ALIAS`, `PUMP_TOKEN`, `PUMPUI_BASE`, `REPO_ROOT`, `SKIP_ASSIGNMENT_CHECK`.
 
@@ -126,7 +130,7 @@ If the MCP tool is not available, skip this check and proceed to Step 3.
 
 ## Step 3: Branch Check and Sync
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** — Branch Check and Sync section.
+> **Follow `${PLUGIN_TOOLS}/common-init-branch.md`** — Branch Check and Sync section.
 
 ## Step 4: Reproduce
 
@@ -193,11 +197,11 @@ e. Read the affected source files to understand the root cause.
 
 ## Step 6: Write Findings
 
-    ensure_antlia_dirs  # from common-init
+    ensure_antlia_dirs
 
 Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
 
-**Truncate error_output at write time:** Before writing, if `error_output` exceeds 200 lines, use `truncate_error_output` from `${PLUGIN_TOOLS}/fixer-common.md` (first 50 + last 150 lines). This avoids repeated truncation on every read.
+**Truncate error_output at write time:** Before writing, if `error_output` exceeds 200 lines, use `truncate_error_output` from `${PLUGIN_TOOLS}/common-init-utils.md` (first 50 + last 150 lines). This avoids repeated truncation on every read.
 
 **When reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (true), `build_target`, `error_output` (truncated), `culprit_commits` (array of {hash, author, message, relevance}), `affected_files`, `root_cause_summary`, `suggested_fix_direction`.
 
@@ -229,7 +233,7 @@ Return a JSON object as your final message (no other text after it):
 
     { "status": "reproduced" | "not_repro" | "failed" | "flaky" | "skip-already-assigned" | "api-error" | "skip_as_disabled", "notes_path": "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" }
 
-See `${PLUGIN_TOOLS}/antlia-common-init.md` — Subagent Return Status Codes for status definitions.
+See `${PLUGIN_TOOLS}/common-init-tokens.md` — Reference Codes for status definitions.
 
 ## Security Boundaries
 

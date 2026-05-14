@@ -29,10 +29,10 @@ If MCP tools are not available, continue with the bash workflow below.
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Shell Environment.
+> **Follow `${PLUGIN_TOOLS}/common-init-core.md`** for: REPO_ROOT, PLUGIN_TOOLS, shell notes.
 > **Follow `${PLUGIN_TOOLS}/token-management.md`** for: token acquisition functions.
 
-**Conductor fast-path:** If `PUMP_TOKEN`, `ADO_TOKEN`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMPUI_BASE`, `ADO_BASE`, and `ADO_API_VER` are ALL provided via the agent template, use them directly and **skip the rest of Step 0 entirely** (no common-init, no token fetch, no config load, no vpython3 calls). Proceed to Step 1 immediately.
+**Conductor fast-path:** If `PUMP_TOKEN`, `ADO_TOKEN`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMPUI_BASE`, `ADO_BASE`, and `ADO_API_VER` are ALL provided via the agent template, use them directly and **skip the rest of Step 0 entirely** (no token fetch, no config load, no vpython3 calls). Proceed to Step 1 immediately.
 
 **Standalone path (any arg missing):** If `--pump-token` / `--ado-token` were provided, use them. Otherwise call `fetch_ado_pump_tokens` from token-management.md, then `validate_tokens ADO_TOKEN PUMP_TOKEN` (on failure: "Token fetch failed. Please run `az login` or pass tokens via `--pump-token` / `--ado-token`." and stop).
 

@@ -74,6 +74,11 @@ These files are NOT shipped with the plugin. They allow users to provide project
 skills/             SKILL.md files (standalone skill definitions, auto-discovered)
 agents/             Agent templates (used by sheriff for Agent tool dispatch)
 tools/              Shared reference materials and configuration
+  common-init-core.md      Paths, dirs, slug, shell notes (all agents)
+  common-init-utils.md     Truncation, validation, issue JSON, retry (data agents)
+  common-init-branch.md    Platform, branch sync, OUT_DIR (standalone only)
+  common-init-tokens.md    Token acquisition, refresh, observability (API agents)
+  antlia-common-init.md    Index/redirector (backward compat)
 ```
 
 ## Key Conventions

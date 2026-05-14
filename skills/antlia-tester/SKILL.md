@@ -18,7 +18,9 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS, Branch Check & Sync (skip if conductor-spawned), OUT_DIR, Shell Environment.
+> **Follow `${PLUGIN_TOOLS}/common-init-core.md`** for: REPO_ROOT, PLUGIN_TOOLS, ISSUE_SLUG, shell notes.
+> If standalone (not conductor-spawned): **Follow `${PLUGIN_TOOLS}/common-init-branch.md`** for: Branch Check & Sync, OUT_DIR.
+> **Follow `${PLUGIN_TOOLS}/common-init-utils.md`** for: load_issue_json, investigation loading, retry context, file write safety.
 
 > **Follow `${PLUGIN_TOOLS}/fixer-common.md`** for: Context Resolution (args, ISSUE_SLUG, pull_result lookup, Investigation Data Loading, Retry Context), Fix Knowledge Base Loading.
 

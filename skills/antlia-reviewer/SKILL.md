@@ -19,7 +19,8 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/antlia-common-init.md`** for: REPO_ROOT, PLUGIN_TOOLS.
+> **Follow `${PLUGIN_TOOLS}/common-init-core.md`** for: REPO_ROOT, PLUGIN_TOOLS, ISSUE_SLUG.
+> **Follow `${PLUGIN_TOOLS}/common-init-utils.md`** for: truncate_error_output, load_issue_json, investigation loading.
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init rules.
 
@@ -38,7 +39,7 @@ Wiki files are optional runtime knowledge bases placed by the user. They are not
     NOTES                 = contents of ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json
     INVESTIGATION         = contents of ${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json (empty if not found)
 
-**Apply smart truncation** to `INVESTIGATION` using `truncate_error_output` from `${PLUGIN_TOOLS}/antlia-common-init.md`. If `error_output` exceeds 200 lines, keeps first 50 + last 150 lines.
+**Apply smart truncation** to `INVESTIGATION` using `truncate_error_output` from `${PLUGIN_TOOLS}/common-init-utils.md`. If `error_output` exceeds 200 lines, keeps first 50 + last 150 lines.
 
 **Defer EDGE_DOWNSTREAM_STYLE:** Do NOT load the style guide yet. It will be loaded on-demand in Step 2 only if needed (skip for `format_check`/`source_scan` error categories).
 

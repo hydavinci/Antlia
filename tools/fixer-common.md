@@ -4,7 +4,7 @@ This is a **self-contained** reference. Builder and Tester SKILL.md reference th
 
 ## Error Output Truncation
 
-> **Use `truncate_error_output` from `${PLUGIN_TOOLS}/antlia-common-init.md`** (first 50 + last 150 lines, tail-biased for error context).
+> **Use `truncate_error_output` from `${PLUGIN_TOOLS}/common-init-utils.md`** (first 50 + last 150 lines, tail-biased for error context).
 
 Use this whenever writing `error_output` to JSON or loading investigation data for review.
 
