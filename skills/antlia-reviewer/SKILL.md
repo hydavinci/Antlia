@@ -61,92 +61,17 @@ If `GIT_DIFF` is empty, tell the user: "No uncommitted changes found. If the fix
 
 ## Step 2: Multi-Dimensional Review
 
-**Load EDGE_DOWNSTREAM_STYLE on demand:** If the error category (from `NOTES` or `ISSUE_JSON`) is NOT `format_check` or `source_scan`, load the style guide now:
+**Load EDGE_DOWNSTREAM_STYLE on demand:** If error category is NOT `format_check` or `source_scan`, load now:
 
     EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
 
-For `format_check`/`source_scan` categories, skip loading — the Readability & Style dimension scores automatically as "pass".
+For `format_check`/`source_scan`, skip — Readability & Style auto-passes.
 
-Analyze the fix along each dimension below. For each dimension, provide a brief conclusion (pass/concern/fail) and specific observations.
+> **Follow `${PLUGIN_TOOLS}/reviewer-rubric.md`** for: review dimensions (5 dimensions with weights), recommendation severities, cost-effectiveness assessment, and scoring scale.
 
-### Fix Accuracy + Correctness (40% weight)
+Analyze the fix along each dimension. For each, provide a brief conclusion (pass/concern/fail) and specific observations.
 
-- Does the fix actually resolve the reported issue in `ISSUE_DESCRIPTION`?
-- If investigation findings are available in `INVESTIGATION`, does the fix address the identified root cause?
-- Is it a real fix or a workaround (e.g., disabling a test instead of fixing it)?
-- Is the logic correct? Are edge cases handled?
-- Are there any obvious bugs introduced by the fix?
-- For build breaks: does the fix align with the upstream Chromium API change?
-- For test failures: does the fix address the actual test regression or just suppress it?
-
-### Safety (25% weight)
-
-Covers memory safety, thread safety, and side effects in a single dimension:
-- Could this fix break other functionality? Assess blast radius.
-- Use-after-free, dangling pointers, raw pointer misuse? (C++ only)
-- Proper use of `base::raw_ref`, `base::SafeRef`, smart pointers? (C++ only)
-- Are shared resources properly guarded? Correct use of sequences, `base::Lock`? (multi-threaded code only)
-- For changes to shared/upstream code: assess the blast radius.
-
-### Minimality (15% weight)
-
-- Does the diff contain ONLY changes needed to fix the issue?
-- Are there unrelated refactors, formatting changes, or feature additions?
-- Flag any file in `files_changed` that seems unrelated to the issue.
-
-### Readability & Style (10% weight)
-
-- Does the fix follow the Edge downstream coding standards in `EDGE_DOWNSTREAM_STYLE`?
-- Are naming, structure, and comments clear?
-- Does it follow the Chromium style guide and project conventions?
-
-### Build & Platform (10% weight)
-
-Covers GN/build system, platform compatibility, and test impact:
-- If `.gn`/`.gni` files were changed: are dependencies correct? Does it follow the Edge BUILD_edge.gni overlay pattern?
-- Does the fix work across the platforms affected by the issue? Are `#if` guards correct?
-- For build break fixes: are any tests affected by the change?
-- For test failure fixes: does the fix properly restore test coverage (not just disable)?
-- If a test is being disabled: is the justification clear and a tracking reference provided?
-
-## Step 3: Best Practice Recommendations
-
-Label each recommendation with a severity:
-
-- **Must Fix** — Blocks approval. The fix has a correctness or safety issue.
-- **Should Fix** — Does not block approval but strongly recommended before merging.
-- **Nit** — Optional style or improvement suggestion.
-
-If a recommendation conflicts with project conventions (Chromium style guide, Edge downstream style, existing patterns), defer to the convention and explain.
-
-## Step 4: Cost-Effectiveness Assessment
-
-Briefly evaluate:
-
-- **Benefits**: Does this fix resolve the issue cleanly? Does it improve the codebase?
-- **Risks**: What is the blast radius? Could this fix introduce regressions?
-- **Conclusion**: Low risk (approve) / Medium risk (approve with caveats) / High risk (reject or needs human review)
-
-## Step 5: Code Score
-
-Score the fix on a 100-point scale:
-
-| Score Range | Grade | Meaning |
-|-------------|-------|---------|
-| 90–100 | A | Ready to commit — only nits |
-| 75–89 | B | Good fix, minor improvements recommended |
-| 60–74 | C | Acceptable but has issues to address |
-| 40–59 | D | Significant problems, needs revision |
-| 0–39 | F | Critical issues, reject |
-
-**Scoring weights:**
-1. Fix Accuracy + Correctness: 40%
-2. Safety: 25%
-3. Minimality: 15%
-4. Readability & Style: 10%
-5. Build & Platform: 10%
-
-## Step 6: Return
+## Step 3: Return
 
 Return a JSON object as your final message (no other text after it):
 

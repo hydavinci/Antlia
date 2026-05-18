@@ -98,3 +98,66 @@ For ATTEMPT_NUMBER > 1:
     PRIOR_NOTES_BLOCK = "Prior attempt notes:\n" + NOTES content
 
 Both empty on first attempt.
+
+## Flaky Test Detection
+
+Shared by Investigator and Tester. Runs test multiple times in parallel, sets `PASS_COUNT`/`FAIL_COUNT`.
+
+```bash
+# run_flaky_detection <test_binary> <test_filter> <runs> <out_dir>
+# Sets: PASS_COUNT, FAIL_COUNT
+run_flaky_detection() {
+  local test_binary="$1" test_filter="$2" runs="$3" out_dir="$4"
+  for i in $(seq 1 $runs); do
+    (out/${out_dir}/${test_binary}.exe --gtest_filter=${test_filter} \
+      > ${REPO_ROOT}/.antlia/flaky_run_${i}.log 2>&1; \
+      echo $? > ${REPO_ROOT}/.antlia/flaky_exit_${i}) &
+  done
+  wait
+  PASS_COUNT=0; FAIL_COUNT=0
+  for i in $(seq 1 $runs); do
+    if [ "$(cat ${REPO_ROOT}/.antlia/flaky_exit_${i})" = "0" ]; then
+      PASS_COUNT=$((PASS_COUNT+1))
+    else
+      FAIL_COUNT=$((FAIL_COUNT+1))
+    fi
+  done
+  rm -f ${REPO_ROOT}/.antlia/flaky_run_*.log ${REPO_ROOT}/.antlia/flaky_exit_*
+}
+```
+
+## Retry with Backoff
+
+Shared by assignment-check and token-refresh. Wraps curl with exponential backoff.
+
+```bash
+# retry_with_backoff <label> <curl_args...>
+# Sets: RESPONSE. Returns 0 on success, 1 on timeout/failure.
+# Requires: RETRY_MAX_ATTEMPTS, RETRY_TOTAL_TIMEOUT, RETRY_TIMEOUT_PER, RETRY_MAX_DELAY
+retry_with_backoff() {
+  local LABEL="$1"; shift
+  local START_TIME=$(date +%s)
+  local ATTEMPT=0 DELAY=1
+  RESPONSE=""
+  while [ $ATTEMPT -lt ${RETRY_MAX_ATTEMPTS:-10} ]; do
+    local ELAPSED=$(( $(date +%s) - START_TIME ))
+    if [ $ELAPSED -ge ${RETRY_TOTAL_TIMEOUT:-60} ]; then
+      echo "${LABEL} timed out after ${ELAPSED}s"
+      return 1
+    fi
+    local REMAINING=$(( ${RETRY_TOTAL_TIMEOUT:-60} - ELAPSED ))
+    local CURL_TIMEOUT=$REMAINING
+    [ $CURL_TIMEOUT -gt ${RETRY_TIMEOUT_PER:-10} ] && CURL_TIMEOUT=${RETRY_TIMEOUT_PER:-10}
+    [ $CURL_TIMEOUT -le 0 ] && return 1
+    echo "${LABEL} attempt $((ATTEMPT + 1))/${RETRY_MAX_ATTEMPTS:-10}..."
+    RESPONSE=$(curl -s --max-time $CURL_TIMEOUT "$@")
+    if [ $? -eq 0 ] && [ -n "$RESPONSE" ]; then return 0; fi
+    ATTEMPT=$((ATTEMPT + 1))
+    local JITTER=$(( RANDOM % (DELAY / 2 + 1) ))
+    sleep $((DELAY + JITTER))
+    DELAY=$((DELAY * 2))
+    [ $DELAY -gt ${RETRY_MAX_DELAY:-16} ] && DELAY=${RETRY_MAX_DELAY:-16}
+  done
+  return 1
+}
+```

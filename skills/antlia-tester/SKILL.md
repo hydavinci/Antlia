@@ -56,28 +56,14 @@ Then run the failing test using the binary you just built:
 - If the test PASSES: return `"not_repro"`.
 - If the test FAILS: proceed to fix.
 
-**Flaky detection on final retry only (ATTEMPT_NUMBER == MAX_ATTEMPTS):** To avoid wasting 20-90s on intermediate retries, only run full flaky detection on the last attempt before blocking. On intermediate retries (1 < ATTEMPT_NUMBER < MAX_ATTEMPTS), run the test once — if it passes, return `"not_repro"`; if it fails, proceed to fix directly (no multi-run check).
+**Flaky detection on final retry only (ATTEMPT_NUMBER == MAX_ATTEMPTS):** On intermediate retries, run once — if passes return `"not_repro"`, if fails proceed to fix. On final retry, use `run_flaky_detection` from `common-init-utils.md`:
 
-    # Only run flaky detection on final retry
     MAX_ATTEMPTS=${MAX_ATTEMPTS:-3}
     if [ "${ATTEMPT_NUMBER}" -eq "${MAX_ATTEMPTS}" ]; then
       FLAKY_RUNS=${FLAKY_RUNS:-3}
-      # Run all flaky detection attempts in parallel (saves 40-60s for 20s tests)
-      for i in $(seq 1 $FLAKY_RUNS); do
-        (out/${OUT_DIR}/<test_binary>.exe --gtest_filter=${TEST_NAME} > ${REPO_ROOT}/.antlia/flaky_run_${i}.log 2>&1; echo $? > ${REPO_ROOT}/.antlia/flaky_exit_${i}) &
-      done
-      wait
-      PASS_COUNT=0; FAIL_COUNT=0
-      for i in $(seq 1 $FLAKY_RUNS); do
-        if [ "$(cat ${REPO_ROOT}/.antlia/flaky_exit_${i})" -eq 0 ]; then PASS_COUNT=$((PASS_COUNT+1)); else FAIL_COUNT=$((FAIL_COUNT+1)); fi
-      done
-      rm -f ${REPO_ROOT}/.antlia/flaky_run_*.log ${REPO_ROOT}/.antlia/flaky_exit_*
+      run_flaky_detection <test_binary> ${TEST_NAME} $FLAKY_RUNS ${OUT_DIR}
 
-      # Evaluate results INSIDE the conditional:
-      # - All PASS → return "not_repro" (previous fix or upstream change resolved it)
-      # - Mixed → set "flaky": true, "flaky_pass_rate": "${PASS_COUNT}/${FLAKY_RUNS}" in notes
-      #   and return {"status": "flaky", "notes_path": "..."}. Sheriff marks as "flaky" (terminal).
-      # - All FAIL → deterministic failure, proceed to fix
+      # Evaluate: All PASS → "not_repro", Mixed → flaky (set "flaky": true, "flaky_pass_rate"), All FAIL → proceed to fix
     fi
 
 ## Step 3: Fix

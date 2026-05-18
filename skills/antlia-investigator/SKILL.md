@@ -150,32 +150,19 @@ For test failures (`ISSUE_TYPE = "test_failure"`):
 
   Extract test_binary and test_name from the issue details in `ISSUE_JSON`.
 
-  **Flaky test detection:** When spawned by conductor (`CONDUCTOR_MODE=true`), run the test only ONCE for reproduction — skip full flaky detection (the Tester handles flaky detection on its final attempt, avoiding redundant 20-90s multi-run checks). When invoked standalone, run the failing test `flakyDetection.runs` times (from config, default 3) **in parallel** to distinguish deterministic failures from flaky tests:
+  **Flaky test detection:** When conductor-spawned, run the test ONCE (Tester handles full flaky detection later). Standalone: use `run_flaky_detection` from `common-init-utils.md`:
 
-    # FLAKY_RUNS is loaded via load_config.py --profile investigator during init; default 3
     if [ "${CONDUCTOR_MODE}" = "true" ]; then
-      # Single-run reproduction — Tester handles flaky detection later
       out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name> \
         > ${REPO_ROOT}/.antlia/flaky_run_1.log 2>&1
       echo $? > ${REPO_ROOT}/.antlia/flaky_exit_1
+      PASS_COUNT=0; FAIL_COUNT=0
+      [ "$(cat ${REPO_ROOT}/.antlia/flaky_exit_1)" = "0" ] && PASS_COUNT=1 || FAIL_COUNT=1
       FLAKY_RUNS=1
     else
       FLAKY_RUNS=${FLAKY_RUNS:-3}
-      for i in $(seq 1 $FLAKY_RUNS); do
-        (out/${OUT_DIR}/<test_binary>.exe --gtest_filter=<test_name> \
-          > ${REPO_ROOT}/.antlia/flaky_run_${i}.log 2>&1; \
-          echo $? > ${REPO_ROOT}/.antlia/flaky_exit_${i}) &
-      done
-      wait
+      run_flaky_detection <test_binary> <test_name> $FLAKY_RUNS ${OUT_DIR}
     fi
-    PASS_COUNT=0; FAIL_COUNT=0
-    for i in $(seq 1 $FLAKY_RUNS); do
-      if [ "$(cat ${REPO_ROOT}/.antlia/flaky_exit_${i})" = "0" ]; then
-        PASS_COUNT=$((PASS_COUNT+1))
-      else
-        FAIL_COUNT=$((FAIL_COUNT+1))
-      fi
-    done
 
   - If all PASS: write not-repro findings and return `"not_repro"`.
   - If all FAIL: deterministic failure. Capture the full error output and proceed to Step 5.
@@ -199,33 +186,24 @@ e. Read the affected source files to understand the root cause.
 
     ensure_antlia_dirs
 
-Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`:
+Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`. Truncate `error_output` at write time using `truncate_error_output` (50 head + 150 tail).
 
-**Truncate error_output at write time:** Before writing, if `error_output` exceeds 200 lines, use `truncate_error_output` from `${PLUGIN_TOOLS}/common-init-utils.md` (first 50 + last 150 lines). This avoids repeated truncation on every read.
+**When reproduced** — required fields:
 
-**When reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (true), `build_target`, `error_output` (truncated), `culprit_commits` (array of {hash, author, message, relevance}), `affected_files`, `root_cause_summary`, `suggested_fix_direction`.
+| Field | Description |
+|-------|-------------|
+| `issue_key`, `issue_slug`, `issue_type`, `branch` | Identity |
+| `reproduced` | `true` |
+| `build_target`, `error_output` (truncated) | Build context |
+| `culprit_commits` | Array of {hash, author, message, relevance} |
+| `affected_files`, `root_cause_summary`, `suggested_fix_direction` | Analysis |
+| `affected_code_snippets` | Up to 5 snippets: {file, line_range, content (≤50 lines), annotation}. **≥1 required for build breaks.** Focus: call sites, upstream API changes, Edge-specific code. |
+| `upstream_diff_summary` | Key parts of culprit diff (≤100 lines): `git diff ${CULPRIT_HASH}~1..${CULPRIT_HASH} -- <files> \| head -100` |
+| `batch_id`, `batch_members`, `batch_fix_pattern` | Only if batch representative. `batch_fix_pattern`: actionable code transformation for all members. |
 
-**Code snippets for Builder/Tester (IMPORTANT — REQUIRED for build breaks):** Also include `affected_code_snippets` and `upstream_diff_summary` to reduce redundant code reading by the fixer. For build breaks, at least 1 snippet is required when `reproduced: true` — if no relevant code can be identified, explain why in `annotation`.
+**When NOT reproduced:** `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced: false`. Add `batch_id`/`batch_members` if batch representative.
 
-- `affected_code_snippets`: Array of up to 5 code snippets from affected files. For each snippet include `file` (relative path), `line_range` (e.g. "120-145"), `content` (the actual code, max 50 lines), and `annotation` (what needs to change and why). Focus on:
-  - The call sites that need updating
-  - The upstream API declaration that changed
-  - Any related Edge-specific code that may need adaptation
-
-- `upstream_diff_summary`: The key parts of the culprit upstream commit's diff (max 100 lines). Extract using:
-  ```bash
-  git diff ${CULPRIT_HASH}~1..${CULPRIT_HASH} -- <relevant_files> | head -100
-  ```
-  Focus on the API/type/signature changes, not unrelated parts of the commit.
-
-**Batch metadata (if investigating on behalf of a batch):** If `BATCH_ID` and `BATCH_MEMBERS` were provided by the conductor, also include:
-- `batch_id`: the batch key (e.g. `"toolbar_view.obj::type_conversion"`)
-- `batch_members`: array of all issue keys in this batch
-- `batch_fix_pattern`: a concise, actionable fix pattern that applies to all batch members. Derive this from the root cause analysis — describe the specific code transformation needed (e.g. `"Add static_cast<ToolbarViewBase*> to match new upstream API"`, `"Replace removed GetWidget() calls with GetWidget().get()"`). The Builder will try to apply this pattern directly before deriving its own.
-
-**When NOT reproduced:** Include fields: `issue_key`, `issue_slug`, `issue_type`, `branch`, `reproduced` (false). If batch representative, also include `batch_id` and `batch_members` so the conductor can mark all members as not_repro.
-
-**Validate after writing:** Run `validate_antlia_json "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" "investigation"` per common-init. If validation fails, return `{"status": "failed", "reason": "schema_validation_failed"}`.
+**Validate:** `validate_antlia_json "${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json" "investigation"`. Failure → `{"status": "failed", "reason": "schema_validation_failed"}`.
 
 ## Step 7: Return
 

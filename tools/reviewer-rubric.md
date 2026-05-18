@@ -1,0 +1,58 @@
+# Reviewer Rubric — Multi-Dimensional Review Framework
+
+## Review Dimensions
+
+### Fix Accuracy + Correctness (40%)
+- Does the fix resolve the reported issue? Addresses root cause from investigation?
+- Real fix vs workaround (e.g., disabling test)?
+- Logic correctness, edge cases, bugs introduced?
+- Build breaks: aligns with upstream Chromium API change?
+- Test failures: addresses regression vs suppression?
+
+### Safety (25%)
+- Could break other functionality? Blast radius assessment.
+- Memory safety: use-after-free, dangling pointers, raw pointer misuse (C++)
+- Smart pointer usage: `base::raw_ref`, `base::SafeRef` (C++)
+- Thread safety: sequences, `base::Lock` (multi-threaded code)
+- Shared/upstream code: blast radius for cross-component changes
+
+### Minimality (15%)
+- Only changes needed for the fix? No unrelated refactors/formatting?
+- Flag unrelated files in `files_changed`.
+
+### Readability & Style (10%)
+- Follows Edge downstream standards in `EDGE_DOWNSTREAM_STYLE`?
+- Naming, structure, comments, Chromium style guide compliance?
+
+### Build & Platform (10%)
+- GN/build: dependencies correct? `BUILD_edge.gni` overlay pattern?
+- Platform: `#if` guards correct for affected platforms?
+- Test impact: coverage restored (not just disabled)?
+- Disabled tests: justification + tracking reference?
+
+## Recommendation Severities
+
+| Severity | Meaning |
+|----------|---------|
+| **Must Fix** | Blocks approval — correctness or safety issue |
+| **Should Fix** | Recommended but doesn't block approval |
+| **Nit** | Optional style/improvement suggestion |
+
+If recommendation conflicts with project conventions (Chromium style guide, Edge downstream style, existing patterns), defer to convention and explain.
+
+## Cost-Effectiveness Assessment
+- **Benefits**: Resolves issue cleanly? Improves codebase?
+- **Risks**: Blast radius? Regression potential?
+- **Conclusion**: Low risk (approve) / Medium risk (approve with caveats) / High risk (reject)
+
+## Scoring
+
+| Range | Grade | Meaning |
+|-------|-------|---------|
+| 90–100 | A | Ready to commit — only nits |
+| 75–89 | B | Good fix, minor improvements |
+| 60–74 | C | Acceptable but has issues |
+| 40–59 | D | Significant problems |
+| 0–39 | F | Critical issues, reject |
+
+**Weights:** Accuracy 40%, Safety 25%, Minimality 15%, Style 10%, Build 10%
