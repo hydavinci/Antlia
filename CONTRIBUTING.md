@@ -28,7 +28,8 @@ This loads the plugin from your working directory. Changes to `SKILL.md` files t
 ## Shared Resources
 
 - **Configuration**: `tools/antlia-config.json` — Centralized settings (depot paths, timeouts, URLs)
-- **Common initialization**: `tools/antlia-common-init.md` — Shared context loaded by all agents
+- **Common initialization**: `tools/common-init-*.md` — Modular init (core, utils, branch, tokens)
+- **Fixer shared logic**: `tools/fixer-context.md`, `fixer-common.md`, `fixer-workflow.md`, `fixer-return.md`
 - **Pipeline mappings**: `tools/pipeline-definition-map.json` — PumpUI pipeline → build target mapping
 - **Utilities**: `tools/` — Shared scripts and reference data
 

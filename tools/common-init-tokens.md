@@ -13,20 +13,7 @@ For refresh: `antlia_refresh_tokens` (no inputs).
 
 ## Manual Token Acquisition
 
-**Wrap in `set +x` / `set -x` to prevent token leakage.**
-
-```bash
-set +x
-eval $(vpython3 ${PLUGIN_TOOLS}/scripts/load_config.py --config ${PLUGIN_TOOLS}/antlia-config.json --profile minimal)
-ADO_TOKEN=$(az account get-access-token \
-  --resource $ADO_RESOURCE \
-  --query accessToken -o tsv) &
-PUMP_TOKEN=$(az account get-access-token \
-  --resource $PUMP_RESOURCE \
-  --query accessToken -o tsv) &
-wait
-set -x
-```
+> **Follow `${PLUGIN_TOOLS}/token-management.md`** for all token acquisition functions (`fetch_ado_pump_tokens`, `fetch_pump_token_if_needed`, `fetch_user_alias`, `validate_tokens`).
 
 If either token is empty: "Error: AAD token fetch failed. Run `az login` and try again." and stop.
 

@@ -68,6 +68,6 @@ All notable changes to this project will be documented in this file.
 - `/antlia-reviewer` — Fix reviewer with confidence scoring
 - `/antlia-gn` — GN dependency fixer
 - Centralized configuration (`tools/antlia-config.json`)
-- Shared initialization reference (`tools/antlia-common-init.md`)
+- Shared initialization modules (`tools/common-init-*.md`, `tools/fixer-*.md`)
 - Pipeline definition mapping (`tools/pipeline-definition-map.json`)
 - Resumable sessions via `.antlia/state.json`

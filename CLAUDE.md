@@ -78,7 +78,13 @@ tools/              Shared reference materials and configuration
   common-init-utils.md     Truncation, validation, issue JSON, retry (data agents)
   common-init-branch.md    Platform, branch sync, OUT_DIR (standalone only)
   common-init-tokens.md    Token acquisition, refresh, observability (API agents)
-  antlia-common-init.md    Index/redirector (backward compat)
+  token-management.md      Centralized token functions (single source of truth)
+  token-refresh.md         Token refresh for long sessions (Sheriff only)
+  fixer-context.md         Shared Step 0 for Builder/Tester (context resolution)
+  fixer-common.md          Context resolution & parallel init (Builder/Tester)
+  fixer-workflow.md        GN check, build optimization, style, path safety
+  fixer-return.md          Notes writing, return format, security boundaries
+  sheriff-init.md          Sheriff Steps 0-3 (init, session, state)
 ```
 
 ## Key Conventions

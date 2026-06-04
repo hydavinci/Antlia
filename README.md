@@ -294,7 +294,11 @@ Antlia/
 │   ├── antlia-reviewer/SKILL.md
 │   └── antlia-gn/SKILL.md
 ├── tools/                   # Shared config, reference materials, helpers
-│   ├── antlia-common-init.md            # Shared init logic for all agents
+│   ├── fixer-context.md                # Shared Step 0 for Builder/Tester
+│   ├── fixer-common.md                 # Context resolution & parallel init
+│   ├── fixer-workflow.md               # GN check, build optimization, path safety
+│   ├── fixer-return.md                 # Notes writing, return format, boundaries
+│   ├── sheriff-init.md                 # Sheriff Steps 0-3 initialization
 │   ├── antlia-config.json               # Centralized configuration
 │   ├── antlia-issue-investigation-skill.md  # Investigation methodology
 │   ├── assignment-check.md              # PumpUI assignment check workflow

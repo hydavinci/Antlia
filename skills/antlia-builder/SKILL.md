@@ -18,11 +18,7 @@ Parse `<issue_key>` from the args. If missing, ask: "Please provide an issue key
 
 ## Step 0: Resolve Context
 
-> **Follow `${PLUGIN_TOOLS}/common-init-core.md`** for: REPO_ROOT, PLUGIN_TOOLS, ISSUE_SLUG, shell notes.
-> If standalone (not conductor-spawned): **Follow `${PLUGIN_TOOLS}/common-init-branch.md`** for: Branch Check & Sync, OUT_DIR.
-> **Follow `${PLUGIN_TOOLS}/common-init-utils.md`** for: load_issue_json, investigation loading, retry context, file write safety.
-
-> **Follow `${PLUGIN_TOOLS}/fixer-common.md`** for: Context Resolution (args, ISSUE_SLUG, pull_result lookup, Investigation Data Loading, Retry Context), Fix Knowledge Base Loading.
+> **Follow `${PLUGIN_TOOLS}/fixer-context.md`** for: full context resolution (common-init-core, common-init-branch, common-init-utils, fixer-common).
 
 Set `ISSUE_TYPE = "build_break"`.
 
@@ -36,11 +32,9 @@ Only load these if needed:
 
 Wiki files are optional runtime knowledge bases placed by the user.
 
-**Note:** `EDGE_DOWNSTREAM_STYLE` (`${PLUGIN_TOOLS}/edge-downstream-style-skill.md`) is loaded lazily — only read it at the start of Step 3 (Fix) if the issue is reproduced. Skip loading if returning `not_repro` in Step 2.
-
 ## Step 2: Reproduce
 
-**If investigation findings are available** (INVESTIGATION_BLOCK contains a reproduced investigation), skip reproduction — proceed to Step 3 (Fix). Use **build-once optimization** per `${PLUGIN_TOOLS}/fixer-common.md` § Build-Once Optimization.
+**If investigation findings are available** (INVESTIGATION_BLOCK contains a reproduced investigation), skip reproduction — proceed to Step 3 (Fix). Use **build-once optimization** per `${PLUGIN_TOOLS}/fixer-workflow.md` § Build-Once Optimization.
 
 **If the INVESTIGATION_BLOCK is empty**, reproduce the issue yourself:
 
@@ -63,7 +57,7 @@ For all other build breaks:
 
 ## Step 3: Fix
 
-> **Follow `${PLUGIN_TOOLS}/fixer-common.md` § Lazy Style Loading** before applying fixes.
+> **Follow `${PLUGIN_TOOLS}/fixer-workflow.md` § Lazy Style Loading** before applying fixes.
 
 Diagnose the root cause. Apply a minimal fix. Build again to confirm the error is resolved.
 
@@ -79,7 +73,8 @@ When investigation findings are available:
 
 ## Steps 4–6: GN Check, Notes, Return
 
-> **Follow `${PLUGIN_TOOLS}/fixer-common.md`** for: GN Check Post-Fix, Notes Writing (set `ISSUE_TYPE = "build_break"`), Return Format, Security Boundaries.
+> **Follow `${PLUGIN_TOOLS}/fixer-workflow.md`** for: GN Check Post-Fix, Path Safety Validation.
+> **Follow `${PLUGIN_TOOLS}/fixer-return.md`** for: Notes Writing (set `ISSUE_TYPE = "build_break"`), Return Format, Security Boundaries.
 
 **Builder-specific `failure_mode` values:** When returning `"failed"`, set `failure_mode` to:
 - `"build_still_failing"` — build break fix applied but the same error persists
