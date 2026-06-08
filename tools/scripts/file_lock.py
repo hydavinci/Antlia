@@ -49,11 +49,29 @@ class FileLock:
                 self._locked = True
                 return True
             except FileExistsError:
-                # Check if lock is stale
+                # Check if lock is stale — attempt atomic replace to avoid
+                # TOCTOU race between checking age and removing the file
                 try:
-                    if time.time() - os.path.getmtime(self._lock_path) > STALE_LOCK_AGE:
-                        os.remove(self._lock_path)
-                        continue
+                    lock_age = time.time() - os.path.getmtime(self._lock_path)
+                    if lock_age > STALE_LOCK_AGE:
+                        # Atomically replace stale lock: rename a new temp file
+                        # over the lock so only one process wins
+                        tmp_lock = self._lock_path + f'.{os.getpid()}'
+                        try:
+                            fd = os.open(tmp_lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                            try:
+                                os.write(fd, str(os.getpid()).encode())
+                            finally:
+                                os.close(fd)
+                            os.replace(tmp_lock, self._lock_path)
+                            self._locked = True
+                            return True
+                        except (FileExistsError, OSError):
+                            # Another process beat us — clean up and retry
+                            try:
+                                os.remove(tmp_lock)
+                            except OSError:
+                                pass
                 except OSError:
                     pass
                 time.sleep(LOCK_POLL_INTERVAL)

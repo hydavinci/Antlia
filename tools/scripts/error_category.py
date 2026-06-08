@@ -8,16 +8,27 @@ Usage:
     from error_category import resolve_error_category
 """
 import json
-from typing import Dict, List
+import os
+from typing import Dict, List, Tuple
 
-# Module-level cache: pr_path -> {issue_key_lower -> error_category}
-_category_cache: Dict[str, Dict[str, str]] = {}
+# Module-level cache: pr_path -> (mtime, {issue_key_lower -> error_category})
+_category_cache: Dict[str, Tuple[float, Dict[str, str]]] = {}
 
 
 def _load_category_map(pr_path: str) -> Dict[str, str]:
-    """Build a dict mapping issue_key_lower -> error_category from pull_result.json."""
+    """Build a dict mapping issue_key_lower -> error_category from pull_result.json.
+
+    Uses mtime-based cache invalidation to return fresh data when the file changes.
+    """
+    try:
+        current_mtime = os.path.getmtime(pr_path)
+    except OSError:
+        return {}
+
     if pr_path in _category_cache:
-        return _category_cache[pr_path]
+        cached_mtime, cached_map = _category_cache[pr_path]
+        if cached_mtime == current_mtime:
+            return cached_map
 
     result: Dict[str, str] = {}
     try:
@@ -31,7 +42,7 @@ def _load_category_map(pr_path: str) -> Dict[str, str]:
     except Exception:
         pass
 
-    _category_cache[pr_path] = result
+    _category_cache[pr_path] = (current_mtime, result)
     return result
 
 

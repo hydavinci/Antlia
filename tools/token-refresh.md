@@ -10,11 +10,13 @@ refresh_token_if_needed() {
   local retry=0
 
   # Fast path: check file-based token cache (avoids az CLI call entirely, saves 200-400ms)
+  # TTL from config: authentication.tokenFileCacheTtlSeconds (default 300)
   local resource_hash=$(echo -n "$resource" | md5sum | cut -c1-8)
   local cache_file="${REPO_ROOT}/.antlia/.token_cache_${resource_hash}"
+  local token_file_cache_ttl="${TOKEN_FILE_CACHE_TTL:-300}"  # from config via load_config.py
   if [ -f "$cache_file" ]; then
     local cache_age=$(( $(date +%s) - $(stat ${STAT_MTIME_FLAG:--c %Y} "$cache_file" 2>/dev/null || stat -f %m "$cache_file" 2>/dev/null || echo 0) ))
-    if [ $cache_age -lt 300 ]; then  # 5 min file cache
+    if [ $cache_age -lt $token_file_cache_ttl ]; then
       cat "$cache_file"
       return 0
     fi

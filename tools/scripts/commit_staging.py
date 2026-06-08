@@ -24,11 +24,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from path_utils import validate_file_paths, load_path_config, sanitize_slug
 from file_lock import FileLock
 from error_category import resolve_error_category
-from knowledge_utils import merge_fix_pattern, MAX_KB_PATTERNS, ERROR_SAMPLE_MAX_LEN
-
-# Constants
-MAX_KB_PATTERNS = 50
-ERROR_SAMPLE_MAX_LEN = 100
+from knowledge_utils import merge_fix_pattern
 
 
 def main() -> None:

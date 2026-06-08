@@ -25,52 +25,49 @@ PROFILES: Dict[str, List[Tuple[str, List[str]]]] = {
         ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
         ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
     ],
-    'puller': [
-        ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
-        ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
-        ('ADO_BASE', ['api', 'endpoints', 'ado', 'baseUrl']),
-        ('ADO_REPO', ['api', 'git', 'repoName']),
-        ('ADO_API_VER', ['api', 'endpoints', 'ado', 'apiVersion']),
-    ],
-    'investigator': [
-        ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
-        ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
-        ('ADO_BASE', ['api', 'endpoints', 'ado', 'baseUrl']),
-        ('ADO_API_VER', ['api', 'endpoints', 'ado', 'apiVersion']),
-        ('PUMPUI_BASE', ['api', 'endpoints', 'pumpui', 'baseUrl']),
-        ('TIMEOUT_INVESTIGATOR', ['fixer', 'timeouts', 'investigatorMinutes']),
-        ('FLAKY_RUNS', ['flakyDetection', 'runs']),
-        ('RETRY_MAX_ATTEMPTS', ['retry', 'assignmentCheck', 'maxAttempts']),
-        ('RETRY_TOTAL_TIMEOUT', ['retry', 'assignmentCheck', 'totalTimeoutSeconds']),
-        ('RETRY_TIMEOUT_PER', ['retry', 'assignmentCheck', 'timeoutPerAttemptSeconds']),
-        ('RETRY_MAX_DELAY', ['retry', 'assignmentCheck', 'maxDelaySeconds']),
-    ],
-    'fixer': [
-        ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
-        ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
-        ('MAX_ATTEMPTS', ['fixer', 'maxAttemptsBeforeBlocked']),
-        ('FLAKY_RUNS', ['flakyDetection', 'runs']),
-        ('GN_MAX_ITERATIONS', ['fixer', 'gnCheckMaxIterations']),
-    ],
-    'sheriff': [
-        ('ADO_RESOURCE', ['authentication', 'aad', 'resourceIds', 'ado']),
-        ('PUMP_RESOURCE', ['authentication', 'aad', 'resourceIds', 'pumpui']),
-        ('ADO_BASE', ['api', 'endpoints', 'ado', 'baseUrl']),
-        ('ADO_REPO', ['api', 'git', 'repoName']),
-        ('ADO_API_VER', ['api', 'endpoints', 'ado', 'apiVersion']),
-        ('MAX_ATTEMPTS', ['fixer', 'maxAttemptsBeforeBlocked']),
-        ('GN_BATCH_THRESHOLD', ['fixer', 'gnCheckBatchThreshold']),
-        ('MAX_PARALLEL', ['fixer', 'maxParallelWorkers']),
-        ('TIMEOUT_INVESTIGATOR', ['fixer', 'timeouts', 'investigatorMinutes']),
-        ('TIMEOUT_BUILDER', ['fixer', 'timeouts', 'builderMinutes']),
-        ('TIMEOUT_TESTER', ['fixer', 'timeouts', 'testerMinutes']),
-        ('TIMEOUT_REVIEWER', ['fixer', 'timeouts', 'reviewerMinutes']),
-        ('MAX_PARALLEL_TESTERS', ['fixer', 'maxParallelTesters']),
-        ('MAX_PARALLEL_BUILDERS', ['fixer', 'maxParallelBuilders']),
-        ('GN_MAX_ITERATIONS', ['fixer', 'gnCheckMaxIterations']),
-        ('TOKEN_REFRESH_THRESHOLD', ['authentication', 'tokenRefreshThresholdMinutes']),
-    ],
 }
+
+# Build profiles via inheritance to avoid repeating common entries
+PROFILES['puller'] = PROFILES['minimal'] + [
+    ('ADO_BASE', ['api', 'endpoints', 'ado', 'baseUrl']),
+    ('ADO_REPO', ['api', 'git', 'repoName']),
+    ('ADO_API_VER', ['api', 'endpoints', 'ado', 'apiVersion']),
+]
+
+PROFILES['investigator'] = PROFILES['puller'] + [
+    ('PUMPUI_BASE', ['api', 'endpoints', 'pumpui', 'baseUrl']),
+    ('TIMEOUT_INVESTIGATOR', ['fixer', 'timeouts', 'investigatorMinutes']),
+    ('FLAKY_RUNS', ['flakyDetection', 'runs']),
+    ('RETRY_MAX_ATTEMPTS', ['retry', 'assignmentCheck', 'maxAttempts']),
+    ('RETRY_TOTAL_TIMEOUT', ['retry', 'assignmentCheck', 'totalTimeoutSeconds']),
+    ('RETRY_TIMEOUT_PER', ['retry', 'assignmentCheck', 'timeoutPerAttemptSeconds']),
+    ('RETRY_MAX_DELAY', ['retry', 'assignmentCheck', 'maxDelaySeconds']),
+]
+
+PROFILES['fixer'] = PROFILES['minimal'] + [
+    ('MAX_ATTEMPTS', ['fixer', 'maxAttemptsBeforeBlocked']),
+    ('FLAKY_RUNS', ['flakyDetection', 'runs']),
+    ('GN_MAX_ITERATIONS', ['fixer', 'gnCheckMaxIterations']),
+]
+
+PROFILES['sheriff'] = PROFILES['puller'] + [
+    ('MAX_ATTEMPTS', ['fixer', 'maxAttemptsBeforeBlocked']),
+    ('GN_BATCH_THRESHOLD', ['fixer', 'gnCheckBatchThreshold']),
+    ('MAX_PARALLEL', ['fixer', 'maxParallelWorkers']),
+    ('TIMEOUT_INVESTIGATOR', ['fixer', 'timeouts', 'investigatorMinutes']),
+    ('TIMEOUT_BUILDER', ['fixer', 'timeouts', 'builderMinutes']),
+    ('TIMEOUT_TESTER', ['fixer', 'timeouts', 'testerMinutes']),
+    ('TIMEOUT_REVIEWER', ['fixer', 'timeouts', 'reviewerMinutes']),
+    ('MAX_PARALLEL_TESTERS', ['fixer', 'maxParallelTesters']),
+    ('MAX_PARALLEL_BUILDERS', ['fixer', 'maxParallelBuilders']),
+    ('GN_MAX_ITERATIONS', ['fixer', 'gnCheckMaxIterations']),
+    ('TOKEN_REFRESH_THRESHOLD', ['authentication', 'tokenRefreshThresholdMinutes']),
+    ('TOKEN_FILE_CACHE_TTL', ['authentication', 'tokenFileCacheTtlSeconds']),
+    ('AGENT_TIMEOUT_GRACE', ['fixer', 'agentTimeoutGracePeriodSeconds']),
+    ('PULL_RESULT_FRESHNESS', ['polling', 'pullResultFreshnessMinutes']),
+    ('FAST_CYCLE_THRESHOLD', ['polling', 'fastCycleThresholdMinutes']),
+    ('STALE_LOCK_AGE', ['paths', 'staleLockAgeSeconds']),
+]
 
 
 def resolve(config: Dict[str, Any], path: List[str]) -> Optional[Any]:

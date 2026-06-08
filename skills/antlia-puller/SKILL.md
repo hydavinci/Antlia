@@ -36,13 +36,18 @@ If MCP tools are not available, continue with the bash workflow below.
 
 **Standalone path (any arg missing):** If `--pump-token` / `--ado-token` were provided, use them. Otherwise call `fetch_ado_pump_tokens` from token-management.md, then `validate_tokens ADO_TOKEN PUMP_TOKEN` (on failure: "Token fetch failed. Please run `az login` or pass tokens via `--pump-token` / `--ado-token`." and stop).
 
-Load API base URLs from config (pure bash — no vpython3 needed):
+Load API base URLs from config (pure bash with vpython3 fallback for robustness):
 
 ```bash
 CONFIG_FILE="${PLUGIN_TOOLS}/antlia-config.json"
-PUMPUI_BASE=$(grep -o '"baseUrl"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | head -1 | sed 's/.*"baseUrl"[[:space:]]*:[[:space:]]*"//;s/"$//')
-ADO_BASE=$(grep -A1 '"ado"' "$CONFIG_FILE" | grep -o '"baseUrl"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"baseUrl"[[:space:]]*:[[:space:]]*"//;s/"$//')
-ADO_API_VER=$(grep -o '"apiVersion"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | sed 's/.*"apiVersion"[[:space:]]*:[[:space:]]*"//;s/"$//')
+# Use vpython3 one-liner for reliable JSON parsing (grep/sed is fragile with format changes)
+eval $(vpython3 -c "
+import json, sys
+c = json.load(open(sys.argv[1]))
+print(f'PUMPUI_BASE={chr(39)}{c[\"api\"][\"endpoints\"][\"pumpui\"][\"baseUrl\"]}{chr(39)}')
+print(f'ADO_BASE={chr(39)}{c[\"api\"][\"endpoints\"][\"ado\"][\"baseUrl\"]}{chr(39)}')
+print(f'ADO_API_VER={chr(39)}{c[\"api\"][\"endpoints\"][\"ado\"][\"apiVersion\"]}{chr(39)}')
+" "$CONFIG_FILE")
 ```
 
 Store `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMP_TOKEN`, `ADO_TOKEN`, `PUMPUI_BASE`, `ADO_BASE`, `ADO_API_VER` in memory.
@@ -85,6 +90,12 @@ Run the following vpython3 script (use unquoted PYEOF so the shell expands `${RE
 
 ```bash
 # Use cached PLATFORM from conductor if available, otherwise detect
+# using the canonical detect_platform() from common-init-branch.md
+if [ -z "${PLATFORM}" ]; then
+  detect_platform  # sets PLATFORM variable (windows|mac|linux)
+fi
+
+# Fallback if detect_platform is not available (standalone without common-init-branch)
 if [ -z "${PLATFORM}" ]; then
   UNAME=$(uname -s)
   case "$UNAME" in

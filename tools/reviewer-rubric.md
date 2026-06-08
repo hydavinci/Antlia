@@ -2,29 +2,31 @@
 
 ## Review Dimensions
 
-### Fix Accuracy + Correctness (40%)
+Dimension weights are configurable via `reviewDimensions.weights` in `antlia-config.json`. Defaults shown below. Override via `.antlia/wikis/reviewer.md` for project-specific priorities.
+
+### Fix Accuracy + Correctness (default: 40%)
 - Does the fix resolve the reported issue? Addresses root cause from investigation?
 - Real fix vs workaround (e.g., disabling test)?
 - Logic correctness, edge cases, bugs introduced?
 - Build breaks: aligns with upstream Chromium API change?
 - Test failures: addresses regression vs suppression?
 
-### Safety (25%)
+### Safety (default: 25%)
 - Could break other functionality? Blast radius assessment.
 - Memory safety: use-after-free, dangling pointers, raw pointer misuse (C++)
 - Smart pointer usage: `base::raw_ref`, `base::SafeRef` (C++)
 - Thread safety: sequences, `base::Lock` (multi-threaded code)
 - Shared/upstream code: blast radius for cross-component changes
 
-### Minimality (15%)
+### Minimality (default: 15%)
 - Only changes needed for the fix? No unrelated refactors/formatting?
 - Flag unrelated files in `files_changed`.
 
-### Readability & Style (10%)
+### Readability & Style (default: 10%)
 - Follows Edge downstream standards in `EDGE_DOWNSTREAM_STYLE`?
 - Naming, structure, comments, Chromium style guide compliance?
 
-### Build & Platform (10%)
+### Build & Platform (default: 10%)
 - GN/build: dependencies correct? `BUILD_edge.gni` overlay pattern?
 - Platform: `#if` guards correct for affected platforms?
 - Test impact: coverage restored (not just disabled)?
@@ -55,4 +57,4 @@ If recommendation conflicts with project conventions (Chromium style guide, Edge
 | 40–59 | D | Significant problems |
 | 0–39 | F | Critical issues, reject |
 
-**Weights:** Accuracy 40%, Safety 25%, Minimality 15%, Style 10%, Build 10%
+**Weights:** From `reviewDimensions.weights` in config (defaults: Accuracy 40%, Safety 25%, Minimality 15%, Style 10%, Build 10%)

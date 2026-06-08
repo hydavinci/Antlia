@@ -4,6 +4,9 @@
 
 ## Platform Detection
 
+Canonical platform detection for all agents. Python-side equivalent is in
+`scripts/platform_utils.py` — keep both in sync.
+
 ```bash
 detect_platform() {
   local UNAME=$(uname -s)

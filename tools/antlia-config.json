@@ -29,7 +29,8 @@
       "description": "Azure Active Directory resource IDs for authentication"
     },
     "tokenRefreshThresholdMinutes": 45,
-    "description": "Refresh tokens when they expire within this many minutes"
+    "tokenFileCacheTtlSeconds": 300,
+    "description": "Refresh tokens when they expire within this many minutes. tokenFileCacheTtlSeconds controls the file-based token cache TTL (avoids az CLI calls)."
   },
 
   "retry": {
@@ -98,6 +99,7 @@
     "maxParallelTesters": 2,
     "maxAttemptsBeforeBlocked": 3,
     "agentCrashCircuitBreakerThreshold": 3,
+    "agentTimeoutGracePeriodSeconds": 60,
     "stuckDetection": {
       "stableCyclesBeforePivot": 2,
       "description": "Pivot to test_failure phase if build break count remains unchanged for this many consecutive re-pull cycles"
@@ -132,6 +134,17 @@
     "description": "Skip independent Reviewer for trivial/low-risk fixes. 'categories' skip unconditionally; 'lightCategories' skip when diff is small enough."
   },
 
+  "reviewDimensions": {
+    "weights": {
+      "fix_accuracy_correctness": 40,
+      "safety": 25,
+      "minimality": 15,
+      "readability_style": 10,
+      "build_platform": 10
+    },
+    "description": "Review dimension weights (must sum to 100). Override via .antlia/wikis/reviewer.md for project-specific priorities."
+  },
+
   "polling": {
     "adaptiveIntervals": {
       "pending_unassigned": 15,
@@ -139,20 +152,23 @@
       "all_in_progress": 45,
       "description": "Adaptive polling intervals in minutes based on state"
     },
+    "pullResultFreshnessMinutes": 15,
+    "fastCycleThresholdMinutes": 2,
     "circuitBreaker": {
       "maxConsecutiveFailures": 5,
       "backoffMinutes": 10,
       "maxBackoffMinutes": 60,
       "description": "Stop polling PumpUI after consecutive failures; retry indefinitely with exponential backoff capped at maxBackoffMinutes"
     },
-    "description": "Polling frequency configurations"
+    "description": "Polling frequency configurations. pullResultFreshnessMinutes: reuse test_failures data if younger than this. fastCycleThresholdMinutes: skip re-pull if cycle elapsed time is below this."
   },
 
   "paths": {
     "workingDirectory": ".antlia",
     "stateLockTimeoutSeconds": 60,
+    "staleLockAgeSeconds": 60,
     "cacheDiskQuotaMB": 100,
-    "description": "Base working directory. Subdirectories (investigation/, notes/, cache/) are created automatically. Stale locks older than lockTimeout are auto-cleaned."
+    "description": "Base working directory. Subdirectories (investigation/, notes/, cache/) are created automatically. Stale locks older than staleLockAgeSeconds are auto-cleaned."
   },
 
   "defaults": {

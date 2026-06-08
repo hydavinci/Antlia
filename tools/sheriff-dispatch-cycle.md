@@ -52,7 +52,7 @@ Where `ELAPSED` = `HH:MM:SS` since `session_start_time`, `INV_COUNT`/`FIX_COUNT`
 
 ### Step A: Collect Completed Agent Results
 
-**Stale agent cleanup:** Before collecting results, check all busy slots for timeout. For each busy slot, compare `start_time` against `TIMEOUT_${AGENT_TYPE}` from config (+ 60s grace period). If exceeded with no response, mark issue `"failed"` (reason: `agent_timeout_no_response`), free the slot, and print: `⚠ ${agent_type} timeout: ${issue_key} — no response after ${elapsed}m`
+**Stale agent cleanup:** Before collecting results, check all busy slots for timeout. For each busy slot, compare `start_time` against `TIMEOUT_${AGENT_TYPE}` from config (+ `agentTimeoutGracePeriodSeconds` from config, default 60s). If exceeded with no response, mark issue `"failed"` (reason: `agent_timeout_no_response`), free the slot, and print: `⚠ ${agent_type} timeout: ${issue_key} — no response after ${elapsed}m`
 
 **Agent crash circuit breaker:** Track consecutive timeout failures per issue in `state.issues[key].consecutive_timeouts`. Increment on each `agent_timeout_no_response`. If `consecutive_timeouts >= 3`, mark issue `"blocked"` (reason: `agent_crash_circuit_breaker`) instead of retrying. Print: `⚠ Circuit breaker: ${issue_key} — blocked after 3 consecutive agent crashes. Possible agent bug.` This prevents a crashing agent from blocking the session for 90-120 min (3 × 30-40 min timeouts). Reset `consecutive_timeouts` to 0 on any non-timeout result.
 
@@ -62,7 +62,7 @@ Collect all completed agent results. **Print a status line for each result** usi
 
 | Agent | Status | Action |
 |-------|--------|--------|
-| Investigator | `reproduced` | **If batch representative:** write investigation to representative file, then **batch-symlink** all members in one pass (`printf '%s\n' "${BATCH_MEMBERS[@]}" | xargs -I{} ln -sf "${REPR_SLUG}.json" "${REPO_ROOT}/.antlia/investigation/{}.json"` — avoids N sequential subprocess calls). Add ALL batch members to `fix_queue`. Mark batch status `"investigated"`. **Cross-binary check (TODO — not yet implemented):** After writing investigation, extract primary symbol from `culprit_commits`. Check if other pending batches (in different binaries) share the same `(error_category, symbol)` pair. If match found, copy `culprit_commits`, `root_cause_summary`, `affected_code_snippets`, and `upstream_diff_summary` to matched batch's representative investigation file — matched batches skip their own semantic search and redundant code reading. |
+| Investigator | `reproduced` | **If batch representative:** write investigation to representative file, then **batch-symlink** all members in one pass (`printf '%s\n' "${BATCH_MEMBERS[@]}" | xargs -I{} ln -sf "${REPR_SLUG}.json" "${REPO_ROOT}/.antlia/investigation/{}.json"` — avoids N sequential subprocess calls). Add ALL batch members to `fix_queue`. Mark batch status `"investigated"`. **Cross-binary dedup:** After writing investigation, extract the primary symbol from `culprit_commits[0]` (the highest-relevance culprit). Scan all other pending batches (including different binaries) for matching `(error_category, symbol)` pairs using state.json `batches` entries. For each match found: copy `culprit_commits`, `root_cause_summary`, `affected_code_snippets`, and `upstream_diff_summary` from the completed investigation to a new investigation file for the matched batch's representative (`${REPO_ROOT}/.antlia/investigation/${MATCHED_REPR_SLUG}.json`). Set `cross_binary_source: "${REPR_SLUG}"` in the copied investigation. Mark matched batch status `"investigated"` and add its members to `fix_queue` — these batches skip their own Investigator dispatch entirely. Print `⚡ Cross-binary dedup: ${MATCHED_KEY} shares root cause with ${REPR_KEY} (${symbol})` for each match. Track deduped count in state as `cross_binary_dedup_count`. |
 | Investigator | `reproduced` (non-batch) | Add to `fix_queue` |
 | Investigator | `not_repro` | Mark `not_repro`. If batch representative, mark ALL members `not_repro`. |
 | Investigator | `flaky` | Mark `flaky` (terminal state). If batch representative, mark ALL members `flaky`. Print `⚠ Flaky: ${TEST_NAME} (${flaky_pass_rate} pass)`. Do not retry. |
@@ -124,7 +124,7 @@ All slots idle + queue empty + all issues in current phase terminal → phase tr
 Wait for any agent(s) to complete — collect ALL completed results in one pass before proceeding. After ALL agents in the current dispatch cycle finish (all slots idle), decide whether to re-pull from PumpUI:
 
 **Smart re-pull decision:** Skip re-pull if ALL of the following are true:
-- Cycle elapsed time < 2 minutes (`cycle_start_time` to now)
+- Cycle elapsed time < `polling.fastCycleThresholdMinutes` from config (`cycle_start_time` to now)
 - No issues changed to terminal state during this cycle (`terminal_count_this_cycle == 0`)
 - Time since last pull < `polling.adaptiveIntervals.default` minutes
 

@@ -88,6 +88,14 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0)
             # null-only type: only None is valid
             elif val is not None and not non_null_types and allow_null:
                 errors.append(f'{field_path}: expected null, got {type(val).__name__}')
+            # bool/int disambiguation: Python bool is a subclass of int,
+            # so isinstance(True, int) is True. Reject bool when integer
+            # is expected and reject int when boolean is expected.
+            elif val is not None:
+                if isinstance(val, bool) and 'boolean' not in non_null_types and 'integer' in non_null_types:
+                    errors.append(f'{field_path}: expected integer, got bool')
+                elif isinstance(val, int) and not isinstance(val, bool) and 'boolean' in non_null_types and 'integer' not in non_null_types:
+                    errors.append(f'{field_path}: expected boolean, got int')
 
         # Pattern check (regex) — uses cache to avoid recompilation
         if 'pattern' in prop and isinstance(val, str):

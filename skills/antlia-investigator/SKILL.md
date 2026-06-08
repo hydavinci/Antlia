@@ -31,7 +31,7 @@ Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. Load `ISSUE_JSON` from `${
 
 ```bash
 CACHE_DIR="${REPO_ROOT}/.antlia/cache/semantic_search"
-CACHE_KEY_INPUT="branch:${BRANCH},error_category:${ERROR_CATEGORY},file_path:${FILE_PATH},symbol:${SYMBOL}"
+CACHE_KEY_INPUT="pr:${PR_ID},branch:${BRANCH},error_category:${ERROR_CATEGORY},file_path:${FILE_PATH},symbol:${SYMBOL}"
 if [ "${ISSUE_TYPE}" = "test_failure" ] && [ -n "${TEST_NAME}" ]; then
   CACHE_KEY_INPUT="${CACHE_KEY_INPUT},test_name:${TEST_NAME}"
 fi

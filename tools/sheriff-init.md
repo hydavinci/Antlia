@@ -84,7 +84,7 @@ Check `.antlia/state.json` for existing session:
   - Check current branch matches `state.branch` (`git branch --show-current`). If different → **auto-overwrite**: checkout `state.branch`, print `⚠ Branch changed externally (was ${actual_branch}, expected ${state.branch}). Auto-switched back to ${state.branch}.`
   - Check if new commits exist since `last_sync_at` (`git log --oneline ${state.branch}..origin/${state.branch}`). If any → print `⚠ ${N} new commits on remote since last sync. Will re-sync before continuing.`
   - Resume.
-- Different `pr_id` → **auto-discard** old session. Print `ℹ Discarded stale session for PR ${OLD_ID}. Starting PR ${NEW_ID}.`
+- Different `pr_id` → **auto-discard** old session. Clean up stale investigation symlinks: `find ${REPO_ROOT}/.antlia/investigation -type l -delete 2>/dev/null`. Print `ℹ Discarded stale session for PR ${OLD_ID}. Starting PR ${NEW_ID}.`
 - No state file → new session.
 
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`

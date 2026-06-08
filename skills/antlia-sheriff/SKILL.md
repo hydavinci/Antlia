@@ -28,6 +28,21 @@ Write `.antlia/state.json` atomically using file locking with timeout: `flock -w
 
 **Spawn pattern:** Read `agents/*.md`, substitute `${...}` placeholders with scalar values only (PR_ID, BRANCH, ISSUE_KEY, etc.), then spawn via `Agent` tool. For parallel dispatch, issue multiple `Agent` calls in one response. Agent templates pass **file paths** for large data (investigation, notes, diff) — subagents read these on-demand in their SKILL.md Step 1. Never inject large content blocks into templates.
 
+**Fixer shared context:** Builder and Tester templates use a `${FIXER_SHARED_CONTEXT}` placeholder for shared sections. Before spawning, build the shared block:
+
+```bash
+FIXER_SHARED_CONTEXT="PRE-LOADED TOKENS:
+PUMP_TOKEN=${PUMP_TOKEN}
+ADO_TOKEN=${ADO_TOKEN}
+If non-empty: reuse these tokens — skip az account get-access-token in init.
+
+Retry context path: ${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json (read for reviewer_feedback and prior notes if attempt > 1)
+
+PRE-LOADED CONFIG:
+${CONFIG_VARS}
+If non-empty: these env vars are already set by conductor — skip load_config.py in init."
+```
+
 **Issue JSON pre-write:** Before spawning an agent, write the issue's JSON data to `${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json` so the agent can read it on-demand. This avoids embedding large JSON blobs in the agent template (which can exceed shell command length limits).
 
 **Timeouts:** Read from config (`fixer.timeouts`): Investigator, Builder, Tester. When spawning agents via `Agent` tool, pass `timeout: ${TIMEOUT_*} * 60 * 1000` (convert minutes to ms). On timeout → `"failed"` + free slot.
@@ -120,7 +135,7 @@ Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
 
 **Re-pull after each batch completes:** After all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Print: `🔄 Re-pulling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
 
-**Phase transition:** When all build breaks are terminal, check `fetched_at` in `pull_result.json` — reuse test_failures data if <15 minutes old. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
+**Phase transition:** When all build breaks are terminal, check `fetched_at` in `pull_result.json` — reuse test_failures data if younger than `polling.pullResultFreshnessMinutes` from config. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
 
 **Test failure phase:** Group pending test failures in two levels:
 1. First group by test binary (from `build_target_hint.target`).
