@@ -123,6 +123,8 @@ tests/              Unit tests (Python + Node.js)
 
 - `PLUGIN_TOOLS`: Always points to the `tools/` directory
 - `CONDUCTOR_MODE`: Set to `"true"` by Sheriff when spawning subagents (signals that branch sync is already done)
+- `REPO_ROOT`: Repository root path (auto-detected via `git rev-parse --show-toplevel` in common-init-core.md)
+- `ANTLIA_HOOKS`: Set to `"1"` to enable event logging hooks (writes to `.antlia/events-YYYY-MM-DD.jsonl`)
 
 ### Configuration Files
 
