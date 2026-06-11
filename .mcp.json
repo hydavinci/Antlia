@@ -2,8 +2,8 @@
   "mcpServers": {
     "antlia-tools": {
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp-server/antlia-tools.js"],
-      "cwd": "${CLAUDE_PLUGIN_ROOT}"
+      "args": ["D:/Antlia/mcp-server/antlia-tools.js"],
+      "cwd": "D:/Antlia"
     }
   }
 }

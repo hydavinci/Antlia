@@ -152,6 +152,7 @@ Invoke individual skills directly:
 
 ### Version Control
 - **Never push to remote** — all commits must be staged locally only
+- **Pause after each commit** — after completing a commit, do NOT modify any local files until the user explicitly confirms to continue. Wait for user approval before starting the next change.
 
 ### Python Environment
 - `python3` is **NOT in PATH**
