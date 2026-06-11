@@ -17,7 +17,9 @@ Fetches ADO and PumpUI tokens in parallel. Used by Sheriff and standalone Puller
 ```bash
 # fetch_ado_pump_tokens
 # Sets: ADO_TOKEN, PUMP_TOKEN
-# Requires: nothing (resource IDs are hardcoded for speed)
+# Resource IDs are inlined for speed (avoids JSON parse at runtime).
+# Canonical values: antlia-config.json → authentication.aad.resourceIds
+# If config values change, update the constants below to match.
 fetch_ado_pump_tokens() {
   local ADO_RESOURCE="499b84ac-1321-427f-aa17-267ca6975798"
   local PUMP_RESOURCE="74d1e873-c5d6-4ff5-95dc-107f228f3f62"
@@ -43,6 +45,7 @@ fetch_pump_token_if_needed() {
   if [ -n "${PUMP_TOKEN}" ]; then
     return 0  # Reuse conductor-provided token (saves 500-1200ms)
   fi
+  # Resource ID inlined for speed — canonical value: antlia-config.json → authentication.aad.resourceIds.pumpui
   local PUMP_RESOURCE="74d1e873-c5d6-4ff5-95dc-107f228f3f62"
   set +x
   PUMP_TOKEN=$(az account get-access-token --resource $PUMP_RESOURCE --query accessToken -o tsv)
