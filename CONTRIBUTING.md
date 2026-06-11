@@ -16,8 +16,9 @@ This loads the plugin from your working directory. Changes to `SKILL.md` files t
 
 1. **Create the skill definition**: `skills/antlia-<name>/SKILL.md`
 2. **Create the agent instructions**: `agents/antlia-<name>.md`
-3. **Register in plugin.json**: Add to `skills` array with appropriate metadata
-4. **Update CHANGELOG.md**: Document the new capability
+3. **Update CHANGELOG.md**: Document the new capability
+
+Skills are auto-discovered from `skills/*/SKILL.md` — no registration in `plugin.json` needed.
 
 ## Naming Conventions
 
