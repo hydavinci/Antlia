@@ -78,6 +78,11 @@ function detectPlatform() {
   return _cachedPlatform;
 }
 
+/**
+ * Check if an item's platform values include the current build platform.
+ * Mirrors classify_platform() in classify_pull_result.py — keep both in sync.
+ * Canonical mapping comes from tools/platform-map.json (loaded above).
+ */
 function classifyPlatform(item, currentPlatform) {
   const values = item.platform?.value || [];
   if (!values.length) return true;
