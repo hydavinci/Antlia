@@ -159,7 +159,7 @@ Sheriff runs with full parallelism but pauses for these decisions:
 - **Template escaping** — `${` and backticks sanitized before agent template substitution
 - **Token security** — AAD tokens wrapped in `set +x`, expiry-based refresh (not timestamp)
 - **Schema validation** — JSON files validated against schemas before write
-- **flock with timeout** — stale locks auto-cleaned after configurable timeout
+- **Cross-platform file locking** — stale locks auto-cleaned after configurable timeout (via `file_lock.py`)
 - **Circuit breaker** — PumpUI polling backs off after 5 consecutive failures
 
 ## Architecture

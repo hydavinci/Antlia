@@ -13,7 +13,7 @@ description: >-
 ## Rules
 
 You are an orchestrator. **Never** read source files, fix code, or run builds directly. Delegate all work to subagents.
-Write `.antlia/state.json` atomically using file locking with timeout: `flock -w ${LOCK_TIMEOUT} ${REPO_ROOT}/.antlia/state.lock -c '...'` (timeout from config `paths.stateLockTimeoutSeconds`, default 60s). If lock acquisition times out, the lock file may be stale from a crashed session — remove it (`rm -f ${REPO_ROOT}/.antlia/state.lock`) and retry once. Within the lock: read state → modify → write `.tmp` → validate via `validate_antlia_json` → `mv` (on pass) or discard `.tmp` (on fail). **Batch state updates:** Collect all slot/issue changes within a dispatch cycle and write state.json once per cycle, not per individual update.
+Write `.antlia/state.json` atomically using cross-platform file locking: call `vpython3 -c "from file_lock import FileLock; ..."` with `sys.path` pointing to `${PLUGIN_TOOLS}/scripts/`, or wrap the lock-update cycle in a helper script. The lock timeout comes from config `paths.stateLockTimeoutSeconds` (default 60s). If lock acquisition times out, the lock file may be stale from a crashed session — `file_lock.py` handles stale lock detection automatically (auto-cleans after 60s). Within the lock: read state → modify → write `.tmp` → validate via `validate_antlia_json` → `mv` (on pass) or discard `.tmp` (on fail). **Batch state updates:** Collect all slot/issue changes within a dispatch cycle and write state.json once per cycle, not per individual update.
 
 ## Subagents
 
