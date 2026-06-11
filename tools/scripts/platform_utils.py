@@ -1,22 +1,25 @@
 """Shared platform mapping constants and helpers for Antlia scripts.
 
 Canonical platform names: 'windows', 'mac', 'linux', 'android', 'ios'.
-These MUST stay in sync with detect_platform() in common-init-branch.md.
+Source of truth: tools/platform-map.json (shared across Python, JS, and Bash).
 """
 
+import json
+import os
 from typing import Dict
 
 
-PLATFORM_PREFIX_MAP: Dict[str, str] = {
-    'android': 'android',
-    'ios': 'ios',
-    'win': 'windows',
-    'windows': 'windows',
-    'mac': 'mac',
-    'macos': 'mac',
-    'linux': 'linux',
-    'chromeos': 'linux',
-}
+def _load_platform_map() -> Dict[str, str]:
+    """Load the canonical platform prefix map from the shared JSON file."""
+    map_path = os.path.join(
+        os.path.dirname(__file__), '..', 'platform-map.json'
+    )
+    with open(map_path) as f:
+        data = json.load(f)
+    return data['platformPrefixMap']
+
+
+PLATFORM_PREFIX_MAP: Dict[str, str] = _load_platform_map()
 
 
 def platform_mapper(platform_str: str) -> str:

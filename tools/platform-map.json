@@ -1,0 +1,12 @@
+{
+  "platformPrefixMap": {
+    "android": "android",
+    "ios": "ios",
+    "win": "windows",
+    "windows": "windows",
+    "mac": "mac",
+    "macos": "mac",
+    "linux": "linux",
+    "chromeos": "linux"
+  }
+}

@@ -61,18 +61,12 @@ function resolveRepoRoot() {
 }
 
 // ---------------------------------------------------------------------------
-// Platform detection
+// Platform detection (source of truth: tools/platform-map.json)
 // ---------------------------------------------------------------------------
 
-const PLATFORM_PREFIX_MAP = {
-  android: "android",
-  ios: "ios",
-  win: "windows",
-  windows: "windows",
-  mac: "mac",
-  macos: "mac",
-  linux: "linux",
-};
+const PLATFORM_PREFIX_MAP = JSON.parse(
+  fs.readFileSync(path.join(PLUGIN_ROOT, "tools", "platform-map.json"), "utf8")
+).platformPrefixMap;
 
 let _cachedPlatform = null;
 function detectPlatform() {

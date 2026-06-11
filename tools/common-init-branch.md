@@ -4,8 +4,10 @@
 
 ## Platform Detection
 
-Canonical platform detection for all agents. Python-side equivalent is in
-`scripts/platform_utils.py` — keep both in sync.
+Canonical platform detection for all agents. Source of truth for platform
+mapping is `tools/platform-map.json` — Python (`scripts/platform_utils.py`)
+and JS (`mcp-server/antlia-tools.js`) read from it directly. The bash
+function below detects the LOCAL platform only (not PumpUI classification).
 
 ```bash
 detect_platform() {
