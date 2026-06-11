@@ -27,6 +27,12 @@ Parse `--pr-id`, `--branch` from args if provided; otherwise read from `.antlia/
 
 Derive `ISSUE_SLUG` from `ISSUE_KEY` per common-init. Load `ISSUE_JSON` from `${REPO_ROOT}/.antlia/issue_${ISSUE_SLUG}.json` if it exists. If the file does not exist, look up from `.antlia/pull_result.json`.
 
+Extract fields from `ISSUE_JSON` for cache key and later use:
+- `ERROR_CATEGORY` — from `error_category` field
+- `FILE_PATH` — from `file_path` field (may be empty)
+- `SYMBOL` — from `symbol` field (may be empty)
+- `TEST_NAME` — from `test_name` field (test failures only, may be empty)
+
 **Step 0a: Early cache check (before token fetch — saves 600-1500ms on cache hit):**
 
 ```bash
