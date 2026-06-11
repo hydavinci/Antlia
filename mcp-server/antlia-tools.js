@@ -18,181 +18,19 @@ const { z } = require("zod");
 const { execSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
-const https = require("https");
 
-const PLUGIN_ROOT = path.resolve(__dirname, "..");
+const {
+  PLUGIN_ROOT,
+  loadConfig,
+  getConfigValue,
+  resolveRepoRoot,
+  detectPlatform,
+  classifyPlatform,
+} = require("./lib/config");
+const { httpsGet, pumpGet, pumpPost } = require("./lib/http");
+const { safeReadItems, ok, err } = require("./lib/helpers");
+
 const server = new McpServer({ name: "antlia-tools", version: "1.0.0" });
-
-// ---------------------------------------------------------------------------
-// Config loading (cached)
-// ---------------------------------------------------------------------------
-
-let _config = null;
-
-function loadConfig() {
-  if (_config) return _config;
-  const configPath = path.join(PLUGIN_ROOT, "tools", "antlia-config.json");
-  _config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-  return _config;
-}
-
-function getConfigValue(dotPath) {
-  const config = loadConfig();
-  return dotPath.split(".").reduce((obj, key) => obj && obj[key], config);
-}
-
-// ---------------------------------------------------------------------------
-// Repo root resolution (cached)
-// ---------------------------------------------------------------------------
-
-let _repoRoot = null;
-
-function resolveRepoRoot() {
-  if (_repoRoot) return _repoRoot;
-  try {
-    _repoRoot = execSync("git rev-parse --show-toplevel", {
-      encoding: "utf8",
-      timeout: 5000,
-    }).trim();
-  } catch {
-    _repoRoot = null;
-  }
-  return _repoRoot;
-}
-
-// ---------------------------------------------------------------------------
-// Platform detection (source of truth: tools/platform-map.json)
-// ---------------------------------------------------------------------------
-
-const PLATFORM_PREFIX_MAP = JSON.parse(
-  fs.readFileSync(path.join(PLUGIN_ROOT, "tools", "platform-map.json"), "utf8")
-).platformPrefixMap;
-
-let _cachedPlatform = null;
-function detectPlatform() {
-  if (_cachedPlatform) return _cachedPlatform;
-  const p = process.platform;
-  if (p === "win32") _cachedPlatform = "windows";
-  else if (p === "darwin") _cachedPlatform = "mac";
-  else _cachedPlatform = "linux";
-  return _cachedPlatform;
-}
-
-/**
- * Check if an item's platform values include the current build platform.
- * Mirrors classify_platform() in classify_pull_result.py — keep both in sync.
- * Canonical mapping comes from tools/platform-map.json (loaded above).
- */
-function classifyPlatform(item, currentPlatform) {
-  const values = item.platform?.value || [];
-  if (!values.length) return true;
-  const canonical = new Set();
-  for (const v of values) {
-    const lower = v.toLowerCase();
-    for (const [prefix, name] of Object.entries(PLATFORM_PREFIX_MAP)) {
-      if (lower.startsWith(prefix)) {
-        canonical.add(name);
-        break;
-      }
-    }
-  }
-  return canonical.has(currentPlatform);
-}
-
-// ---------------------------------------------------------------------------
-// HTTP utilities
-// ---------------------------------------------------------------------------
-
-function httpsRequest(url, method, headers) {
-  return new Promise((resolve, reject) => {
-    const parsedUrl = new URL(url);
-    const opts = {
-      hostname: parsedUrl.hostname,
-      path: parsedUrl.pathname + parsedUrl.search,
-      method,
-      headers,
-    };
-    const req = https.request(opts, (res) => {
-      let data = "";
-      res.on("data", (chunk) => (data += chunk));
-      res.on("end", () => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          try {
-            resolve(JSON.parse(data));
-          } catch {
-            resolve(data);
-          }
-        } else {
-          reject(new Error(`HTTP ${res.statusCode}: ${data.slice(0, 200)}`));
-        }
-      });
-    });
-    req.on("error", reject);
-    req.end();
-  });
-}
-
-function httpsGet(url, headers) {
-  return httpsRequest(url, "GET", headers);
-}
-
-async function pumpRequest(urlPath, method, pumpToken) {
-  const config = loadConfig();
-  const baseUrl = config.api.endpoints.pumpui.baseUrl;
-  const retryConfig = config.retry?.assignmentCheck || {};
-  const maxRetries = retryConfig.maxAttempts || 10;
-  const initialDelay = (retryConfig.initialDelaySeconds || 1) * 1000;
-  const maxDelay = (retryConfig.maxDelaySeconds || 16) * 1000;
-  let lastErr;
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      return await httpsRequest(`${baseUrl}/${urlPath}`, method, {
-        Authorization: `Bearer ${pumpToken}`,
-        "Content-Type": "application/json",
-      });
-    } catch (e) {
-      lastErr = e;
-      const delay = Math.min(initialDelay * Math.pow(2, i), maxDelay);
-      await new Promise((r) => setTimeout(r, delay + Math.random() * 200));
-    }
-  }
-  throw lastErr;
-}
-
-async function pumpGet(urlPath, pumpToken) {
-  return pumpRequest(urlPath, "GET", pumpToken);
-}
-
-async function pumpPost(urlPath, pumpToken) {
-  return pumpRequest(urlPath, "POST", pumpToken);
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function safeReadItems(filePath) {
-  try {
-    const content = fs.readFileSync(filePath, "utf8").trim();
-    if (!content) return [];
-    const parsed = JSON.parse(content);
-    if (!parsed || !parsed.items) return [];
-    return Array.isArray(parsed.items) ? parsed.items : [];
-  } catch {
-    return [];
-  }
-}
-
-function ok(data) {
-  return { content: [{ type: "text", text: JSON.stringify(data) }] };
-}
-
-function err(message) {
-  return {
-    content: [{ type: "text", text: JSON.stringify({ error: message }) }],
-    isError: true,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Tool: antlia_poll
@@ -676,7 +514,7 @@ main().catch((e) => {
   process.exit(1);
 });
 
-// Export pure functions for unit testing
+// Export for testing (via lib modules)
 if (typeof module !== "undefined") {
   module.exports = {
     classifyPlatform,
