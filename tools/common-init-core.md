@@ -43,7 +43,7 @@ PLUGIN_AGENTS=${PLUGIN_DIR}/agents
 
 ```bash
 ensure_antlia_dirs() {
-  mkdir -p "${REPO_ROOT}/.antlia"/{investigation,notes,cache/semantic_search}
+  mkdir -p "${REPO_ROOT}/.antlia"/{investigation,notes,cache/semantic_search,wikis}
 }
 ensure_antlia_dirs
 ```
