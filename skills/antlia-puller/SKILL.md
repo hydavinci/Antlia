@@ -133,15 +133,15 @@ fi
 
 ## Step 4: Return
 
-If the vpython3 script printed `ok`, read `.antlia/pull_result.json` and print:
+Return a JSON object as your final message (no other text after it):
+
+    { "status": "ok" | "error", "bb_count": <number>, "tf_count": <number>, "platform": "<platform>", "error": "<reason if status=error>" }
+
+When called standalone (not conductor), also print a human-readable summary:
 
 ```
 ✔ Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${PLATFORM}
 ```
-
-If it printed `error: <reason>`, display the error.
-
-When called by Conductor via Agent tool, print only `ok` or `error: <reason>` — no summary.
 
 ## Security Boundaries
 
