@@ -49,7 +49,10 @@ if [ $? -ne 0 ]; then
 fi
 ```
 
-For single-file validation (e.g., during incremental edits), use the pure bash fallback (no vpython3 needed):
+For single-file validation (e.g., during incremental edits), use the pure bash fallback (no vpython3 needed).
+**Note:** Extension whitelist and blocked patterns below are duplicated from `antlia-config.json`
+(`fixer.allowedFileExtensions` and `fixer.blockedFilePatterns`). If config values change,
+update this function to match — or prefer `validate_paths_batch` (Python) which reads from config directly.
 
 ```bash
 validate_path_safety() {
@@ -75,7 +78,7 @@ validate_path_safety() {
     return 1
   fi
 
-  # Extension whitelist (from antlia-config.json fixer.allowedFileExtensions)
+  # Extension whitelist — MUST match antlia-config.json fixer.allowedFileExtensions
   local ext="${file##*.}"
   if [ -n "$ext" ] && [ "$ext" != "$file" ]; then
     ext=".$ext"
@@ -89,7 +92,7 @@ validate_path_safety() {
     esac
   fi
 
-  # Blocked patterns (from antlia-config.json fixer.blockedFilePatterns)
+  # Blocked patterns — MUST match antlia-config.json fixer.blockedFilePatterns
   case "$file" in
     *.env*|*credentials*|*secrets*|*.key|*.pem|*.pfx|*token*)
       echo "BLOCKED_PATTERN: matched in $file"
