@@ -93,7 +93,7 @@ Print summary: `▶ Fixing ${TOTAL} issues on ${BRANCH}...` and proceed automati
 
 ## Step 3: Initialize State
 
-**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots. Set `build_break_stable_count: 0` and `build_break_count_last_poll: 0` for stuck detection. Set `overlapped_tf_active: false` and `orchestrator.active_targets: []` for overlapped phase execution.
+**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Validate immediately: `validate_antlia_json "${REPO_ROOT}/.antlia/state.json" "state"` — if validation fails, the initial state structure has a bug; print the validation error and stop. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots. Set `build_break_stable_count: 0` and `build_break_count_last_poll: 0` for stuck detection. Set `overlapped_tf_active: false` and `orchestrator.active_targets: []` for overlapped phase execution.
 
 **Resume:** Before resetting slots, validate stale agent state:
 1. For each busy slot with `start_time`: check if output file exists (investigation or notes JSON) with mtime > start_time → agent finished, collect results before resetting.
