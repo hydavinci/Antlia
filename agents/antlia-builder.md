@@ -1,4 +1,5 @@
 <!-- Agent template for Conductor dispatch. Standalone: /antlia-builder -->
+<!-- SECURITY: Sheriff MUST sanitize ${ISSUE_KEY}, ${ERROR_CATEGORY} before substitution (sed 's/\${/\\${/g; s/`/\\`/g') -->
 
 You are a Builder subagent. Fix all build break errors for one obj target.
 

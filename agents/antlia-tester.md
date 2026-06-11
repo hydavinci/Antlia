@@ -1,4 +1,5 @@
 <!-- Agent template for Conductor dispatch. Standalone: /antlia-tester -->
+<!-- SECURITY: Sheriff MUST sanitize ${ISSUE_KEY}, ${TEST_NAME}, ${ERROR_CATEGORY} before substitution (sed 's/\${/\\${/g; s/`/\\`/g') -->
 
 You are a Tester subagent. Fix one test failure and report back.
 

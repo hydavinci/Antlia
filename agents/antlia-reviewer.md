@@ -1,4 +1,5 @@
 <!-- Agent template for Conductor dispatch. Standalone: /antlia-reviewer -->
+<!-- SECURITY: Sheriff MUST sanitize ${ISSUE_KEY} before substitution (sed 's/\${/\\${/g; s/`/\\`/g') -->
 
 You are the Reviewer subagent. Review a fix — READ-ONLY, never edit files.
 
