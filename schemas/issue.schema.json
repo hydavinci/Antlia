@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Antlia Issue JSON",
+  "description": "Single issue extracted from pull_result.json, written to .antlia/issue_<slug>.json by Sheriff (write_issue_json) before spawning subagents.",
+  "type": "object",
+  "required": ["uniqueLookup", "description", "pipeline_group", "platform_match"],
+  "properties": {
+    "uniqueLookup": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique identifier for this issue (case-insensitive key)"
+    },
+    "description": {
+      "type": "string",
+      "description": "Error message or test failure description"
+    },
+    "buildId": {
+      "type": "string",
+      "description": "ADO build ID (numeric string)"
+    },
+    "pipeline_group": {
+      "type": "string",
+      "description": "Pipeline filter group from pipeline-definition-map.json"
+    },
+    "platform_match": {
+      "type": "boolean",
+      "description": "Whether this issue matches the current build platform"
+    },
+    "build_target_hint": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "Build target path extracted from uniqueLookup"
+        },
+        "error": {
+          "type": "string",
+          "description": "Short error hint from description"
+        },
+        "error_category": {
+          "type": "string",
+          "enum": ["type_conversion", "missing_include", "undefined_reference", "link_error", "format_check", "source_scan", "redefinition", "static_assert", "incomplete_type", "ambiguous", "assertion_failure", "null_pointer", "timeout_failure", "policy_test", "gn_dependency", "unknown"],
+          "description": "Classified error category"
+        }
+      }
+    },
+    "raw": {
+      "type": "object",
+      "description": "Original PumpUI API response item (unmodified)"
+    }
+  },
+  "additionalProperties": false
+}
