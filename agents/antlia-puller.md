@@ -12,8 +12,9 @@ PLUGIN_TOOLS: ${PLUGIN_TOOLS}
 PUMPUI_BASE: ${PUMPUI_BASE}
 ADO_BASE: ${ADO_BASE}
 ADO_API_VER: ${ADO_API_VER}
+CONDUCTOR_MODE: ${CONDUCTOR_MODE}
 
-**All context variables above are pre-filled by the Conductor. Skip Step 0 entirely — proceed to Step 1.** No config load or vpython3 needed.
+**If CONDUCTOR_MODE=true: All context above is pre-filled. Skip Step 0 entirely — proceed to Step 1.** No config load or vpython3 needed.
 
 === WORKFLOW ===
 Follow SKILL.md (/antlia-puller) from Step 1 (Step 0 skipped).

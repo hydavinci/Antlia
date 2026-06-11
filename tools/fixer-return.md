@@ -36,7 +36,13 @@ If investigation findings were present, set `"reproduced": true` and copy `"erro
 
 Return a JSON object as your final message (no other text after it):
 
-    { "status": "fixed" | "failed" | "not_repro", "notes_path": "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json" }
+    { "status": "fixed" | "failed" | "not_repro" | "disabled_test", "notes_path": "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json" }
+
+Status values:
+- `"fixed"` — fix applied successfully (Builder/Tester)
+- `"failed"` — fix attempted but unsuccessful (Builder/Tester)
+- `"not_repro"` — issue could not be reproduced (Builder/Tester)
+- `"disabled_test"` — flaky/unfixable test disabled instead of fixed (Tester only)
 
 Do not commit. Do not push. Do not modify state.json. Only fix the code and write notes.
 
