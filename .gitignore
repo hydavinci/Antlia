@@ -36,6 +36,9 @@ venv/
 # Node.js (MCP server)
 mcp-server/node_modules/
 
+# MCP config (contains machine-specific paths — use .mcp.json.example as template)
+.mcp.json
+
 # Environment files (tokens, secrets)
 .env
 .env.local

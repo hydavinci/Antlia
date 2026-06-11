@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "antlia-tools": {
-      "command": "node",
-      "args": ["D:/Antlia/mcp-server/antlia-tools.js"],
-      "cwd": "D:/Antlia"
-    }
-  }
-}
