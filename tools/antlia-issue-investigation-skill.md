@@ -83,8 +83,8 @@ fi
 CACHE_KEY=$(echo -n "${CACHE_KEY_INPUT}" | sha256sum | cut -c1-16)
 CACHE_FILE="${CACHE_DIR}/${CACHE_KEY}.json"
 
-# Check cache freshness (default TTL: 240 minutes)
-CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES:-240}
+# Check cache freshness — TTL from config: cache.semanticSearch.ttlMinutes (default 480)
+CACHE_TTL_MINUTES=${CACHE_TTL_MINUTES:-480}
 CACHE_HIT=false
 if [ -f "$CACHE_FILE" ]; then
   FILE_AGE_SEC=$(( $(date +%s) - $(stat ${STAT_MTIME_FLAG:--c %Y} "$CACHE_FILE" 2>/dev/null || stat -f %m "$CACHE_FILE" 2>/dev/null || echo 0) ))

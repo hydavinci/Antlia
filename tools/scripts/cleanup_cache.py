@@ -100,12 +100,13 @@ def main() -> None:
     try:
         with open(args.config_path) as f:
             cfg = json.load(f)
-        ttl_minutes = cfg.get('cache', {}).get('semanticSearch', {}).get('ttlMinutes', 240)
+        ttl_minutes = cfg.get('cache', {}).get('semanticSearch', {}).get('ttlMinutes', 480)
         quota_mb = cfg.get('paths', {}).get('cacheDiskQuotaMB', 100)
         max_patterns = cfg.get('cache', {}).get('fixKnowledge', {}).get('maxPatterns', 50)
         max_age_days = cfg.get('cache', {}).get('fixKnowledge', {}).get('maxAgeDays', 30)
     except Exception:
-        ttl_minutes, quota_mb, max_patterns, max_age_days = 240, 100, 50, 30
+        # Fallback defaults must match antlia-config.json values
+        ttl_minutes, quota_mb, max_patterns, max_age_days = 480, 100, 50, 30
 
     cache_dir = os.path.join(args.repo_root, '.antlia', 'cache', 'semantic_search')
     kb_path = os.path.join(args.repo_root, '.antlia', 'cache', 'fix_knowledge.json')

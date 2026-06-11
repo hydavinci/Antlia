@@ -123,7 +123,7 @@ def main() -> None:
             sys.path.insert(0, os.path.dirname(__file__))
             import cleanup_cache
 
-            ttl_minutes = resolve(config, ['cache', 'semanticSearch', 'ttlMinutes']) or 240
+            ttl_minutes = resolve(config, ['cache', 'semanticSearch', 'ttlMinutes']) or 480
             quota_mb = resolve(config, ['paths', 'cacheDiskQuotaMB']) or 100
             max_patterns = resolve(config, ['cache', 'fixKnowledge', 'maxPatterns']) or 50
             max_age_days = resolve(config, ['cache', 'fixKnowledge', 'maxAgeDays']) or 30
