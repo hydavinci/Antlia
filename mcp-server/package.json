@@ -5,7 +5,8 @@
   "main": "antlia-tools.js",
   "type": "commonjs",
   "scripts": {
-    "start": "node antlia-tools.js"
+    "start": "node antlia-tools.js",
+    "test": "node --test antlia-tools.test.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0"

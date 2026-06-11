@@ -675,3 +675,14 @@ main().catch((e) => {
   process.stderr.write(`Antlia MCP server error: ${e.message}\n`);
   process.exit(1);
 });
+
+// Export pure functions for unit testing
+if (typeof module !== "undefined") {
+  module.exports = {
+    classifyPlatform,
+    detectPlatform,
+    getConfigValue,
+    loadConfig,
+    safeReadItems,
+  };
+}
