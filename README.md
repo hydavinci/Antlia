@@ -278,9 +278,15 @@ Antlia/
 │   └── post-tool-use        # JSONL event logger (tool results)
 ├── mcp-server/              # MCP server (Node.js)
 │   ├── antlia-tools.js      # 5 MCP tools (poll, init, refresh, assign, disable check)
-│   └── package.json         # Dependencies (@modelcontextprotocol/sdk)
+│   ├── antlia-tools.test.js # Unit tests (Node.js built-in test runner)
+│   ├── package.json         # Dependencies (@modelcontextprotocol/sdk)
+│   └── lib/                 # Shared modules
+│       ├── config.js        # Config loading, repo root, platform detection
+│       ├── helpers.js       # File I/O, MCP response formatting
+│       └── http.js          # HTTPS utilities, PumpUI API wrappers
 ├── schemas/                 # JSON schemas for runtime files
 │   ├── investigation.schema.json
+│   ├── issue.schema.json
 │   ├── notes.schema.json
 │   ├── pull_result.schema.json
 │   ├── review.schema.json
@@ -309,6 +315,7 @@ Antlia/
 │   ├── gn-check-post-fix.md             # GN error fixing methodology
 │   ├── phase-transitions.md             # Sheriff phase transition logic
 │   ├── pipeline-definition-map.json     # ADO pipeline → PumpUI group mapping
+│   ├── platform-map.json               # Platform prefix → canonical name (shared across Python/JS/Bash)
 │   ├── progress-display-reference.md    # Console output conventions
 │   ├── sheriff-dispatch-cycle.md        # Sheriff dispatch cycle logic
 │   ├── token-refresh.md                 # Token refresh helper (Sheriff-only)

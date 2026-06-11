@@ -73,7 +73,21 @@ These files are NOT shipped with the plugin. They allow users to provide project
 .claude-plugin/     Plugin manifest and marketplace config
 skills/             SKILL.md files (standalone skill definitions, auto-discovered)
 agents/             Agent templates (used by sheriff for Agent tool dispatch)
+dashboard/          Observability waterfall visualization (single-file HTML)
+hooks/              Claude Code hooks for event logging (pre/post tool-use)
+mcp-server/         MCP server providing 5 tools (poll, init, refresh, assignment, disable-check)
+  lib/              Shared modules (config.js, http.js, helpers.js)
+schemas/            JSON schemas for runtime data files
+  issue.schema.json         Per-issue context (Sheriff → subagents)
+  investigation.schema.json Investigator findings
+  notes.schema.json         Builder/Tester fix notes
+  pull_result.schema.json   PumpUI poll result
+  review.schema.json        Reviewer verdict
+  state.schema.json         Session state (Sheriff-owned)
 tools/              Shared reference materials and configuration
+  antlia-config.json       Main configuration (API endpoints, retry, classification)
+  pipeline-definition-map.json  Pipeline → filter group mapping
+  platform-map.json        Platform prefix → canonical name (shared across Python/JS/Bash)
   common-init-core.md      Paths, dirs, slug, shell notes (all agents)
   common-init-utils.md     Truncation, validation, issue JSON, retry (data agents)
   common-init-branch.md    Platform, branch sync, OUT_DIR (standalone only)
@@ -85,6 +99,9 @@ tools/              Shared reference materials and configuration
   fixer-workflow.md        GN check, build optimization, style, path safety
   fixer-return.md          Notes writing, return format, security boundaries
   sheriff-init.md          Sheriff Steps 0-3 (init, session, state)
+  sheriff-dispatch-cycle.md  Dispatch loop, dedup, batching, phase transitions
+  scripts/                 Python utilities (classification, validation, caching)
+tests/              Unit tests (Python + Node.js)
 ```
 
 ## Key Conventions
