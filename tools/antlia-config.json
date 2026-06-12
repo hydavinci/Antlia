@@ -35,13 +35,13 @@
 
   "retry": {
     "assignmentCheck": {
-      "maxAttempts": 10,
+      "maxAttempts": 5,
       "timeoutPerAttemptSeconds": 10,
-      "totalTimeoutSeconds": 60,
+      "totalTimeoutSeconds": 30,
       "retryStrategy": "exponential_backoff_with_jitter",
       "initialDelaySeconds": 1,
       "maxDelaySeconds": 16,
-      "description": "Settings for polling assignment status with exponential backoff"
+      "description": "Settings for polling assignment status with exponential backoff. Reduced from 10/60s to 5/30s for faster fail-fast — normal success needs 1-2 attempts."
     },
     "description": "Retry and timeout configurations"
   },
@@ -64,7 +64,7 @@
       "policy_test": ["policy", "PolicyTest", "PolicyMap"],
       "gn_dependency": ["Include not allowed", "not in any dependency", "dependency not allowed", "gn check"]
     },
-    "fastPathCategories": ["format_check", "source_scan", "gn_dependency"],
+    "fastPathCategories": ["format_check", "source_scan", "gn_dependency", "missing_include"],
     "testFailureFastPathPatterns": [
       { "pattern": "Formatting Checks", "action": "format_fix" },
       { "pattern": "PRESUBMIT", "action": "presubmit_fix" }
@@ -93,7 +93,7 @@
   },
 
   "fixer": {
-    "gnCheckBatchThreshold": 5,
+    "gnCheckBatchThreshold": 8,
     "maxParallelWorkers": 10,
     "maxParallelBuilders": 3,
     "maxParallelTesters": 3,
@@ -105,10 +105,10 @@
       "description": "Pivot to test_failure phase if build break count remains unchanged for this many consecutive re-pull cycles"
     },
     "timeouts": {
-      "investigatorMinutes": 30,
-      "builderMinutes": 40,
-      "testerMinutes": 40,
-      "reviewerMinutes": 20
+      "investigatorMinutes": 20,
+      "builderMinutes": 30,
+      "testerMinutes": 30,
+      "reviewerMinutes": 15
     },
     "gnCheckMaxIterations": 5,
     "allowedFileExtensions": [".cc", ".cpp", ".h", ".mm", ".m", ".gn", ".gni", ".grd", ".grdp", ".py", ".pyl", ".mojom", ".idl", ".proto", ".typemap", ".patch", ".ts", ".js"],
@@ -127,11 +127,11 @@
   "reviewBypass": {
     "categories": ["format_check", "source_scan"],
     "lightCategories": ["missing_include", "undefined_reference", "redefinition", "incomplete_type", "ambiguous", "static_assert", "gn_dependency", "link_error"],
-    "lightMaxFiles": 3,
-    "lightMaxDiffLines": 30,
-    "autoMaxFiles": 2,
-    "autoMaxDiffLines": 20,
-    "description": "Skip independent Reviewer for trivial/low-risk fixes. 'categories' skip unconditionally; 'lightCategories' (incl. gn_dependency, link_error) skip when diff is small enough. Auto-commit threshold raised to 2 files / 20 lines for simple mechanical fixes."
+    "lightMaxFiles": 5,
+    "lightMaxDiffLines": 50,
+    "autoMaxFiles": 3,
+    "autoMaxDiffLines": 30,
+    "description": "Skip independent Reviewer for trivial/low-risk fixes. 'categories' skip unconditionally; 'lightCategories' (incl. gn_dependency, link_error) skip when diff is small enough. Thresholds raised (30→50 lines, 3→5 files) to cover more mechanical fixes. Auto-commit threshold raised to 3 files / 30 lines for simple mechanical fixes."
   },
 
   "reviewDimensions": {
@@ -147,13 +147,13 @@
 
   "polling": {
     "adaptiveIntervals": {
-      "pending_unassigned": 15,
+      "pending_unassigned": 10,
       "default": 30,
       "all_in_progress": 45,
-      "description": "Adaptive polling intervals in minutes based on state"
+      "description": "Adaptive polling intervals in minutes based on state. pending_unassigned reduced from 15→10 for faster initial response."
     },
     "pullResultFreshnessMinutes": 10,
-    "fastCycleThresholdMinutes": 2,
+    "fastCycleThresholdMinutes": 1,
     "circuitBreaker": {
       "maxConsecutiveFailures": 5,
       "backoffMinutes": 10,

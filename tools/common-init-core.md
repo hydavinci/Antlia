@@ -2,7 +2,7 @@
 
 ## Conductor Fast-Path
 
-If `CONDUCTOR_MODE=true` AND `REPO_ROOT`, `PLUGIN_DIR`, `PLUGIN_TOOLS` are all set (injected via CONFIG_VARS), **skip Repo Root and Plugin Path resolution below** — go directly to Directory Initialization.
+If `CONDUCTOR_MODE=true` AND `REPO_ROOT`, `PLUGIN_DIR`, `PLUGIN_TOOLS` are all set (injected via CONFIG_VARS), **skip Repo Root, Plugin Path resolution, AND Directory Initialization below** — go directly to Issue Slug Derivation. The conductor has already validated these paths and created working directories.
 
 ## Repo Root Resolution
 

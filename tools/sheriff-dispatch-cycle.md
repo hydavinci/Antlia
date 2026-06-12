@@ -98,7 +98,7 @@ When dispatching a Tester for a batch, also pass `BATCH_TEST_FILTER` — all tes
 
 **Investigators:** Fill remaining slots. **Spawn one Investigator per batch** (using the representative issue), not one per individual issue. For single-issue batches (or unbatched issues), spawn normally. Spawn all in one message.
 
-**Overlapped test failure dispatch (idle slot utilization):** After dispatching all pending build break investigators and fixers, if idle slots remain AND phase is `"build_break"`:
+**Overlapped test failure dispatch (eager idle slot utilization):** In EVERY dispatch cycle (not just after build breaks are fully dispatched), if idle slots remain AND phase is `"build_break"`:
 1. Check if `pull_result.json` contains test failures.
 2. For each pending test failure, extract its test binary (`build_target_hint.target`).
 3. Collect all obj targets currently being worked on by active build break agents (from `orchestrator.active_targets`).
@@ -106,6 +106,8 @@ When dispatching a Tester for a batch, also pass `BATCH_TEST_FILTER` — all tes
 5. Dispatch test failure investigators into idle slots (respecting `maxParallelWorkers`).
 6. Set `overlapped_tf_active: true` in state.json.
 7. Print: `📋 Overlapped: dispatching ${COUNT} test failure investigators into idle slots`
+
+This runs from the **first dispatch cycle**, not after all build break agents are dispatched. Idle slots are filled immediately rather than waiting.
 
 **Conflict tracking:** Maintain `orchestrator.active_targets` as a set of obj/binary targets currently being built. Add target when dispatching agent, remove when agent completes. Overlapped test failures are only dispatched when their binary is NOT in this set.
 
@@ -121,18 +123,24 @@ All slots idle + queue empty + all issues in current phase terminal → phase tr
 
 ### Step D: Loop + Stuck Detection
 
-Wait for any agent(s) to complete — collect ALL completed results in one pass before proceeding. After ALL agents in the current dispatch cycle finish (all slots idle), decide whether to re-pull from PumpUI:
+Wait for **any** agent(s) to complete — collect ALL completed results in one pass before proceeding. **Do NOT wait for all agents in the current dispatch cycle to finish.** As soon as any agent completes and frees a slot, loop back to Step A → Step B to fill idle slots immediately. This is **streaming dispatch** — the dispatch cycle runs continuously, not in synchronized batches.
 
-**Smart re-pull decision:** Skip re-pull if ALL of the following are true:
+**Re-pull decision (time-based, not batch-based):** After collecting results in Step A, decide whether to re-pull from PumpUI based on elapsed time since last pull:
+
+**Skip re-pull if ALL of the following are true:**
 - Cycle elapsed time < `polling.fastCycleThresholdMinutes` from config (`cycle_start_time` to now)
-- No issues changed to terminal state during this cycle (`terminal_count_this_cycle == 0`)
-- Time since last pull < `polling.adaptiveIntervals.default` minutes
+- Time since last pull < `polling.pullResultFreshnessMinutes` minutes
 
-Otherwise, re-pull: print `🔄 Re-pulling PumpUI...`, spawn Puller → diff against state → update issue statuses. Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then return to Issue Selection with fresh data.
+**Trigger re-pull if ANY of the following are true:**
+- Time since last pull ≥ `polling.pullResultFreshnessMinutes` minutes
+- Phase transition just occurred
+- Blocked issue resolution
+- Explicit user request
+- All slots idle AND queue empty (potential phase transition check)
 
-**Always re-pull on:** phase transition, blocked issue resolution, or explicit user request.
+When re-pulling: print `🔄 Re-pulling PumpUI...`, spawn Puller → diff against state → update issue statuses. Print summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Then continue dispatch with fresh data.
 
-**Re-pull cadence:** At most once per dispatch cycle (when all slots become idle), NOT per individual batch or agent completion. This avoids API spam while keeping data fresh.
+**Re-pull cadence:** At most once per `pullResultFreshnessMinutes` (default 10 min), NOT per batch completion. This avoids API spam while keeping data fresh.
 
 **Stuck detection (after re-pull diff):** Track build break progress to detect when fixes are stalling:
 

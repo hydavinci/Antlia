@@ -139,7 +139,7 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
 
-**Re-pull after each batch completes:** After all selected issues reach terminal state, re-pull from PumpUI before showing the next batch. Print: `🔄 Re-pulling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Then show next top 4 from updated pending list. Repeat until all build breaks are terminal.
+**Re-pull on time-based trigger:** Re-pull from PumpUI when time since last pull exceeds `polling.pullResultFreshnessMinutes` from config (default 10 min), or on phase transition. Do NOT wait for all selected issues to reach terminal state — the dispatch cycle runs continuously (streaming dispatch). Print: `🔄 Re-pulling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Continue dispatch with updated pending list. Repeat until all build breaks are terminal.
 
 **Phase transition:** When all build breaks are terminal, check `fetched_at` in `pull_result.json` — reuse test_failures data if younger than `polling.pullResultFreshnessMinutes` from config. Otherwise re-spawn Puller to get latest test failures. Print: `✔ Build breaks done. Switching to test failures...`
 
@@ -155,7 +155,7 @@ Format per group:
 - If binary has only 1 suite: label = `"browser_tests (5 failures)"`, description = suite + error type
 - If binary has multiple suites: label = `"browser_tests::EdgeToolbarViewTest (12 failures)"`, description = error type (strip paths)
 
-**Re-pull after each batch completes:** Same as build break phase.
+**Re-pull on time-based trigger:** Same as build break phase — re-pull when time since last pull exceeds `polling.pullResultFreshnessMinutes`, not on batch completion.
 
 **Completion:** When both build breaks and test failures are all terminal → termination.
 

@@ -43,11 +43,11 @@ Wiki files are optional runtime knowledge bases placed by the user. They are not
 
 **Defer EDGE_DOWNSTREAM_STYLE:** Do NOT load the style guide yet. It will be loaded on-demand in Step 2 only if needed (skip for `format_check`/`source_scan` error categories).
 
-**Conductor early-rejection (before generating diff):** If `${DIFF_LINES}` and `${FILE_COUNT}` are provided by conductor, check size limits FIRST:
-- If `DIFF_LINES > 1000`: return `{"verdict": "rejected", "feedback": "Diff too large (${DIFF_LINES} lines) for reliable automated review. Please review manually or split the fix.", "confidence": "high", "score": 0}` immediately — do NOT run `git diff HEAD`.
-- If `DIFF_LINES > 500` or `FILE_COUNT > 30`: note for `"low"` confidence override later, but still generate the diff.
+**Conductor early-rejection (before generating diff):** If `${DIFF_LINES}` and `${FILE_COUNT}` are provided by conductor, check size limits FIRST — do NOT run `git diff HEAD` until this check passes:
+- If `DIFF_LINES > 1000`: return `{"verdict": "rejected", "feedback": "Diff too large (${DIFF_LINES} lines) for reliable automated review. Please review manually or split the fix.", "confidence": "high", "score": 0}` immediately.
+- If `DIFF_LINES > 500` or `FILE_COUNT > 30`: note for `"low"` confidence override later, then proceed to generate the diff.
 
-Get the diff of changes made by the fixer:
+**Generate diff (after early-rejection check passes):**
 
     GIT_DIFF = output of: git diff HEAD
 
