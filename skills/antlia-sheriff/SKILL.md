@@ -125,9 +125,15 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 **Phase state:** The `phase` field in state.json tracks the PRIMARY phase. A new `overlapped_tf_active` boolean (default false) tracks whether test failures are being worked on in parallel with build breaks. This is set to true when overlapped test failure dispatch begins and false when the primary phase transitions to `"test_failure"` (at which point they merge).
 
+**Eager overlapped pre-batching:** When entering the `build_break` phase, immediately extract all test failures from `pull_result.json`. For each test failure, check if its test binary does NOT appear in any build break target (from `build_target_hint.target` of all build breaks). Pre-batch these safe test failures by `(test_binary, error_category)` and store in `overlapped_tf_queue` in state.json. During dispatch Step B, after dispatching build break agents, fill idle slots from `overlapped_tf_queue` starting from the first dispatch cycle — do not wait for idle slots to appear organically. This allows test failure investigation to begin 1-3 dispatch cycles earlier (saving 5-15 minutes in sessions with many test failures).
+
 **Platform filtering:** Before grouping, exclude issues where `platform_match` is `false` in `pull_result.json` — these are failures on other platforms (e.g., Android errors on a Windows build machine) that cannot be reproduced locally. Print: `ℹ Skipped ${COUNT} off-platform issues.`
 
-**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). **Group by the `.obj` filename itself** (e.g. `toolbar_view.obj`), NOT by directory path. Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option:
+**Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). **Group by the `.obj` filename itself** (e.g. `toolbar_view.obj`), NOT by directory path.
+
+**Auto-select (≤4 groups):** If the total number of pending obj groups is ≤ 4, auto-select ALL groups without prompting the user. Print `▶ Auto-selected all ${COUNT} obj groups (≤4 groups, no selection needed).` This eliminates 10-60s of user wait time per round. Only show `AskUserQuestion` when > 4 groups exist — the user must prioritize which to fix first.
+
+**Manual selection (>4 groups):** Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option:
 - **label:** exact `.obj` filename + error count, e.g. `"toolbar_view.obj (43 errors)"`
 - **description:** the actual error type — strip file paths, limit to 100 chars. Pad with leading spaces to align with the label text above (e.g. `"       error C2664: type conversion failed"`)
 
@@ -141,7 +147,9 @@ Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
 1. First group by test binary (from `build_target_hint.target`).
 2. Within each binary, sub-group by **test suite** (split test name on `"."`, take first part).
 
-Show top 4 via `AskUserQuestion` (multiSelect). Each option:
+**Auto-select (≤4 groups):** If the total number of pending test failure groups is ≤ 4, auto-select ALL groups without prompting. Print `▶ Auto-selected all ${COUNT} test groups (≤4 groups, no selection needed).` Only show `AskUserQuestion` when > 4 groups exist.
+
+**Manual selection (>4 groups):** Show top 4 via `AskUserQuestion` (multiSelect). Each option:
 
 Format per group:
 - If binary has only 1 suite: label = `"browser_tests (5 failures)"`, description = suite + error type

@@ -25,7 +25,7 @@ gn_check → build_break → test_failure → done
 **Trigger:** All build break issues are in terminal state (`fixed`, `not_repro`, `blocked`, `skipped`, `skip-already-assigned`, `api-error`, `disabled_test`), **OR** stuck detection triggered (build break count unchanged for `stableCyclesBeforePivot` consecutive re-pull cycles — see `sheriff-dispatch-cycle.md` Step D).
 
 **Actions:**
-1. If `overlapped_tf_active` was true: reuse test_failures data from `pull_result.json` unconditionally (already validated during overlapped dispatch — skip re-pull to save 500-1500ms). Otherwise, check `fetched_at` in `pull_result.json` — reuse test_failures data if younger than `polling.pullResultFreshnessMinutes` from config, else re-spawn Puller.
+1. If `overlapped_tf_active` was true: reuse test_failures data from `pull_result.json` unconditionally (already validated during overlapped dispatch — skip re-pull to save 500-1500ms). Otherwise, check `fetched_at` in `pull_result.json` — reuse test_failures data if younger than `polling.pullResultFreshnessMinutes` from config (default 10 min), else re-spawn Puller. **Always prefer reuse** — re-pulling at phase transition is only needed when data is stale, not as a default action.
 2. Set `phase: "test_failure"` in state.json.
 3. If `overlapped_tf_active` was true: merge overlapped test failure progress into the main phase. Already-investigated or in-progress test failures retain their state. Set `overlapped_tf_active: false`. Print: `✔ Build breaks done. Merging ${N} overlapped test failures into main phase...`
 4. Print: `✔ Build breaks done. Switching to test failures...` (or `⚠ Build breaks stuck — pivoting to test failures...` if triggered by stuck detection).

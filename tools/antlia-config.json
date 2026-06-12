@@ -64,7 +64,7 @@
       "policy_test": ["policy", "PolicyTest", "PolicyMap"],
       "gn_dependency": ["Include not allowed", "not in any dependency", "dependency not allowed", "gn check"]
     },
-    "fastPathCategories": ["format_check", "source_scan"],
+    "fastPathCategories": ["format_check", "source_scan", "gn_dependency"],
     "testFailureFastPathPatterns": [
       { "pattern": "Formatting Checks", "action": "format_fix" },
       { "pattern": "PRESUBMIT", "action": "presubmit_fix" }
@@ -93,7 +93,7 @@
   },
 
   "fixer": {
-    "gnCheckBatchThreshold": 3,
+    "gnCheckBatchThreshold": 5,
     "maxParallelWorkers": 10,
     "maxParallelBuilders": 3,
     "maxParallelTesters": 3,
@@ -126,12 +126,12 @@
 
   "reviewBypass": {
     "categories": ["format_check", "source_scan"],
-    "lightCategories": ["missing_include", "undefined_reference", "redefinition", "incomplete_type", "ambiguous", "static_assert"],
+    "lightCategories": ["missing_include", "undefined_reference", "redefinition", "incomplete_type", "ambiguous", "static_assert", "gn_dependency", "link_error"],
     "lightMaxFiles": 3,
     "lightMaxDiffLines": 30,
-    "autoMaxFiles": 1,
-    "autoMaxDiffLines": 10,
-    "description": "Skip independent Reviewer for trivial/low-risk fixes. 'categories' skip unconditionally; 'lightCategories' skip when diff is small enough."
+    "autoMaxFiles": 2,
+    "autoMaxDiffLines": 20,
+    "description": "Skip independent Reviewer for trivial/low-risk fixes. 'categories' skip unconditionally; 'lightCategories' (incl. gn_dependency, link_error) skip when diff is small enough. Auto-commit threshold raised to 2 files / 20 lines for simple mechanical fixes."
   },
 
   "reviewDimensions": {
@@ -152,7 +152,7 @@
       "all_in_progress": 45,
       "description": "Adaptive polling intervals in minutes based on state"
     },
-    "pullResultFreshnessMinutes": 15,
+    "pullResultFreshnessMinutes": 10,
     "fastCycleThresholdMinutes": 2,
     "circuitBreaker": {
       "maxConsecutiveFailures": 5,
