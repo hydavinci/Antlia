@@ -34,9 +34,11 @@ Parse the JSON result:
 
 ## Step 2: Build Verification
 
+**Build-verified fast path:** If `notes/${ISSUE_SLUG}.json` contains `"build_verified": true` (set by Builder/Tester after successful autoninja), skip the full build verification and only run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` dry-run to confirm build graph integrity. This avoids redundant 2-15 minute rebuilds since the Builder already verified the fix compiles. If dry-run detects work is needed (e.g. concurrent changes invalidated the build), fall through to the full autoninja path below.
+
 **Culprit staleness check (mandatory when investigation exists):** If investigation file exists and contains `culprit_commits`, batch-check all culprits in one git call: `printf '%s\n' "${CULPRIT_HASHES[@]}" | git cat-file --batch-check 2>/dev/null`. If ALL culprits return "missing", print `⚠ Culprit commits were reverted — issue may have auto-resolved. Re-investigating...` and re-queue for investigation instead of committing.
 
-**Build verification with dry-run optimization:** First run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run). If exit code is 0 AND output contains `no work to do`, the build is already verified — skip the full build and proceed to Step 3. If exit code is non-zero (bad build graph), treat as build failure — rollback and re-queue. Otherwise (exit code 0 but work is needed), run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` for full verification.
+**Build verification with dry-run optimization:** First run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run). If exit code is 0 AND output contains `no work to do`, the build is already verified — skip the full build and proceed to Step 3. If exit code is non-zero (bad build graph), treat as build failure — rollback and re-queue. Otherwise (exit code 0 but work is needed AND `build_verified` is NOT true in notes), run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` for full verification.
 
 Fail → **rollback** changes with `git checkout -- <files_changed>`, re-queue issue, **stop**.
 

@@ -4,6 +4,13 @@
 const https = require("https");
 const { loadConfig } = require("./config");
 
+// Reuse TCP connections across requests (saves 150-300ms TLS handshake per request)
+const keepAliveAgent = new https.Agent({
+  keepAlive: true,
+  maxSockets: 10,
+  maxFreeSockets: 5,
+});
+
 function httpsRequest(url, method, headers) {
   return new Promise((resolve, reject) => {
     const parsedUrl = new URL(url);
@@ -12,6 +19,7 @@ function httpsRequest(url, method, headers) {
       path: parsedUrl.pathname + parsedUrl.search,
       method,
       headers,
+      agent: keepAliveAgent,
     };
     const req = https.request(opts, (res) => {
       let data = "";

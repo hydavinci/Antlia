@@ -15,9 +15,12 @@
 const { McpServer } = require("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
 const { z } = require("zod");
-const { execSync } = require("child_process");
+const { exec, execSync } = require("child_process");
+const { promisify } = require("util");
 const fs = require("fs");
 const path = require("path");
+
+const execAsync = promisify(exec);
 
 const {
   PLUGIN_ROOT,
@@ -263,37 +266,35 @@ server.tool(
       const adoApiVer = config.api.endpoints.ado.apiVersion;
       const repoName = config.api.git.repoName;
 
-      let adoToken, pumpToken, userAlias;
-
-      try {
-        adoToken = execSync(
+      // Fetch ADO token, PumpUI token, and user alias in parallel (saves 2-4s)
+      const [adoResult, pumpResult, aliasResult] = await Promise.allSettled([
+        execAsync(
           `az account get-access-token --resource ${adoResource} --query accessToken -o tsv`,
           { encoding: "utf8", timeout: 30000 }
-        ).trim();
-      } catch (e) {
-        return err("ADO token fetch failed. Please run `az login` and try again.");
-      }
-      if (!adoToken) return err("ADO token fetch returned empty. Please run `az login`.");
-
-      try {
-        pumpToken = execSync(
+        ),
+        execAsync(
           `az account get-access-token --resource ${pumpResource} --query accessToken -o tsv`,
           { encoding: "utf8", timeout: 30000 }
-        ).trim();
-      } catch (e) {
-        return err("PumpUI token fetch failed. Please run `az login` and try again.");
-      }
-      if (!pumpToken) return err("PumpUI token fetch returned empty. Please run `az login`.");
-
-      try {
-        const fullEmail = execSync(
+        ),
+        execAsync(
           'az account show --query "user.name" -o tsv',
           { encoding: "utf8", timeout: 15000 }
-        ).trim();
-        userAlias = fullEmail.split("@")[0] || "";
-      } catch {
-        userAlias = "";
+        ),
+      ]);
+
+      if (adoResult.status === "rejected" || !adoResult.value?.stdout?.trim()) {
+        return err("ADO token fetch failed. Please run `az login` and try again.");
       }
+      const adoToken = adoResult.value.stdout.trim();
+
+      if (pumpResult.status === "rejected" || !pumpResult.value?.stdout?.trim()) {
+        return err("PumpUI token fetch failed. Please run `az login` and try again.");
+      }
+      const pumpToken = pumpResult.value.stdout.trim();
+
+      const userAlias = aliasResult.status === "fulfilled"
+        ? (aliasResult.value.stdout.trim().split("@")[0] || "")
+        : "";
 
       let branch, prTitle, prAuthor;
       try {
@@ -345,25 +346,27 @@ server.tool(
       const adoResource = config.authentication.aad.resourceIds.ado;
       const pumpResource = config.authentication.aad.resourceIds.pumpui;
 
-      let adoToken, pumpToken;
-
-      try {
-        adoToken = execSync(
+      // Fetch both tokens in parallel (saves 0.8-2s)
+      const [adoResult, pumpResult] = await Promise.allSettled([
+        execAsync(
           `az account get-access-token --resource ${adoResource} --query accessToken -o tsv`,
           { encoding: "utf8", timeout: 30000 }
-        ).trim();
-      } catch (e) {
-        return err("ADO token refresh failed: " + e.message);
-      }
-
-      try {
-        pumpToken = execSync(
+        ),
+        execAsync(
           `az account get-access-token --resource ${pumpResource} --query accessToken -o tsv`,
           { encoding: "utf8", timeout: 30000 }
-        ).trim();
-      } catch (e) {
-        return err("PumpUI token refresh failed: " + e.message);
+        ),
+      ]);
+
+      if (adoResult.status === "rejected" || !adoResult.value?.stdout?.trim()) {
+        return err("ADO token refresh failed: " + (adoResult.reason?.message || "empty token"));
       }
+      const adoToken = adoResult.value.stdout.trim();
+
+      if (pumpResult.status === "rejected" || !pumpResult.value?.stdout?.trim()) {
+        return err("PumpUI token refresh failed: " + (pumpResult.reason?.message || "empty token"));
+      }
+      const pumpToken = pumpResult.value.stdout.trim();
 
       return ok({
         ado_token: adoToken,

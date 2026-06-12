@@ -19,9 +19,12 @@ Before returning, write `${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json` with fie
 | `reviewer_feedback` | array | Default `[]` |
 | `attempt` | int | `${ATTEMPT_NUMBER}` |
 | `gn_files_modified` | bool | True if any `.gn`/`.gni` files were changed |
+| `build_verified` | bool | True if autoninja succeeded after fix (allows commit staging to skip redundant build) |
 | `failure_mode` | string\|null | `"build_failure"`, `"build_still_failing"`, `"test_still_failing"`, `"unrelated_break"`, or `null` |
 
 If investigation findings were present, set `"reproduced": true` and copy `"error_output"` from investigation.
+
+**Build verification signal:** When returning `"fixed"`, set `"build_verified": true` if autoninja completed successfully after applying the fix. This allows commit staging to skip redundant full build verification (saves 2-15 minutes per fix) and only run `ninja -n` dry-run to confirm build graph integrity.
 
 **Validate after writing:** Run `validate_antlia_json "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json" "notes"` per common-init. If validation fails, return `{"status": "failed", "reason": "schema_validation_failed"}`.
 
