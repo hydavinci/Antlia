@@ -36,6 +36,34 @@ const { safeReadItems, ok, err } = require("./lib/helpers");
 const server = new McpServer({ name: "antlia-tools", version: "1.0.0" });
 
 // ---------------------------------------------------------------------------
+// In-memory ADO definition cache (persisted to disk, loaded once at startup)
+// Avoids 300-800ms disk I/O per antlia_poll call on cache-hot sessions.
+// ---------------------------------------------------------------------------
+let adoDefCache = {};
+let adoDefCachePath = null;
+
+function loadAdoDefCache() {
+  try {
+    const repoRoot = resolveRepoRoot();
+    if (repoRoot) {
+      adoDefCachePath = path.join(repoRoot, ".antlia", "cache", "ado_definitions.json");
+      fs.mkdirSync(path.dirname(adoDefCachePath), { recursive: true });
+      adoDefCache = JSON.parse(fs.readFileSync(adoDefCachePath, "utf8"));
+    }
+  } catch { /* no cache yet — start empty */ }
+}
+
+function persistAdoDefCache() {
+  if (!adoDefCachePath) return;
+  try { fs.writeFileSync(adoDefCachePath, JSON.stringify(adoDefCache)); } catch (e) {
+    console.error(`[antlia] cache write failed: ${e.message}`);
+  }
+}
+
+// Load cache once at startup
+loadAdoDefCache();
+
+// ---------------------------------------------------------------------------
 // Tool: antlia_poll
 // ---------------------------------------------------------------------------
 
@@ -108,13 +136,7 @@ server.tool(
       for (const item of tfItems) { if (item.buildId && /^\d+$/.test(String(item.buildId))) buildIdSet.add(String(item.buildId)); }
       const uniqueBuildIds = [...buildIdSet];
 
-      const adoDefCachePath = path.join(antliaDir, "cache", "ado_definitions.json");
-      let adoDefCache = {};
-      try {
-        fs.mkdirSync(path.join(antliaDir, "cache"), { recursive: true });
-        adoDefCache = JSON.parse(fs.readFileSync(adoDefCachePath, "utf8"));
-      } catch { /* no cache yet */ }
-
+      // Use in-memory ADO definition cache (loaded at startup, avoids per-poll disk I/O)
       const uncachedIds = uniqueBuildIds.filter(bid => !adoDefCache[bid]);
       const buildIdToDef = Object.fromEntries(
         uniqueBuildIds.filter(bid => adoDefCache[bid]).map(bid => [bid, adoDefCache[bid]])
@@ -135,8 +157,8 @@ server.tool(
               adoDefCache[bid] = defId;
             }
           }
-          // Persist cache
-          try { fs.writeFileSync(adoDefCachePath, JSON.stringify(adoDefCache)); } catch (e) { console.error(`[antlia] cache write failed: ${e.message}`); }
+          // Persist to disk only when new entries were added
+          persistAdoDefCache();
         } catch (e) {
           return err(`ADO builds batch API failed: ${e.message}`);
         }

@@ -26,7 +26,27 @@ If investigation findings were present, set `"reproduced": true` and copy `"erro
 
 **Build verification signal:** When returning `"fixed"`, set `"build_verified": true` if autoninja completed successfully after applying the fix. This allows commit staging to skip redundant full build verification (saves 2-15 minutes per fix) and only run `ninja -n` dry-run to confirm build graph integrity.
 
-**Validate after writing:** Run `validate_antlia_json "${REPO_ROOT}/.antlia/notes/${ISSUE_SLUG}.json" "notes"` per common-init. If validation fails, return `{"status": "failed", "reason": "schema_validation_failed"}`.
+**Validate after writing (lightweight bash check):** Instead of spawning vpython3 for schema validation (400-700ms cold start), use a lightweight bash JSON structure check:
+
+```bash
+validate_notes_lightweight() {
+  local file="$1"
+  # Quick checks: file exists, is valid JSON, has required fields
+  if [ ! -f "$file" ]; then echo "MISSING"; return 1; fi
+  if ! vpython3 -c "import json,sys; json.load(open(sys.argv[1]))" "$file" 2>/dev/null; then
+    echo "INVALID_JSON"; return 1
+  fi
+  # Check required fields exist (bash grep — no schema validation overhead)
+  for field in issue_key issue_slug issue_type fix_summary files_changed; do
+    if ! grep -q "\"${field}\"" "$file"; then
+      echo "MISSING_FIELD:${field}"; return 1
+    fi
+  done
+  echo "ok"; return 0
+}
+```
+
+Run `validate_notes_lightweight` for fast feedback. The authoritative schema validation (`validate_antlia_json_batch`) runs in Sheriff's Step A batch validation — one vpython3 call for all files, not one per fixer. If the lightweight check fails, return `{"status": "failed", "reason": "schema_validation_failed"}`.
 
 **When returning `"failed"`**, set `failure_mode` to help Sheriff decide retry strategy:
 - `"build_failure"` — fix broke compilation (autoninja failed after applying fix)
