@@ -10,6 +10,7 @@
     "issue_type": { "type": "string", "enum": ["build_break", "test_failure"] },
     "reproduced": { "type": "boolean" },
     "build_target": { "type": "string" },
+    "build_timestamp": { "type": "integer", "minimum": 0, "description": "Unix epoch (seconds) when the reproduction build completed. Used by Builder/Tester to skip redundant rebuilds when the binary is still fresh." },
     "test_name": { "type": "string", "description": "Fully qualified test name for test failures (e.g. SuiteName.TestCase)" },
     "error_output": { "type": "string", "maxLength": 15000 },
     "root_cause_summary": { "type": "string", "maxLength": 5000 },

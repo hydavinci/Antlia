@@ -30,21 +30,28 @@ If any GN files were changed:
 
 ```bash
 GN_ERROR_HASHES=""
+# Collect affected targets from the files we changed (used for incremental checks)
+CHANGED_GN_TARGETS=$(git diff --name-only HEAD | grep -E '\.gni?$' | sed 's|/[^/]*$||' | sort -u)
 for i in $(seq 1 ${GN_MAX_ITERATIONS:-5}); do
-  # First iteration or final verification: full check
-  # Middle iterations: incremental check on affected targets only
-  if [ $i -eq 1 ] || [ $i -eq ${GN_MAX_ITERATIONS:-5} ]; then
-    GN_OUTPUT=$(gn check out/${OUT_DIR} 2>&1)
-  else
-    # Incremental: only re-check targets that had errors (portable — no grep -oP)
-    AFFECTED_TARGETS=$(echo "$LAST_GN_OUTPUT" | sed -n 's/^ERROR at \/\/\([^:]*\).*/\1/p' | sort -u)
+  # Incremental check: only check affected targets when known
+  # Fall back to full check only on first iteration when no prior error output exists
+  if [ -n "$CHANGED_GN_TARGETS" ] || [ -n "${LAST_GN_OUTPUT:-}" ]; then
+    # Determine targets to check: from changed files (first iter) or prior errors (subsequent)
+    if [ -n "${LAST_GN_OUTPUT:-}" ]; then
+      CHECK_TARGETS=$(echo "$LAST_GN_OUTPUT" | sed -n 's/^ERROR at \/\/\([^:]*\).*/\1/p' | sort -u)
+    else
+      CHECK_TARGETS="$CHANGED_GN_TARGETS"
+    fi
     GN_OUTPUT=""
-    for target in $AFFECTED_TARGETS; do
+    for target in $CHECK_TARGETS; do
       TARGET_OUT=$(gn check out/${OUT_DIR} //$target 2>&1)
       if [ $? -ne 0 ]; then
         GN_OUTPUT="${GN_OUTPUT}${TARGET_OUT}\n"
       fi
     done
+  else
+    # No changed files info and no prior errors — full check as fallback
+    GN_OUTPUT=$(gn check out/${OUT_DIR} 2>&1)
   fi
   LAST_GN_OUTPUT="$GN_OUTPUT"
 

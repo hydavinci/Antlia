@@ -30,7 +30,7 @@ Only load if needed:
 
 ## Step 2: Reproduce
 
-**If investigation findings are available** AND reproduced == true, skip reproduction — proceed to Step 3 (Fix). Use **build-once optimization** per `${PLUGIN_TOOLS}/fixer-workflow.md` § Build-Once Optimization.
+**If investigation findings are available** AND reproduced == true, skip reproduction — proceed to Step 3 (Fix). Use **build-once optimization** per `${PLUGIN_TOOLS}/fixer-workflow.md` § Build-Once Optimization. **Build timestamp optimization:** If investigation contains `build_timestamp`, compare it against the binary's mtime (`stat ${STAT_MTIME_FLAG} out/${OUT_DIR}/${BUILD_TARGET}`). If the binary is newer than `build_timestamp`, the build is already up-to-date — skip `ninja -n` dry-run entirely (saves 2-5s). If the binary is older or missing, fall through to the normal `ninja -n` check.
 
 **If the INVESTIGATION_BLOCK is empty**, reproduce the issue yourself:
 

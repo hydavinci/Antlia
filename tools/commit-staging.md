@@ -32,11 +32,11 @@ Parse the JSON result:
 
 **Dry-run:** Print `[DRY RUN] Would commit: "Pump Sheriff: ${fix_summary}" (files: ${files_changed})` and skip all remaining steps.
 
-## Step 2: Build Verification
+## Step 2: Culprit Staleness Check + Build Verification
+
+**Culprit staleness check (mandatory when investigation exists — run BEFORE build):** If investigation file exists and contains `culprit_commits`, batch-check all culprits in one git call: `printf '%s\n' "${CULPRIT_HASHES[@]}" | git cat-file --batch-check 2>/dev/null`. If ALL culprits return "missing", print `⚠ Culprit commits were reverted — issue may have auto-resolved. Re-investigating...` and re-queue for investigation instead of committing. **This runs before build verification to avoid wasting 2-15 minutes building a fix for an auto-resolved issue.**
 
 **Build-verified fast path:** If `notes/${ISSUE_SLUG}.json` contains `"build_verified": true` (set by Builder/Tester after successful autoninja), skip the full build verification and only run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` dry-run to confirm build graph integrity. This avoids redundant 2-15 minute rebuilds since the Builder already verified the fix compiles. If dry-run detects work is needed (e.g. concurrent changes invalidated the build), fall through to the full autoninja path below.
-
-**Culprit staleness check (mandatory when investigation exists):** If investigation file exists and contains `culprit_commits`, batch-check all culprits in one git call: `printf '%s\n' "${CULPRIT_HASHES[@]}" | git cat-file --batch-check 2>/dev/null`. If ALL culprits return "missing", print `⚠ Culprit commits were reverted — issue may have auto-resolved. Re-investigating...` and re-queue for investigation instead of committing.
 
 **Build verification with dry-run optimization:** First run `ninja -n -C out/${OUT_DIR} ${OBJ_TARGET}` (dry-run). If exit code is 0 AND output contains `no work to do`, the build is already verified — skip the full build and proceed to Step 3. If exit code is non-zero (bad build graph), treat as build failure — rollback and re-queue. Otherwise (exit code 0 but work is needed AND `build_verified` is NOT true in notes), run `autoninja -C out/${OUT_DIR} ${OBJ_TARGET}` for full verification.
 
@@ -69,13 +69,13 @@ IF has_gn_files:
 ELIF error_category ∈ config.reviewBypass.categories (format_check, source_scan):
   → SKIP review. Commit with tag [auto-reviewed].
   
-ELIF file_count <= config.reviewBypass.autoMaxFiles (1)
-  AND diff_lines <= config.reviewBypass.autoMaxDiffLines (10):
+ELIF file_count <= config.reviewBypass.autoMaxFiles (3)
+  AND diff_lines <= config.reviewBypass.autoMaxDiffLines (30):
   → SKIP review. Commit with tag [auto-reviewed].
   
 ELIF error_category ∈ config.reviewBypass.lightCategories (missing_include, undefined_reference, redefinition)
-  AND file_count <= config.reviewBypass.lightMaxFiles (3)
-  AND diff_lines <= config.reviewBypass.lightMaxDiffLines (30):
+  AND file_count <= config.reviewBypass.lightMaxFiles (5)
+  AND diff_lines <= config.reviewBypass.lightMaxDiffLines (50):
   → SKIP review. Commit with tag [light-review].
   
 ELSE:

@@ -201,6 +201,7 @@ Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`. Truncate `error_o
 | `issue_key`, `issue_slug`, `issue_type`, `branch` | Identity |
 | `reproduced` | `true` |
 | `build_target`, `error_output` (truncated) | Build context |
+| `build_timestamp` | Unix epoch (seconds) when the reproduction build completed: `$(date +%s)`. Used by Builder/Tester to skip redundant rebuilds when the binary is still fresh. |
 | `culprit_commits` | Array of {hash, author, message, relevance} |
 | `affected_files`, `root_cause_summary`, `suggested_fix_direction` | Analysis |
 | `affected_code_snippets` | Up to 5 snippets: {file, line_range, content (≤50 lines), annotation}. **≥1 required for build breaks.** Focus: call sites, upstream API changes, Edge-specific code. |
