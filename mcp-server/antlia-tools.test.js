@@ -14,6 +14,8 @@ const {
   getConfigValue,
   loadConfig,
   safeReadItems,
+  buildUrl,
+  buildRelativePath,
 } = require("./antlia-tools.js");
 
 // ---------------------------------------------------------------------------
@@ -120,6 +122,31 @@ describe("getConfigValue", () => {
     const api = getConfigValue("api");
     assert.ok(api, "api section should exist");
     assert.ok(api.endpoints, "api.endpoints should exist");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// URL helpers
+// ---------------------------------------------------------------------------
+
+describe("URL helpers", () => {
+  it("preserves path components from the base URL", () => {
+    const url = buildUrl("https://dev.azure.com/microsoft/Edge", "/_apis/build/builds", {
+      buildIds: "1,2",
+      "api-version": "7.1",
+    });
+    assert.equal(
+      url,
+      "https://dev.azure.com/microsoft/Edge/_apis/build/builds?buildIds=1%2C2&api-version=7.1"
+    );
+  });
+
+  it("encodes relative query parameters", () => {
+    const path = buildRelativePath("api/editable/set", {
+      key: "target;foo.obj",
+      value: "user alias",
+    });
+    assert.equal(path, "api/editable/set?key=target%3Bfoo.obj&value=user+alias");
   });
 });
 

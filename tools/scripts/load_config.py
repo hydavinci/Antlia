@@ -70,6 +70,11 @@ PROFILES['sheriff'] = PROFILES['puller'] + [
 ]
 
 
+def shell_quote(value: Any) -> str:
+    """Return a single-quoted shell literal for a config value."""
+    return "'" + str(value).replace("'", "'\\''") + "'"
+
+
 def resolve(config: Dict[str, Any], path: List[str]) -> Optional[Any]:
     """Walk a nested dict using a list of keys, returning the value or None."""
     node = config
@@ -108,13 +113,11 @@ def main() -> None:
                 print(f'echo "ERROR: Config value {var_name} contains control characters"',
                       file=sys.stdout)
                 sys.exit(1)
-            # Shell-safe: quote the value
-            safe_value = str_value.replace("'", "'\\''")
-            print(f"{var_name}='{safe_value}'")
+            print(f"{var_name}={shell_quote(str_value)}")
 
     # Always export OUT_DIR default
     out_dir = resolve(config, ['defaults', 'outDir']) or 'Release'
-    print(f"CONFIG_OUT_DIR='{out_dir}'")
+    print(f"CONFIG_OUT_DIR={shell_quote(out_dir)}")
 
     # Optional: run cache cleanup in-process to avoid separate vpython3 invocation
     if args.cleanup and args.repo_root:

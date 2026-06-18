@@ -71,16 +71,16 @@ def validate_file_path(
     if os.path.islink(full_path):
         return False, f'path_violation: {file_path} is a symlink'
 
-    # Extension whitelist
-    _, ext = os.path.splitext(file_path)
-    if ext and allowed_ext and ext not in allowed_ext:
-        return False, f'disallowed_file_type: {ext}'
-
     # Blocked patterns
     basename = os.path.basename(file_path)
     for pattern in blocked_patterns:
         if pattern in basename:
             return False, f'blocked_pattern: {pattern} in {file_path}'
+
+    # Extension whitelist
+    _, ext = os.path.splitext(file_path)
+    if ext and allowed_ext and ext not in allowed_ext:
+        return False, f'disallowed_file_type: {ext}'
 
     return True, ''
 

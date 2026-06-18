@@ -34,6 +34,31 @@ const { httpsGet, pumpGet, pumpPost } = require("./lib/http");
 const { safeReadItems, ok, err } = require("./lib/helpers");
 
 const server = new McpServer({ name: "antlia-tools", version: "1.0.0" });
+const PrIdSchema = z.string().regex(/^\d+$/, "PR ID must be numeric");
+
+function buildUrl(baseUrl, pathname, params = {}) {
+  const url = new URL(baseUrl);
+  const basePath = url.pathname.replace(/\/$/, "");
+  const nextPath = String(pathname).replace(/^\/+/, "");
+  url.pathname = `${basePath}/${nextPath}`;
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null) {
+      url.searchParams.set(key, String(value));
+    }
+  }
+  return url.toString();
+}
+
+function buildRelativePath(pathname, params = {}) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null) {
+      search.set(key, String(value));
+    }
+  }
+  const query = search.toString();
+  return query ? `${pathname}?${query}` : pathname;
+}
 
 // ---------------------------------------------------------------------------
 // In-memory ADO definition cache (persisted to disk, loaded once at startup)
@@ -74,7 +99,7 @@ server.tool(
     "Writes full result to .antlia/pull_result.json for subagent use; " +
     "returns a slim result (no raw items) to the LLM.",
   {
-    pr_id: z.string().describe("PR ID"),
+    pr_id: PrIdSchema.describe("PR ID"),
     ado_token: z.string().describe("ADO Bearer token"),
     pump_token: z.string().optional().describe("PumpUI Bearer token (omit to skip assignment check)"),
     user_alias: z.string().optional().describe("Current user alias (for self-assigned classification)"),
@@ -102,16 +127,33 @@ server.tool(
         "x-sheriffui-enable-min-confidence-inspect": "Enabled",
       };
 
-      const [bbData, tfData] = await Promise.all([
+      const [bbResult, tfResult] = await Promise.allSettled([
         httpsGet(
-          `${pumpBase}/api/issues/active-build-break-items?pullRequestId=${pr_id}`,
+          buildUrl(pumpBase, "/api/issues/active-build-break-items", { pullRequestId: pr_id }),
           headers
-        ).catch(() => null),
+        ),
         httpsGet(
-          `${pumpBase}/api/issues/active-test-failure-items?pullRequestId=${pr_id}`,
+          buildUrl(pumpBase, "/api/issues/active-test-failure-items", { pullRequestId: pr_id }),
           headers
-        ).catch(() => null),
+        ),
       ]);
+
+      const fetchErrors = {};
+      const bbData = bbResult.status === "fulfilled" ? bbResult.value : null;
+      const tfData = tfResult.status === "fulfilled" ? tfResult.value : null;
+      if (bbResult.status === "rejected") {
+        fetchErrors.build_breaks = bbResult.reason?.message || String(bbResult.reason);
+      }
+      if (tfResult.status === "rejected") {
+        fetchErrors.test_failures = tfResult.reason?.message || String(tfResult.reason);
+      }
+      if (!bbData && !tfData) {
+        return err(
+          "PumpUI poll failed: " +
+            `build breaks: ${fetchErrors.build_breaks || "unknown"}; ` +
+            `test failures: ${fetchErrors.test_failures || "unknown"}`
+        );
+      }
 
       // Write raw items to disk for vpython3 classify_pull_result.py compatibility
       if (bbData) fs.writeFileSync(bbPath, JSON.stringify(bbData, null, 2));
@@ -146,7 +188,10 @@ server.tool(
         const idsParam = uncachedIds.join(",");
         try {
           const batchData = await httpsGet(
-            `${adoBase}/_apis/build/builds?buildIds=${idsParam}&api-version=${adoApiVer}`,
+            buildUrl(adoBase, "/_apis/build/builds", {
+              buildIds: idsParam,
+              "api-version": adoApiVer,
+            }),
             { Authorization: `Bearer ${ado_token}` }
           );
           for (const build of batchData.value || []) {
@@ -171,7 +216,11 @@ server.tool(
       if (pump_token) {
         try {
           const allAssignments = await pumpGet(
-            `api/editable/assignment?issueTypes=build_break,test_failure&pullRequestId=${pr_id}`, pump_token
+            buildRelativePath("api/editable/assignment", {
+              issueTypes: "build_break,test_failure",
+              pullRequestId: pr_id,
+            }),
+            pump_token
           ).catch(() => []);
           if (Array.isArray(allAssignments)) {
             for (const entry of allAssignments) {
@@ -247,6 +296,7 @@ server.tool(
       // Write full result to disk
       const fullResult = {
         platform: currentPlatform,
+        fetch_errors: fetchErrors,
         build_breaks: bbItems.map(classifyItemFull),
         test_failures: tfItems.map(classifyItemFull),
       };
@@ -261,6 +311,7 @@ server.tool(
         build_breaks: bbItems.map(classifyItem),
         test_failures: tfItems.map(classifyItem),
         unassigned_queue: unassignedQueue,
+        fetch_errors: fetchErrors,
       });
     } catch (e) {
       return err(e.message);
@@ -277,7 +328,7 @@ server.tool(
   "Fetch AAD tokens (ADO + PumpUI), resolve user alias, and resolve the PR " +
     "branch from Azure DevOps. Returns all values needed to start an Antlia session.",
   {
-    pr_id: z.string().describe("PR ID"),
+    pr_id: PrIdSchema.describe("PR ID"),
   },
   async ({ pr_id }) => {
     try {
@@ -321,7 +372,11 @@ server.tool(
       let branch, prTitle, prAuthor;
       try {
         const prData = await httpsGet(
-          `${adoBase}/_apis/git/repositories/${repoName}/pullRequests/${pr_id}?api-version=${adoApiVer}`,
+          buildUrl(
+            adoBase,
+            `/_apis/git/repositories/${encodeURIComponent(repoName)}/pullRequests/${pr_id}`,
+            { "api-version": adoApiVer }
+          ),
           { Authorization: `Bearer ${adoToken}` }
         );
         const sourceRefName = prData.sourceRefName || "";
@@ -410,7 +465,7 @@ server.tool(
   "Check if a PumpUI issue is already assigned. If unassigned, self-assign it. " +
     "Returns the assignment status.",
   {
-    pr_id: z.string().describe("PR ID"),
+    pr_id: PrIdSchema.describe("PR ID"),
     issue_key: z.string().describe("Issue uniqueLookup key"),
     issue_type: z.enum(["build_break", "test_failure"]).describe("Issue type"),
     user_alias: z.string().describe("Current user alias for self-assignment"),
@@ -421,7 +476,10 @@ server.tool(
       let data;
       try {
         data = await pumpGet(
-          `api/editable/assignment?issueTypes=${issue_type}&pullRequestId=${pr_id}`,
+          buildRelativePath("api/editable/assignment", {
+            issueTypes: issue_type,
+            pullRequestId: pr_id,
+          }),
           pump_token
         );
       } catch (e) {
@@ -467,8 +525,13 @@ server.tool(
       // Self-assign
       try {
         await pumpPost(
-          `api/editable/set?type=assignment&issueType=${issue_type}&pullRequestId=${pr_id}` +
-            `&key=${encodeURIComponent(issue_key)}&value=${encodeURIComponent(user_alias)}`,
+          buildRelativePath("api/editable/set", {
+            type: "assignment",
+            issueType: issue_type,
+            pullRequestId: pr_id,
+            key: issue_key,
+            value: user_alias,
+          }),
           pump_token
         );
       } catch (e) {
@@ -493,7 +556,7 @@ server.tool(
   "antlia_check_test_disabled",
   "Check if a test failure issue has already been disabled for a PR in PumpUI.",
   {
-    pr_id: z.string().describe("PR ID"),
+    pr_id: PrIdSchema.describe("PR ID"),
     issue_key: z.string().describe("Issue uniqueLookup key"),
     pump_token: z.string().describe("PumpUI Bearer token"),
   },
@@ -502,7 +565,7 @@ server.tool(
       let data;
       try {
         data = await pumpGet(
-          `api/editable/disableTestStatus?pullRequestId=${pr_id}`,
+          buildRelativePath("api/editable/disableTestStatus", { pullRequestId: pr_id }),
           pump_token
         );
       } catch (e) {
@@ -534,10 +597,12 @@ async function main() {
   await server.connect(transport);
 }
 
-main().catch((e) => {
-  process.stderr.write(`Antlia MCP server error: ${e.message}\n`);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((e) => {
+    process.stderr.write(`Antlia MCP server error: ${e.message}\n`);
+    process.exit(1);
+  });
+}
 
 // Export for testing (via lib modules)
 if (typeof module !== "undefined") {
@@ -547,5 +612,7 @@ if (typeof module !== "undefined") {
     getConfigValue,
     loadConfig,
     safeReadItems,
+    buildUrl,
+    buildRelativePath,
   };
 }

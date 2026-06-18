@@ -61,6 +61,13 @@ def extract_target_hint(item: Dict[str, Any], error_categories: Dict[str, List[s
     error_category = 'unknown'
     error_src = (desc or '').lower()
 
+    if sorted_patterns is None:
+        sorted_patterns = []
+        for category, patterns in error_categories.items():
+            for pattern in patterns:
+                sorted_patterns.append((category, pattern.lower(), len(pattern)))
+        sorted_patterns.sort(key=lambda x: x[2], reverse=True)
+
     # Use pre-sorted patterns (longest first) for early exit
     if sorted_patterns and error_src:
         for category, pattern, plen in sorted_patterns:
