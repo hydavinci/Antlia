@@ -10,8 +10,11 @@ set -euo pipefail
 
 [[ "${ANTLIA_HOOKS:-}" == "1" ]] || exit 0
 
-# Resolve log directory: prefer .antlia/ in repo root, fallback to home
-REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
+# Resolve log directory: prefer REPO_ROOT, then git root, fallback to home
+REPO_ROOT="${REPO_ROOT:-}"
+if [ -z "$REPO_ROOT" ]; then
+  REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || echo "")
+fi
 if [ -n "$REPO_ROOT" ]; then
   LOG_DIR="${REPO_ROOT}/.antlia"
 else
