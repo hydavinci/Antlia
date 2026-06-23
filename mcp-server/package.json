@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "node antlia-tools.js",
-    "test": "node --test antlia-tools.test.js lib/token-cache.test.js lib/events.test.js"
+    "test": "node --test antlia-tools.test.js lib/token-cache.test.js lib/events.test.js lib/http.test.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0"

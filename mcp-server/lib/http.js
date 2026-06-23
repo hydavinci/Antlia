@@ -14,6 +14,28 @@ const keepAliveAgent = new https.Agent({
 const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 
+class HttpStatusError extends Error {
+  constructor(statusCode, body) {
+    super(`HTTP ${statusCode}: ${String(body).slice(0, 200)}`);
+    this.name = "HttpStatusError";
+    this.statusCode = statusCode;
+    this.body = body;
+  }
+}
+
+function isRetriableHttpError(error) {
+  const statusCode = error?.statusCode;
+  if (!statusCode) return true;
+  return statusCode === 408 || statusCode === 409 || statusCode === 425 ||
+    statusCode === 429 || statusCode >= 500;
+}
+
+function retryDelayMs(attemptIndex, retryConfig = {}) {
+  const initialDelay = (retryConfig.initialDelaySeconds || 1) * 1000;
+  const maxDelay = (retryConfig.maxDelaySeconds || 16) * 1000;
+  return Math.min(initialDelay * Math.pow(2, attemptIndex), maxDelay);
+}
+
 function httpsRequest(url, method, headers) {
   return new Promise((resolve, reject) => {
     const parsedUrl = new URL(url);
@@ -54,7 +76,7 @@ function httpsRequest(url, method, headers) {
             resolve(data);
           }
         } else {
-          reject(new Error(`HTTP ${res.statusCode}: ${data.slice(0, 200)}`));
+          reject(new HttpStatusError(res.statusCode, data));
         }
       });
     });
@@ -75,8 +97,6 @@ async function pumpRequest(urlPath, method, pumpToken) {
   const baseUrl = config.api.endpoints.pumpui.baseUrl;
   const retryConfig = config.retry?.assignmentCheck || {};
   const maxRetries = retryConfig.maxAttempts || 10;
-  const initialDelay = (retryConfig.initialDelaySeconds || 1) * 1000;
-  const maxDelay = (retryConfig.maxDelaySeconds || 16) * 1000;
   let lastErr;
   for (let i = 0; i < maxRetries; i++) {
     try {
@@ -86,7 +106,8 @@ async function pumpRequest(urlPath, method, pumpToken) {
       });
     } catch (e) {
       lastErr = e;
-      const delay = Math.min(initialDelay * Math.pow(2, i), maxDelay);
+      if (!isRetriableHttpError(e) || i === maxRetries - 1) break;
+      const delay = retryDelayMs(i, retryConfig);
       await new Promise((r) => setTimeout(r, delay + Math.random() * 200));
     }
   }
@@ -101,4 +122,13 @@ async function pumpPost(urlPath, pumpToken) {
   return pumpRequest(urlPath, "POST", pumpToken);
 }
 
-module.exports = { httpsRequest, httpsGet, pumpRequest, pumpGet, pumpPost };
+module.exports = {
+  HttpStatusError,
+  httpsRequest,
+  httpsGet,
+  isRetriableHttpError,
+  retryDelayMs,
+  pumpRequest,
+  pumpGet,
+  pumpPost,
+};

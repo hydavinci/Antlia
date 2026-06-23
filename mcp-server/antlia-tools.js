@@ -152,6 +152,28 @@ function buildUnassignedQueue(buildBreaks, testFailures) {
     }));
 }
 
+function summarizeClassifiedItems(items) {
+  const summary = {
+    total: 0,
+    platform_match: 0,
+    platform_mismatch: 0,
+    by_assignment_status: {},
+    by_pipeline_group: {},
+  };
+  for (const item of items || []) {
+    summary.total += 1;
+    if (item.platform_match) summary.platform_match += 1;
+    else summary.platform_mismatch += 1;
+    const assignment = item.assignment_status || "unknown";
+    const pipeline = item.pipeline_group || "Unknown";
+    summary.by_assignment_status[assignment] =
+      (summary.by_assignment_status[assignment] || 0) + 1;
+    summary.by_pipeline_group[pipeline] =
+      (summary.by_pipeline_group[pipeline] || 0) + 1;
+  }
+  return summary;
+}
+
 function recordToolDuration(repoRoot, tool, startMs, status, extra = {}) {
   recordEvent(repoRoot, {
     kind: "tool",
@@ -421,14 +443,21 @@ server.tool(
       };
       const buildBreaks = classifyPumpItems(bbItems, classifyOptions);
       const testFailures = classifyPumpItems(tfItems, classifyOptions);
+      const fullBuildBreaks = buildBreaks.map((item, index) => ({ ...item, raw: bbItems[index] }));
+      const fullTestFailures = testFailures.map((item, index) => ({ ...item, raw: tfItems[index] }));
       const unassignedQueue = buildUnassignedQueue(buildBreaks, testFailures);
+      const summary = {
+        build_breaks: summarizeClassifiedItems(buildBreaks),
+        test_failures: summarizeClassifiedItems(testFailures),
+      };
 
       // Write full result to disk
       const fullResult = {
         platform: currentPlatform,
         fetch_errors: fetchErrors,
-        build_breaks: classifyPumpItems(bbItems, { ...classifyOptions, includeRaw: true }),
-        test_failures: classifyPumpItems(tfItems, { ...classifyOptions, includeRaw: true }),
+        summary,
+        build_breaks: fullBuildBreaks,
+        test_failures: fullTestFailures,
       };
       fs.writeFileSync(
         path.join(antliaDir, "pull_result.json"),
@@ -441,6 +470,7 @@ server.tool(
         build_breaks: buildBreaks,
         test_failures: testFailures,
         unassigned_queue: unassignedQueue,
+        summary,
         fetch_errors: fetchErrors,
       });
   })
@@ -692,6 +722,7 @@ if (typeof module !== "undefined") {
     classifyPumpItem,
     classifyPumpItems,
     buildUnassignedQueue,
+    summarizeClassifiedItems,
     normalizeAdoDefCache,
     serializeAdoDefCache,
     loadIdentity,

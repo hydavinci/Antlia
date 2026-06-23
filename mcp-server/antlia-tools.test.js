@@ -21,6 +21,7 @@ const {
   getAssignment,
   classifyPumpItem,
   buildUnassignedQueue,
+  summarizeClassifiedItems,
   normalizeAdoDefCache,
   serializeAdoDefCache,
 } = require("./antlia-tools.js");
@@ -346,6 +347,41 @@ describe("poll classification helpers", () => {
       "build_break",
       "test_failure",
     ]);
+  });
+
+  it("summarizeClassifiedItems counts assignment, pipeline, and platform groups", () => {
+    assert.deepEqual(
+      summarizeClassifiedItems([
+        {
+          assignment_status: "unassigned",
+          pipeline_group: "Blocking",
+          platform_match: true,
+        },
+        {
+          assignment_status: "assigned-self",
+          pipeline_group: "Blocking",
+          platform_match: true,
+        },
+        {
+          assignment_status: "unassigned",
+          pipeline_group: "Unknown",
+          platform_match: false,
+        },
+      ]),
+      {
+        total: 3,
+        platform_match: 2,
+        platform_mismatch: 1,
+        by_assignment_status: {
+          unassigned: 2,
+          "assigned-self": 1,
+        },
+        by_pipeline_group: {
+          Blocking: 2,
+          Unknown: 1,
+        },
+      }
+    );
   });
 });
 
