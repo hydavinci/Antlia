@@ -27,6 +27,7 @@ const {
   loadConfig,
   getConfigValue,
   resolveRepoRoot,
+  resetRepoRootForTests,
   detectPlatform,
   classifyPlatform,
 } = require("./lib/config");
@@ -713,6 +714,8 @@ if (typeof module !== "undefined") {
     detectPlatform,
     getConfigValue,
     loadConfig,
+    resolveRepoRoot,
+    resetRepoRootForTests,
     safeReadItems,
     buildUrl,
     buildRelativePath,

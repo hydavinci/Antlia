@@ -214,6 +214,11 @@ Antlia includes a Node.js MCP server that provides tools callable by Claude with
 cd mcp-server && npm install
 ```
 
+At runtime, MCP tools resolve the Edge repository root from `REPO_ROOT` first,
+then fall back to `git rev-parse --show-toplevel` from the MCP server working
+directory. Set `REPO_ROOT` when the MCP server starts from the plugin directory
+but should write runtime files under the Edge checkout.
+
 ### Available MCP Tools
 
 | Tool | Description | Key Inputs |

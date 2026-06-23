@@ -7,7 +7,11 @@
 const fs = require("fs");
 const path = require("path");
 
-let memoryCache = null;
+let memoryCaches = new Map();
+
+function cacheKey(repoRoot) {
+  return repoRoot ? path.resolve(repoRoot) : "__memory__";
+}
 
 function cachePath(repoRoot) {
   return repoRoot ? path.join(repoRoot, ".antlia", "cache", "aad_tokens.json") : "";
@@ -18,22 +22,26 @@ function emptyCache() {
 }
 
 function readCache(repoRoot) {
-  if (memoryCache) return memoryCache;
+  const key = cacheKey(repoRoot);
+  if (memoryCaches.has(key)) return memoryCaches.get(key);
   const filePath = cachePath(repoRoot);
   if (!filePath) {
-    memoryCache = emptyCache();
-    return memoryCache;
+    const cache = emptyCache();
+    memoryCaches.set(key, cache);
+    return cache;
   }
   try {
-    memoryCache = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    if (!memoryCache.tokens) memoryCache.tokens = {};
+    const cache = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    if (!cache.tokens) cache.tokens = {};
+    memoryCaches.set(key, cache);
   } catch {
-    memoryCache = emptyCache();
+    memoryCaches.set(key, emptyCache());
   }
-  return memoryCache;
+  return memoryCaches.get(key);
 }
 
 function writeCache(repoRoot, cache) {
+  memoryCaches.set(cacheKey(repoRoot), cache);
   const filePath = cachePath(repoRoot);
   if (!filePath) return;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -43,7 +51,7 @@ function writeCache(repoRoot, cache) {
 }
 
 function resetCacheForTests() {
-  memoryCache = null;
+  memoryCaches = new Map();
 }
 
 function parseExpiresAtMs(tokenJson, nowMs = Date.now()) {

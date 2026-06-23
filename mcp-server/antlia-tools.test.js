@@ -6,6 +6,9 @@
  */
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 
 // Require exports from the MCP server module
 const {
@@ -13,6 +16,8 @@ const {
   detectPlatform,
   getConfigValue,
   loadConfig,
+  resolveRepoRoot,
+  resetRepoRootForTests,
   safeReadItems,
   buildUrl,
   buildRelativePath,
@@ -95,6 +100,25 @@ describe("detectPlatform", () => {
   });
 });
 
+describe("resolveRepoRoot", () => {
+  it("prefers REPO_ROOT over the MCP server working directory", () => {
+    const oldRepoRoot = process.env.REPO_ROOT;
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "antlia-repo-root-"));
+
+    try {
+      process.env.REPO_ROOT = repoRoot;
+      resetRepoRootForTests();
+
+      assert.equal(resolveRepoRoot(), path.resolve(repoRoot));
+    } finally {
+      if (oldRepoRoot === undefined) delete process.env.REPO_ROOT;
+      else process.env.REPO_ROOT = oldRepoRoot;
+      resetRepoRootForTests();
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // loadConfig / getConfigValue
 // ---------------------------------------------------------------------------
@@ -163,10 +187,6 @@ describe("URL helpers", () => {
 // ---------------------------------------------------------------------------
 
 describe("safeReadItems", () => {
-  const fs = require("fs");
-  const os = require("os");
-  const path = require("path");
-
   it("returns empty array for non-existent file", () => {
     const result = safeReadItems("/nonexistent/path/file.json");
     assert.deepEqual(result, []);

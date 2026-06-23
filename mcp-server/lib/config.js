@@ -30,9 +30,14 @@ function getConfigValue(dotPath) {
 // ---------------------------------------------------------------------------
 
 let _repoRoot = null;
+let _repoRootCacheKey = null;
 
 function resolveRepoRoot() {
-  if (_repoRoot) return _repoRoot;
+  const envRepoRoot = (process.env.REPO_ROOT || "").trim();
+  if (envRepoRoot) return path.resolve(envRepoRoot);
+
+  const cacheKey = process.cwd();
+  if (_repoRootCacheKey === cacheKey) return _repoRoot;
   try {
     _repoRoot = execSync("git rev-parse --show-toplevel", {
       encoding: "utf8",
@@ -41,7 +46,13 @@ function resolveRepoRoot() {
   } catch {
     _repoRoot = null;
   }
+  _repoRootCacheKey = cacheKey;
   return _repoRoot;
+}
+
+function resetRepoRootForTests() {
+  _repoRoot = null;
+  _repoRootCacheKey = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,6 +100,7 @@ module.exports = {
   loadConfig,
   getConfigValue,
   resolveRepoRoot,
+  resetRepoRootForTests,
   detectPlatform,
   classifyPlatform,
 };

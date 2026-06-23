@@ -104,6 +104,46 @@ describe("token-cache", () => {
     assert.ok(fs.existsSync(cachePath));
   });
 
+  it("keeps in-memory token caches isolated by repo root", async () => {
+    const otherRepoRoot = makeRepoRoot();
+    let calls = 0;
+    const execAsync = async () => {
+      calls += 1;
+      return {
+        stdout: JSON.stringify({
+          accessToken: `token-${calls}`,
+          expiresOnTimestamp: Math.floor(Date.now() / 1000) + 3600,
+        }),
+      };
+    };
+
+    try {
+      const first = await getAccessToken("499b84ac-1321-427f-aa17-267ca6975798", {
+        repoRoot,
+        execAsync,
+        thresholdMinutes: 45,
+      });
+      const second = await getAccessToken("499b84ac-1321-427f-aa17-267ca6975798", {
+        repoRoot: otherRepoRoot,
+        execAsync,
+        thresholdMinutes: 45,
+      });
+      const firstAgain = await getAccessToken("499b84ac-1321-427f-aa17-267ca6975798", {
+        repoRoot,
+        execAsync,
+        thresholdMinutes: 45,
+      });
+
+      assert.equal(first.accessToken, "token-1");
+      assert.equal(second.accessToken, "token-2");
+      assert.equal(firstAgain.accessToken, "token-1");
+      assert.equal(firstAgain.source, "cache");
+      assert.equal(calls, 2);
+    } finally {
+      fs.rmSync(otherRepoRoot, { recursive: true, force: true });
+    }
+  });
+
   it("rejects unsafe AAD resource ids before shell execution", async () => {
     let calls = 0;
     await assert.rejects(
