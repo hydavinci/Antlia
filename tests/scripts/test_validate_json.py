@@ -68,6 +68,11 @@ class TestTypeValidation(unittest.TestCase):
         errors = validate({'meta': {'a': 1}}, schema)
         self.assertEqual(errors, [])
 
+    def test_top_level_type_fail(self):
+        schema = {'type': 'object', 'properties': {}}
+        errors = validate([], schema)
+        self.assertTrue(any('expected' in e for e in errors))
+
 
 class TestRequiredFields(unittest.TestCase):
     """Test required field validation."""
@@ -169,6 +174,33 @@ class TestNestedValidation(unittest.TestCase):
         }
         errors = validate({'items': [{'id': 1}, {}]}, schema)
         self.assertTrue(any('missing' in e for e in errors))
+
+    def test_array_primitive_item_type_validation(self):
+        schema = {
+            'properties': {
+                'items': {
+                    'type': 'array',
+                    'items': {'type': 'string'}
+                }
+            }
+        }
+        errors = validate({'items': ['ok', 42]}, schema)
+        self.assertTrue(any('items[1]' in e and 'expected' in e for e in errors))
+
+    def test_array_object_item_type_validation(self):
+        schema = {
+            'properties': {
+                'items': {
+                    'type': 'array',
+                    'items': {
+                        'type': 'object',
+                        'properties': {'id': {'type': 'integer'}}
+                    }
+                }
+            }
+        }
+        errors = validate({'items': [{'id': 1}, 'bad']}, schema)
+        self.assertTrue(any('items[1]' in e and 'expected' in e for e in errors))
 
     def test_max_depth_exceeded(self):
         """Deeply nested structures should be capped at 50 levels."""

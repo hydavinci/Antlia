@@ -39,6 +39,40 @@ def _get_pattern(pattern_str: str) -> 're.Pattern[str]':
     return _PATTERN_CACHE[pattern_str]
 
 
+def _type_errors(value: Any, type_spec: Any, path: str) -> List[str]:
+    """Return schema type validation errors for a value."""
+    errors: List[str] = []
+    if not type_spec:
+        return errors
+
+    types = type_spec if isinstance(type_spec, list) else [type_spec]
+    allow_null = 'null' in types
+    non_null_types = [t for t in types if t != 'null']
+    allowed_types = tuple(
+        t for name in non_null_types
+        for t in (TYPE_MAP.get(name, ()),)
+        if t
+    )
+
+    if value is None and not allow_null:
+        errors.append(f'{path}: got null but null not allowed')
+    elif value is not None and allowed_types and not isinstance(value, allowed_types):
+        errors.append(f'{path}: expected {types}, got {type(value).__name__}')
+    # null-only type: only None is valid
+    elif value is not None and not non_null_types and allow_null:
+        errors.append(f'{path}: expected null, got {type(value).__name__}')
+    # bool/int disambiguation: Python bool is a subclass of int,
+    # so isinstance(True, int) is True. Reject bool when integer
+    # is expected and reject int when boolean is expected.
+    elif value is not None:
+        if isinstance(value, bool) and 'boolean' not in non_null_types and 'integer' in non_null_types:
+            errors.append(f'{path}: expected integer, got bool')
+        elif isinstance(value, int) and not isinstance(value, bool) and 'boolean' in non_null_types and 'integer' not in non_null_types:
+            errors.append(f'{path}: expected boolean, got int')
+
+    return errors
+
+
 def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0) -> List[str]:
     """Validate data against a JSON schema (subset of Draft-07).
 
@@ -50,6 +84,7 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0)
     if _depth > 50:
         errors.append(f'{path}: exceeded max nesting depth (50)')
         return errors
+    errors.extend(_type_errors(data, schema.get('type'), path or '$'))
     if not isinstance(data, dict):
         return errors
 
@@ -71,31 +106,7 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0)
             errors.append(f'{field_path}={val} not in {prop["enum"]}')
 
         # Type check (supports union types via list)
-        type_spec = prop.get('type')
-        if type_spec:
-            types = type_spec if isinstance(type_spec, list) else [type_spec]
-            allow_null = 'null' in types
-            non_null_types = [t for t in types if t != 'null']
-            allowed_types = tuple(
-                t for name in non_null_types
-                for t in (TYPE_MAP.get(name, ()),)
-                if t
-            )
-            if val is None and not allow_null:
-                errors.append(f'{field_path}: got null but null not allowed')
-            elif val is not None and allowed_types and not isinstance(val, allowed_types):
-                errors.append(f'{field_path}: expected {types}, got {type(val).__name__}')
-            # null-only type: only None is valid
-            elif val is not None and not non_null_types and allow_null:
-                errors.append(f'{field_path}: expected null, got {type(val).__name__}')
-            # bool/int disambiguation: Python bool is a subclass of int,
-            # so isinstance(True, int) is True. Reject bool when integer
-            # is expected and reject int when boolean is expected.
-            elif val is not None:
-                if isinstance(val, bool) and 'boolean' not in non_null_types and 'integer' in non_null_types:
-                    errors.append(f'{field_path}: expected integer, got bool')
-                elif isinstance(val, int) and not isinstance(val, bool) and 'boolean' in non_null_types and 'integer' not in non_null_types:
-                    errors.append(f'{field_path}: expected boolean, got int')
+        errors.extend(_type_errors(val, prop.get('type'), field_path))
 
         # Pattern check (regex) — uses cache to avoid recompilation
         if 'pattern' in prop and isinstance(val, str):
@@ -122,8 +133,10 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0)
         if isinstance(val, list) and 'items' in prop:
             item_schema = prop['items']
             for i, item in enumerate(val):
+                item_path = f'{field_path}[{i}]'
+                errors.extend(_type_errors(item, item_schema.get('type'), item_path))
                 if isinstance(item, dict) and 'properties' in item_schema:
-                    errors.extend(validate(item, item_schema, f'{field_path}[{i}]', _depth + 1))
+                    errors.extend(validate(item, item_schema, item_path, _depth + 1))
 
     # additionalProperties check
     additional = schema.get('additionalProperties')

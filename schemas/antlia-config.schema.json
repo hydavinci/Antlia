@@ -128,8 +128,14 @@
             "reviewerMinutes": { "type": "integer", "minimum": 1 }
           }
         },
-        "allowedFileExtensions": { "type": "array" },
-        "blockedFilePatterns": { "type": "array" }
+        "allowedFileExtensions": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "blockedFilePatterns": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
       }
     },
     "polling": {
