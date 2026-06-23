@@ -36,9 +36,12 @@ Skills are auto-discovered from `skills/*/SKILL.md` — no registration in `plug
 
 ## Validation
 
-Before committing, validate your plugin structure:
+Before committing, run the local unit tests and validate your plugin structure:
 
 ```bash
+cd mcp-server && npm test
+cd ..
+vpython3 -m unittest discover -s tests -p "test_*.py"
 claude plugin validate .
 ```
 

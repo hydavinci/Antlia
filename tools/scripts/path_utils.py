@@ -71,10 +71,11 @@ def validate_file_path(
     if os.path.islink(full_path):
         return False, f'path_violation: {file_path} is a symlink'
 
-    # Blocked patterns
-    basename = os.path.basename(file_path)
+    # Blocked patterns: check the full relative path so sensitive directory
+    # names (for example src/secrets/foo.cc) are blocked too.
+    normalized_path = file_path.replace('\\', '/').lower()
     for pattern in blocked_patterns:
-        if pattern in basename:
+        if pattern.lower() in normalized_path:
             return False, f'blocked_pattern: {pattern} in {file_path}'
 
     # Extension whitelist

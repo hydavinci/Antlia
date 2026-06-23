@@ -124,7 +124,7 @@ Re-pull PumpUI        Commit locally              Commit locally
 3. **Build Break Phase:**
    - Group by `.obj` target, show top 4 for user selection
    - **Pre-dispatch batching:** Group issues by `(obj, error_category)` — one investigation per batch instead of per issue
-   - **Semantic search with caching** (4-hour TTL) to find culprit upstream commits
+   - **Semantic search with caching** (8-hour TTL) to find culprit upstream commits
    - **Cross-binary cache sharing** — same error in different binaries reuses investigation
    - Batch fix: fix first error → extract pattern → apply to all batch members
    - Build verification → GN check → Reviewer → commit
@@ -132,7 +132,7 @@ Re-pull PumpUI        Commit locally              Commit locally
 4. **Test Failure Phase:**
    - Group by test binary, sub-group by test suite for finer selection
    - **Flaky test detection** — run 3x, mixed results → mark flaky (skip investigation)
-   - **Parallel Testers** — different binaries use separate out dirs (max 2)
+   - **Parallel Testers** — different binaries use separate out dirs (max 3)
    - **Batch gtest_filter** — verify all batch tests in one run (`Test1:Test2:Test3`)
    - **Build-once optimization** — `ninja -n` dry-run to skip redundant builds
 5. **Completion** — Final GN check, print summary
@@ -191,17 +191,17 @@ Each sub-agent works standalone (`/antlia-*`) or orchestrated by Sheriff.
 | **MCP Server** | Node.js MCP tools replace bash curl + vpython3 for API calls (zero token cost, no cold starts) |
 | **Error classification** | Config-driven pattern matching categorizes errors at pull time |
 | **Pre-dispatch batching** | Issues with same `(target, error_category)` share one investigation |
-| **Semantic search caching** | Cache key = `hash(branch, category, file, symbol)`, 4-hour TTL |
+| **Semantic search caching** | Cache key = `hash(branch, category, file, symbol)`, 8-hour TTL |
 | **Cross-binary sharing** | Same upstream API change across binaries shares investigation results |
-| **Fix knowledge base** | Historical fix patterns (top 50 by success count) guide future fixes |
+| **Fix knowledge base** | Historical fix patterns (up to 200 recent patterns) guide future fixes |
 | **Flaky test detection** | Run 3x before investigating — mixed results → terminal state |
 | **Batch gtest_filter** | Verify all batch tests in one run after fixing representative |
 | **Build-once** | `ninja -n` dry-run skips redundant binary builds |
 | **Failure mode routing** | `build_failure` → block; `build_still_failing` / `test_still_failing` → re-investigate; `unrelated_break` → block |
 | **GN-first strategy** | Fix GN deps before build breaks — reduces total failure count |
 | **Re-pull after batch** | Fresh PumpUI data between batches catches resolved/new issues |
-| **Builder parallelization** | Different obj targets use separate out dirs (`max 2`), serial within same obj |
-| **Tester parallelization** | Different test binaries use separate out dirs (`max 2`), serial within same binary |
+| **Builder parallelization** | Different obj targets use separate out dirs (`max 3`), serial within same obj |
+| **Tester parallelization** | Different test binaries use separate out dirs (`max 3`), serial within same binary |
 | **Review bypass** | Skip independent Reviewer for trivial fixes (format, single-line, small diffs) |
 
 ## MCP Server
@@ -355,17 +355,17 @@ Agents communicate via `.antlia/` files:
 
 ### Configuration
 
-All tunable values are centralized in `tools/antlia-config.json`:
+All tunable values are centralized in `tools/antlia-config.json` (this file is the source of truth for current defaults):
 
 | Section | Key settings |
 |---|---|
 | `api` | PumpUI and ADO endpoints |
 | `authentication` | AAD resource IDs, token refresh threshold (45 min) |
-| `retry` | Assignment check: 10 attempts, 60s total, exponential backoff |
+| `retry` | Assignment check: 5 attempts, 30s total, exponential backoff |
 | `errorClassification` | 15 error categories, fast-path patterns, test-specific patterns |
-| `cache` | Semantic search TTL (240 min), fix knowledge max (50 patterns) |
-| `fixer` | GN batch threshold (3), max parallel workers (10), testers (2), timeouts |
-| `polling` | Adaptive intervals (15/30/45 min), circuit breaker (5 failures) |
+| `cache` | Semantic search TTL (480 min), fix knowledge max (200 patterns) |
+| `fixer` | GN batch threshold (8), max parallel workers (10), builders/testers (3 each), timeouts |
+| `polling` | Adaptive intervals (10/30/45 min), circuit breaker (5 failures) |
 | `paths` | Working dir, lock timeout (60s), cache quota (100 MB) |
 
 ## License

@@ -1,0 +1,179 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["api", "authentication", "retry", "cache", "fixer", "polling", "paths", "defaults"],
+  "properties": {
+    "api": {
+      "type": "object",
+      "required": ["endpoints", "git"],
+      "properties": {
+        "endpoints": {
+          "type": "object",
+          "required": ["pumpui", "ado"],
+          "properties": {
+            "pumpui": {
+              "type": "object",
+              "required": ["baseUrl"],
+              "properties": {
+                "baseUrl": { "type": "string" }
+              }
+            },
+            "ado": {
+              "type": "object",
+              "required": ["baseUrl", "apiVersion"],
+              "properties": {
+                "baseUrl": { "type": "string" },
+                "apiVersion": { "type": "string" }
+              }
+            }
+          }
+        },
+        "git": {
+          "type": "object",
+          "required": ["repoName"],
+          "properties": {
+            "repoName": { "type": "string" }
+          }
+        }
+      }
+    },
+    "authentication": {
+      "type": "object",
+      "required": ["aad", "tokenRefreshThresholdMinutes", "tokenFileCacheTtlSeconds"],
+      "properties": {
+        "aad": {
+          "type": "object",
+          "required": ["resourceIds"],
+          "properties": {
+            "resourceIds": {
+              "type": "object",
+              "required": ["ado", "pumpui"],
+              "properties": {
+                "ado": { "type": "string" },
+                "pumpui": { "type": "string" }
+              }
+            }
+          }
+        },
+        "tokenRefreshThresholdMinutes": { "type": "integer", "minimum": 1 },
+        "tokenFileCacheTtlSeconds": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "retry": {
+      "type": "object",
+      "required": ["assignmentCheck"],
+      "properties": {
+        "assignmentCheck": {
+          "type": "object",
+          "required": ["maxAttempts", "timeoutPerAttemptSeconds", "totalTimeoutSeconds"],
+          "properties": {
+            "maxAttempts": { "type": "integer", "minimum": 1 },
+            "timeoutPerAttemptSeconds": { "type": "integer", "minimum": 1 },
+            "totalTimeoutSeconds": { "type": "integer", "minimum": 1 },
+            "initialDelaySeconds": { "type": "integer", "minimum": 0 },
+            "maxDelaySeconds": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "cache": {
+      "type": "object",
+      "required": ["semanticSearch", "fixKnowledge"],
+      "properties": {
+        "semanticSearch": {
+          "type": "object",
+          "required": ["enabled", "ttlMinutes"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "ttlMinutes": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "fixKnowledge": {
+          "type": "object",
+          "required": ["enabled", "maxPatterns", "maxAgeDays"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "maxPatterns": { "type": "integer", "minimum": 1 },
+            "maxAgeDays": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "fixer": {
+      "type": "object",
+      "required": [
+        "gnCheckBatchThreshold",
+        "maxParallelWorkers",
+        "maxParallelBuilders",
+        "maxParallelTesters",
+        "maxAttemptsBeforeBlocked",
+        "timeouts",
+        "allowedFileExtensions",
+        "blockedFilePatterns"
+      ],
+      "properties": {
+        "gnCheckBatchThreshold": { "type": "integer", "minimum": 1 },
+        "maxParallelWorkers": { "type": "integer", "minimum": 1 },
+        "maxParallelBuilders": { "type": "integer", "minimum": 1 },
+        "maxParallelTesters": { "type": "integer", "minimum": 1 },
+        "maxAttemptsBeforeBlocked": { "type": "integer", "minimum": 1 },
+        "gnCheckMaxIterations": { "type": "integer", "minimum": 1 },
+        "timeouts": {
+          "type": "object",
+          "required": ["investigatorMinutes", "builderMinutes", "testerMinutes", "reviewerMinutes"],
+          "properties": {
+            "investigatorMinutes": { "type": "integer", "minimum": 1 },
+            "builderMinutes": { "type": "integer", "minimum": 1 },
+            "testerMinutes": { "type": "integer", "minimum": 1 },
+            "reviewerMinutes": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "allowedFileExtensions": { "type": "array" },
+        "blockedFilePatterns": { "type": "array" }
+      }
+    },
+    "polling": {
+      "type": "object",
+      "required": ["adaptiveIntervals", "pullResultFreshnessMinutes", "fastCycleThresholdMinutes", "circuitBreaker"],
+      "properties": {
+        "adaptiveIntervals": {
+          "type": "object",
+          "required": ["pending_unassigned", "default", "all_in_progress"],
+          "properties": {
+            "pending_unassigned": { "type": "integer", "minimum": 1 },
+            "default": { "type": "integer", "minimum": 1 },
+            "all_in_progress": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "pullResultFreshnessMinutes": { "type": "integer", "minimum": 1 },
+        "fastCycleThresholdMinutes": { "type": "integer", "minimum": 0 },
+        "circuitBreaker": {
+          "type": "object",
+          "required": ["maxConsecutiveFailures", "backoffMinutes", "maxBackoffMinutes"],
+          "properties": {
+            "maxConsecutiveFailures": { "type": "integer", "minimum": 1 },
+            "backoffMinutes": { "type": "integer", "minimum": 1 },
+            "maxBackoffMinutes": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "required": ["workingDirectory", "stateLockTimeoutSeconds", "staleLockAgeSeconds", "cacheDiskQuotaMB"],
+      "properties": {
+        "workingDirectory": { "type": "string" },
+        "stateLockTimeoutSeconds": { "type": "integer", "minimum": 1 },
+        "staleLockAgeSeconds": { "type": "integer", "minimum": 1 },
+        "cacheDiskQuotaMB": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "required": ["outDir"],
+      "properties": {
+        "outDir": { "type": "string" }
+      }
+    }
+  }
+}

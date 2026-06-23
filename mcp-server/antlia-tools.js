@@ -15,7 +15,7 @@
 const { McpServer } = require("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
 const { z } = require("zod");
-const { exec, execSync } = require("child_process");
+const { exec } = require("child_process");
 const { promisify } = require("util");
 const fs = require("fs");
 const path = require("path");
@@ -32,6 +32,8 @@ const {
 } = require("./lib/config");
 const { httpsGet, pumpGet, pumpPost } = require("./lib/http");
 const { safeReadItems, ok, err } = require("./lib/helpers");
+const { recordEvent } = require("./lib/events");
+const { getAccessToken, getUserAlias } = require("./lib/token-cache");
 
 const server = new McpServer({ name: "antlia-tools", version: "1.0.0" });
 const PrIdSchema = z.string().regex(/^\d+$/, "PR ID must be numeric");
@@ -60,12 +62,197 @@ function buildRelativePath(pathname, params = {}) {
   return query ? `${pathname}?${query}` : pathname;
 }
 
+function collectBuildIds(...itemGroups) {
+  const buildIdSet = new Set();
+  for (const items of itemGroups) {
+    for (const item of items || []) {
+      if (item.buildId && /^\d+$/.test(String(item.buildId))) {
+        buildIdSet.add(String(item.buildId));
+      }
+    }
+  }
+  return [...buildIdSet];
+}
+
+function makeAssignmentMap(assignments) {
+  const assignmentMap = {};
+  if (!Array.isArray(assignments)) return assignmentMap;
+  for (const entry of assignments) {
+    const key = (entry.key || "").toLowerCase();
+    if (key) {
+      assignmentMap[key] = {
+        assigned_to: entry.value || "",
+        assigned_to_full_name: entry.fullName || "",
+      };
+    }
+  }
+  return assignmentMap;
+}
+
+function getAssignment(uniqueLookup, assignmentMap, userAlias) {
+  const entry = assignmentMap[(uniqueLookup || "").toLowerCase()];
+  if (!entry || !entry.assigned_to) {
+    return { assigned_to: "", assigned_to_full_name: "", assignment_status: "unassigned" };
+  }
+  if (userAlias && entry.assigned_to === userAlias) {
+    return { ...entry, assignment_status: "assigned-self" };
+  }
+  return { ...entry, assignment_status: "assigned-other" };
+}
+
+function classifyPumpItem(item, options) {
+  const {
+    buildIdToDef,
+    defMap,
+    assignmentMap,
+    userAlias,
+    currentPlatform,
+    includeRaw = false,
+  } = options;
+  const bid = String(item.buildId || "");
+  const defId = buildIdToDef[bid] || "";
+  const classified = {
+    uniqueLookup: item.uniqueLookup || "",
+    description: item.description || "",
+    buildId: bid,
+    pipeline_group: defMap[defId] || "Unknown",
+    platform_match: classifyPlatform(item, currentPlatform),
+    ...getAssignment(item.uniqueLookup, assignmentMap, userAlias),
+  };
+  return includeRaw ? { ...classified, raw: item } : classified;
+}
+
+function classifyPumpItems(items, options) {
+  return (items || []).map((item) => classifyPumpItem(item, options));
+}
+
+function buildUnassignedQueue(buildBreaks, testFailures) {
+  const PIPELINE_PRIORITY = {
+    "Incremental PumpCI": 0,
+    Blocking: 1,
+    "Official Candidate Try": 2,
+    Unknown: 3,
+  };
+  const TYPE_PRIORITY = { build_break: 0, test_failure: 1 };
+  return [
+    ...(buildBreaks || []).map((i) => ({ ...i, type: "build_break" })),
+    ...(testFailures || []).map((i) => ({ ...i, type: "test_failure" })),
+  ]
+    .filter((i) => i.assignment_status === "unassigned" && i.platform_match)
+    .sort((a, b) => {
+      const typeDiff = (TYPE_PRIORITY[a.type] ?? 9) - (TYPE_PRIORITY[b.type] ?? 9);
+      if (typeDiff !== 0) return typeDiff;
+      return (PIPELINE_PRIORITY[a.pipeline_group] ?? 9) - (PIPELINE_PRIORITY[b.pipeline_group] ?? 9);
+    })
+    .map((i) => ({
+      uniqueLookup: i.uniqueLookup,
+      type: i.type,
+      pipeline_group: i.pipeline_group,
+      description: i.description,
+    }));
+}
+
+function recordToolDuration(repoRoot, tool, startMs, status, extra = {}) {
+  recordEvent(repoRoot, {
+    kind: "tool",
+    tool,
+    status,
+    duration_ms: Date.now() - startMs,
+    ...extra,
+  });
+}
+
+async function runTool(toolName, handler) {
+  const startMs = Date.now();
+  const repoRoot = resolveRepoRoot();
+  try {
+    const result = await handler(repoRoot);
+    recordToolDuration(repoRoot, toolName, startMs, result?.isError ? "error" : "ok");
+    return result;
+  } catch (e) {
+    recordToolDuration(repoRoot, toolName, startMs, "error", { error: e.message });
+    return err(e.message);
+  }
+}
+
+async function loadIdentity(config, repoRoot, forceRefresh = false) {
+  const thresholdMinutes = config.authentication.tokenRefreshThresholdMinutes || 45;
+  const ttlSeconds = config.authentication.tokenFileCacheTtlSeconds || 600;
+  const adoResource = config.authentication.aad.resourceIds.ado;
+  const pumpResource = config.authentication.aad.resourceIds.pumpui;
+
+  const [adoResult, pumpResult, aliasResult] = await Promise.allSettled([
+    getAccessToken(adoResource, {
+      repoRoot,
+      execAsync,
+      thresholdMinutes,
+      forceRefresh,
+    }),
+    getAccessToken(pumpResource, {
+      repoRoot,
+      execAsync,
+      thresholdMinutes,
+      forceRefresh,
+    }),
+    getUserAlias({ repoRoot, execAsync, ttlSeconds }),
+  ]);
+
+  if (adoResult.status === "rejected") {
+    throw new Error(`ADO token fetch failed: ${adoResult.reason?.message || "empty token"}`);
+  }
+  if (pumpResult.status === "rejected") {
+    throw new Error(`PumpUI token fetch failed: ${pumpResult.reason?.message || "empty token"}`);
+  }
+
+  const alias = aliasResult.status === "fulfilled"
+    ? aliasResult.value
+    : { userAlias: "", source: "unavailable" };
+
+  return {
+    ado_token: adoResult.value.accessToken,
+    pump_token: pumpResult.value.accessToken,
+    user_alias: alias.userAlias,
+    token_sources: {
+      ado: adoResult.value.source,
+      pump: pumpResult.value.source,
+      user_alias: alias.source,
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // In-memory ADO definition cache (persisted to disk, loaded once at startup)
 // Avoids 300-800ms disk I/O per antlia_poll call on cache-hot sessions.
 // ---------------------------------------------------------------------------
+const ADO_DEF_CACHE_VERSION = 1;
 let adoDefCache = {};
 let adoDefCachePath = null;
+
+function normalizeAdoDefCache(raw) {
+  const source = raw && raw.entries && typeof raw.entries === "object" ? raw.entries : raw;
+  const normalized = {};
+  if (!source || typeof source !== "object" || Array.isArray(source)) return normalized;
+  for (const [buildId, value] of Object.entries(source)) {
+    const defId = value && typeof value === "object" ? value.definition_id : value;
+    if (/^\d+$/.test(String(buildId)) && defId !== undefined && defId !== null) {
+      normalized[String(buildId)] = String(defId);
+    }
+  }
+  return normalized;
+}
+
+function serializeAdoDefCache(cache) {
+  return {
+    version: ADO_DEF_CACHE_VERSION,
+    updated_at: new Date().toISOString(),
+    entries: Object.fromEntries(
+      Object.entries(cache || {}).map(([buildId, defId]) => [
+        buildId,
+        { definition_id: String(defId) },
+      ])
+    ),
+  };
+}
 
 function loadAdoDefCache() {
   try {
@@ -73,14 +260,16 @@ function loadAdoDefCache() {
     if (repoRoot) {
       adoDefCachePath = path.join(repoRoot, ".antlia", "cache", "ado_definitions.json");
       fs.mkdirSync(path.dirname(adoDefCachePath), { recursive: true });
-      adoDefCache = JSON.parse(fs.readFileSync(adoDefCachePath, "utf8"));
+      adoDefCache = normalizeAdoDefCache(JSON.parse(fs.readFileSync(adoDefCachePath, "utf8")));
     }
   } catch { /* no cache yet — start empty */ }
 }
 
 function persistAdoDefCache() {
   if (!adoDefCachePath) return;
-  try { fs.writeFileSync(adoDefCachePath, JSON.stringify(adoDefCache)); } catch (e) {
+  try {
+    fs.writeFileSync(adoDefCachePath, JSON.stringify(serializeAdoDefCache(adoDefCache), null, 2));
+  } catch (e) {
     console.error(`[antlia] cache write failed: ${e.message}`);
   }
 }
@@ -104,14 +293,12 @@ server.tool(
     pump_token: z.string().optional().describe("PumpUI Bearer token (omit to skip assignment check)"),
     user_alias: z.string().optional().describe("Current user alias (for self-assigned classification)"),
   },
-  async ({ pr_id, ado_token, pump_token, user_alias }) => {
-    try {
+  async ({ pr_id, ado_token, pump_token, user_alias }) => runTool("antlia_poll", async (repoRoot) => {
       const config = loadConfig();
       const pumpBase = config.api.endpoints.pumpui.baseUrl;
       const adoBase = config.api.endpoints.ado.baseUrl;
       const adoApiVer = config.api.endpoints.ado.apiVersion;
 
-      const repoRoot = resolveRepoRoot();
       if (!repoRoot) return err("Not inside a git repository.");
 
       const antliaDir = path.join(repoRoot, ".antlia");
@@ -173,10 +360,7 @@ server.tool(
       }
 
       // Collect unique build IDs for ADO definition lookup
-      const buildIdSet = new Set();
-      for (const item of bbItems) { if (item.buildId && /^\d+$/.test(String(item.buildId))) buildIdSet.add(String(item.buildId)); }
-      for (const item of tfItems) { if (item.buildId && /^\d+$/.test(String(item.buildId))) buildIdSet.add(String(item.buildId)); }
-      const uniqueBuildIds = [...buildIdSet];
+      const uniqueBuildIds = collectBuildIds(bbItems, tfItems);
 
       // Use in-memory ADO definition cache (loaded at startup, avoids per-poll disk I/O)
       const uncachedIds = uniqueBuildIds.filter(bid => !adoDefCache[bid]);
@@ -212,7 +396,7 @@ server.tool(
       const currentPlatform = detectPlatform();
 
       // Assignment lookup (parallel)
-      const assignmentMap = {};
+      let assignmentMap = {};
       if (pump_token) {
         try {
           const allAssignments = await pumpGet(
@@ -222,83 +406,29 @@ server.tool(
             }),
             pump_token
           ).catch(() => []);
-          if (Array.isArray(allAssignments)) {
-            for (const entry of allAssignments) {
-              const key = (entry.key || "").toLowerCase();
-              if (key) {
-                assignmentMap[key] = {
-                  assigned_to: entry.value || "",
-                  assigned_to_full_name: entry.fullName || "",
-                };
-              }
-            }
-          }
+          assignmentMap = makeAssignmentMap(allAssignments);
         } catch {
           // Assignment lookup is best-effort
         }
       }
 
-      function getAssignment(uniqueLookup) {
-        const entry = assignmentMap[(uniqueLookup || "").toLowerCase()];
-        if (!entry || !entry.assigned_to)
-          return { assigned_to: "", assigned_to_full_name: "", assignment_status: "unassigned" };
-        if (user_alias && entry.assigned_to === user_alias)
-          return { ...entry, assignment_status: "assigned-self" };
-        return { ...entry, assignment_status: "assigned-other" };
-      }
-
-      function classifyItem(item) {
-        const bid = String(item.buildId || "");
-        const defId = buildIdToDef[bid] || "";
-        const pipelineGroup = defMap[defId] || "Unknown";
-        return {
-          uniqueLookup: item.uniqueLookup || "",
-          description: item.description || "",
-          buildId: bid,
-          pipeline_group: pipelineGroup,
-          platform_match: classifyPlatform(item, currentPlatform),
-          ...getAssignment(item.uniqueLookup),
-        };
-      }
-
-      function classifyItemFull(item) {
-        return { ...classifyItem(item), raw: item };
-      }
-
-      // Priority sorting
-      const PIPELINE_PRIORITY = {
-        "Incremental PumpCI": 0,
-        Blocking: 1,
-        "Official Candidate Try": 2,
-        Unknown: 3,
+      const classifyOptions = {
+        buildIdToDef,
+        defMap,
+        assignmentMap,
+        userAlias: user_alias,
+        currentPlatform,
       };
-      const TYPE_PRIORITY = { build_break: 0, test_failure: 1 };
-
-      const allClassified = [
-        ...bbItems.map((i) => ({ ...classifyItem(i), type: "build_break" })),
-        ...tfItems.map((i) => ({ ...classifyItem(i), type: "test_failure" })),
-      ];
-
-      const unassignedQueue = allClassified
-        .filter((i) => i.assignment_status === "unassigned" && i.platform_match)
-        .sort((a, b) => {
-          const typeDiff = (TYPE_PRIORITY[a.type] ?? 9) - (TYPE_PRIORITY[b.type] ?? 9);
-          if (typeDiff !== 0) return typeDiff;
-          return (PIPELINE_PRIORITY[a.pipeline_group] ?? 9) - (PIPELINE_PRIORITY[b.pipeline_group] ?? 9);
-        })
-        .map((i) => ({
-          uniqueLookup: i.uniqueLookup,
-          type: i.type,
-          pipeline_group: i.pipeline_group,
-          description: i.description,
-        }));
+      const buildBreaks = classifyPumpItems(bbItems, classifyOptions);
+      const testFailures = classifyPumpItems(tfItems, classifyOptions);
+      const unassignedQueue = buildUnassignedQueue(buildBreaks, testFailures);
 
       // Write full result to disk
       const fullResult = {
         platform: currentPlatform,
         fetch_errors: fetchErrors,
-        build_breaks: bbItems.map(classifyItemFull),
-        test_failures: tfItems.map(classifyItemFull),
+        build_breaks: classifyPumpItems(bbItems, { ...classifyOptions, includeRaw: true }),
+        test_failures: classifyPumpItems(tfItems, { ...classifyOptions, includeRaw: true }),
       };
       fs.writeFileSync(
         path.join(antliaDir, "pull_result.json"),
@@ -308,15 +438,12 @@ server.tool(
       // Return slim result to LLM
       return ok({
         platform: currentPlatform,
-        build_breaks: bbItems.map(classifyItem),
-        test_failures: tfItems.map(classifyItem),
+        build_breaks: buildBreaks,
+        test_failures: testFailures,
         unassigned_queue: unassignedQueue,
         fetch_errors: fetchErrors,
       });
-    } catch (e) {
-      return err(e.message);
-    }
-  }
+  })
 );
 
 // ---------------------------------------------------------------------------
@@ -330,44 +457,18 @@ server.tool(
   {
     pr_id: PrIdSchema.describe("PR ID"),
   },
-  async ({ pr_id }) => {
-    try {
+  async ({ pr_id }) => runTool("antlia_init_session", async (repoRoot) => {
       const config = loadConfig();
-      const adoResource = config.authentication.aad.resourceIds.ado;
-      const pumpResource = config.authentication.aad.resourceIds.pumpui;
       const adoBase = config.api.endpoints.ado.baseUrl;
       const adoApiVer = config.api.endpoints.ado.apiVersion;
       const repoName = config.api.git.repoName;
 
-      // Fetch ADO token, PumpUI token, and user alias in parallel (saves 2-4s)
-      const [adoResult, pumpResult, aliasResult] = await Promise.allSettled([
-        execAsync(
-          `az account get-access-token --resource ${adoResource} --query accessToken -o tsv`,
-          { encoding: "utf8", timeout: 30000 }
-        ),
-        execAsync(
-          `az account get-access-token --resource ${pumpResource} --query accessToken -o tsv`,
-          { encoding: "utf8", timeout: 30000 }
-        ),
-        execAsync(
-          'az account show --query "user.name" -o tsv',
-          { encoding: "utf8", timeout: 15000 }
-        ),
-      ]);
-
-      if (adoResult.status === "rejected" || !adoResult.value?.stdout?.trim()) {
-        return err("ADO token fetch failed. Please run `az login` and try again.");
+      let identity;
+      try {
+        identity = await loadIdentity(config, repoRoot);
+      } catch (e) {
+        return err(`${e.message}. Please run \`az login\` and try again.`);
       }
-      const adoToken = adoResult.value.stdout.trim();
-
-      if (pumpResult.status === "rejected" || !pumpResult.value?.stdout?.trim()) {
-        return err("PumpUI token fetch failed. Please run `az login` and try again.");
-      }
-      const pumpToken = pumpResult.value.stdout.trim();
-
-      const userAlias = aliasResult.status === "fulfilled"
-        ? (aliasResult.value.stdout.trim().split("@")[0] || "")
-        : "";
 
       let branch, prTitle, prAuthor;
       try {
@@ -377,7 +478,7 @@ server.tool(
             `/_apis/git/repositories/${encodeURIComponent(repoName)}/pullRequests/${pr_id}`,
             { "api-version": adoApiVer }
           ),
-          { Authorization: `Bearer ${adoToken}` }
+          { Authorization: `Bearer ${identity.ado_token}` }
         );
         const sourceRefName = prData.sourceRefName || "";
         branch = sourceRefName.replace(/^refs\/heads\//, "");
@@ -395,18 +496,16 @@ server.tool(
       }
 
       return ok({
-        ado_token: adoToken,
-        pump_token: pumpToken,
-        user_alias: userAlias,
+        ado_token: identity.ado_token,
+        pump_token: identity.pump_token,
+        user_alias: identity.user_alias,
         branch,
         pr_title: prTitle,
         pr_author: prAuthor,
         token_fetched_at: new Date().toISOString(),
+        token_sources: identity.token_sources,
       });
-    } catch (e) {
-      return err(e.message);
-    }
-  }
+  })
 );
 
 // ---------------------------------------------------------------------------
@@ -417,43 +516,24 @@ server.tool(
   "antlia_refresh_tokens",
   "Re-fetch AAD tokens (ADO + PumpUI) when they are about to expire. Returns fresh tokens.",
   {},
-  async () => {
-    try {
+  async () => runTool("antlia_refresh_tokens", async (repoRoot) => {
       const config = loadConfig();
-      const adoResource = config.authentication.aad.resourceIds.ado;
-      const pumpResource = config.authentication.aad.resourceIds.pumpui;
 
-      // Fetch both tokens in parallel (saves 0.8-2s)
-      const [adoResult, pumpResult] = await Promise.allSettled([
-        execAsync(
-          `az account get-access-token --resource ${adoResource} --query accessToken -o tsv`,
-          { encoding: "utf8", timeout: 30000 }
-        ),
-        execAsync(
-          `az account get-access-token --resource ${pumpResource} --query accessToken -o tsv`,
-          { encoding: "utf8", timeout: 30000 }
-        ),
-      ]);
-
-      if (adoResult.status === "rejected" || !adoResult.value?.stdout?.trim()) {
-        return err("ADO token refresh failed: " + (adoResult.reason?.message || "empty token"));
+      let identity;
+      try {
+        identity = await loadIdentity(config, repoRoot, true);
+      } catch (e) {
+        return err(`Token refresh failed: ${e.message}`);
       }
-      const adoToken = adoResult.value.stdout.trim();
-
-      if (pumpResult.status === "rejected" || !pumpResult.value?.stdout?.trim()) {
-        return err("PumpUI token refresh failed: " + (pumpResult.reason?.message || "empty token"));
-      }
-      const pumpToken = pumpResult.value.stdout.trim();
 
       return ok({
-        ado_token: adoToken,
-        pump_token: pumpToken,
+        ado_token: identity.ado_token,
+        pump_token: identity.pump_token,
+        user_alias: identity.user_alias,
         token_fetched_at: new Date().toISOString(),
+        token_sources: identity.token_sources,
       });
-    } catch (e) {
-      return err(e.message);
-    }
-  }
+  })
 );
 
 // ---------------------------------------------------------------------------
@@ -471,8 +551,7 @@ server.tool(
     user_alias: z.string().describe("Current user alias for self-assignment"),
     pump_token: z.string().describe("PumpUI Bearer token"),
   },
-  async ({ pr_id, issue_key, issue_type, user_alias, pump_token }) => {
-    try {
+  async ({ pr_id, issue_key, issue_type, user_alias, pump_token }) => runTool("antlia_check_assignment", async () => {
       let data;
       try {
         data = await pumpGet(
@@ -542,10 +621,7 @@ server.tool(
       }
 
       return ok({ status: "ok", action: "self-assigned" });
-    } catch (e) {
-      return err(e.message);
-    }
-  }
+  })
 );
 
 // ---------------------------------------------------------------------------
@@ -560,8 +636,7 @@ server.tool(
     issue_key: z.string().describe("Issue uniqueLookup key"),
     pump_token: z.string().describe("PumpUI Bearer token"),
   },
-  async ({ pr_id, issue_key, pump_token }) => {
-    try {
+  async ({ pr_id, issue_key, pump_token }) => runTool("antlia_check_test_disabled", async () => {
       let data;
       try {
         data = await pumpGet(
@@ -582,10 +657,7 @@ server.tool(
       }
 
       return ok({ status: "not_disabled" });
-    } catch (e) {
-      return err(e.message);
-    }
-  }
+  })
 );
 
 // ---------------------------------------------------------------------------
@@ -614,5 +686,14 @@ if (typeof module !== "undefined") {
     safeReadItems,
     buildUrl,
     buildRelativePath,
+    collectBuildIds,
+    makeAssignmentMap,
+    getAssignment,
+    classifyPumpItem,
+    classifyPumpItems,
+    buildUnassignedQueue,
+    normalizeAdoDefCache,
+    serializeAdoDefCache,
+    loadIdentity,
   };
 }

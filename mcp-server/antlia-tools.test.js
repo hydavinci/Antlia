@@ -16,6 +16,13 @@ const {
   safeReadItems,
   buildUrl,
   buildRelativePath,
+  collectBuildIds,
+  makeAssignmentMap,
+  getAssignment,
+  classifyPumpItem,
+  buildUnassignedQueue,
+  normalizeAdoDefCache,
+  serializeAdoDefCache,
 } = require("./antlia-tools.js");
 
 // ---------------------------------------------------------------------------
@@ -214,5 +221,172 @@ describe("safeReadItems", () => {
     } finally {
       fs.unlinkSync(tmpFile);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// antlia_poll pure helpers
+// ---------------------------------------------------------------------------
+
+describe("poll classification helpers", () => {
+  it("collectBuildIds returns unique numeric build ids across item groups", () => {
+    assert.deepEqual(
+      collectBuildIds(
+        [{ buildId: 100 }, { buildId: "101" }, { buildId: "abc" }],
+        [{ buildId: "100" }, { buildId: "" }, {}]
+      ),
+      ["100", "101"]
+    );
+  });
+
+  it("makeAssignmentMap normalizes keys and preserves assignee metadata", () => {
+    const map = makeAssignmentMap([
+      { key: "Target;Foo", value: "owner", fullName: "Owner Name" },
+      { key: "", value: "ignored" },
+      { value: "missing-key" },
+    ]);
+
+    assert.deepEqual(map, {
+      "target;foo": {
+        assigned_to: "owner",
+        assigned_to_full_name: "Owner Name",
+      },
+    });
+  });
+
+  it("getAssignment distinguishes unassigned, self, and other", () => {
+    const map = makeAssignmentMap([
+      { key: "self", value: "me", fullName: "Me" },
+      { key: "other", value: "you", fullName: "You" },
+    ]);
+
+    assert.equal(getAssignment("missing", map, "me").assignment_status, "unassigned");
+    assert.equal(getAssignment("self", map, "me").assignment_status, "assigned-self");
+    assert.equal(getAssignment("other", map, "me").assignment_status, "assigned-other");
+  });
+
+  it("classifyPumpItem merges pipeline, platform, and assignment data", () => {
+    const classified = classifyPumpItem(
+      {
+        uniqueLookup: "Target;Foo",
+        description: "compile failure",
+        buildId: 42,
+        platform: { value: ["Windows_x64"] },
+      },
+      {
+        buildIdToDef: { "42": "900" },
+        defMap: { "900": "Blocking" },
+        assignmentMap: makeAssignmentMap([{ key: "target;foo", value: "owner" }]),
+        userAlias: "me",
+        currentPlatform: "windows",
+      }
+    );
+
+    assert.deepEqual(classified, {
+      uniqueLookup: "Target;Foo",
+      description: "compile failure",
+      buildId: "42",
+      pipeline_group: "Blocking",
+      platform_match: true,
+      assigned_to: "owner",
+      assigned_to_full_name: "",
+      assignment_status: "assigned-other",
+    });
+  });
+
+  it("buildUnassignedQueue filters assigned/non-platform matches and sorts by priority", () => {
+    const queue = buildUnassignedQueue(
+      [
+        {
+          uniqueLookup: "bb-unknown",
+          description: "unknown",
+          pipeline_group: "Unknown",
+          platform_match: true,
+          assignment_status: "unassigned",
+        },
+        {
+          uniqueLookup: "bb-incremental",
+          description: "incremental",
+          pipeline_group: "Incremental PumpCI",
+          platform_match: true,
+          assignment_status: "unassigned",
+        },
+        {
+          uniqueLookup: "bb-assigned",
+          description: "assigned",
+          pipeline_group: "Blocking",
+          platform_match: true,
+          assignment_status: "assigned-other",
+        },
+      ],
+      [
+        {
+          uniqueLookup: "tf-blocking",
+          description: "test",
+          pipeline_group: "Blocking",
+          platform_match: true,
+          assignment_status: "unassigned",
+        },
+        {
+          uniqueLookup: "tf-other-platform",
+          description: "wrong platform",
+          pipeline_group: "Incremental PumpCI",
+          platform_match: false,
+          assignment_status: "unassigned",
+        },
+      ]
+    );
+
+    assert.deepEqual(
+      queue.map((item) => item.uniqueLookup),
+      ["bb-incremental", "bb-unknown", "tf-blocking"]
+    );
+    assert.deepEqual(queue.map((item) => item.type), [
+      "build_break",
+      "build_break",
+      "test_failure",
+    ]);
+  });
+});
+
+describe("ADO definition cache helpers", () => {
+  it("normalizes legacy flat ADO definition caches", () => {
+    assert.deepEqual(
+      normalizeAdoDefCache({
+        "100": "200",
+        "101": 201,
+        bad: "ignored",
+      }),
+      {
+        "100": "200",
+        "101": "201",
+      }
+    );
+  });
+
+  it("normalizes versioned ADO definition cache envelopes", () => {
+    assert.deepEqual(
+      normalizeAdoDefCache({
+        version: 1,
+        entries: {
+          "100": { definition_id: 200, cached_at: "old" },
+          "101": { definition_id: "201" },
+        },
+      }),
+      {
+        "100": "200",
+        "101": "201",
+      }
+    );
+  });
+
+  it("serializes ADO definition caches with versioned metadata", () => {
+    const serialized = serializeAdoDefCache({ "100": 200 });
+
+    assert.equal(serialized.version, 1);
+    assert.ok(serialized.updated_at);
+    assert.deepEqual(serialized.entries, {
+      "100": { definition_id: "200" },
+    });
   });
 });

@@ -82,6 +82,16 @@ class TestValidateFilePath(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn('blocked', err)
 
+    def test_blocked_directory_pattern_rejected(self):
+        ok, err = validate_file_path('src/secrets/test.cc', self.tmpdir, self.allowed_ext, self.blocked_patterns)
+        self.assertFalse(ok)
+        self.assertIn('blocked', err)
+
+    def test_blocked_pattern_is_case_insensitive(self):
+        ok, err = validate_file_path('src/Credentials/test.cc', self.tmpdir, self.allowed_ext, self.blocked_patterns)
+        self.assertFalse(ok)
+        self.assertIn('blocked', err)
+
     def test_symlink_rejected(self):
         real_file = os.path.join(self.tmpdir, 'real.cc')
         link_path = os.path.join(self.tmpdir, 'link.cc')

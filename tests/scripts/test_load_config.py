@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'tools', 'scripts'))
 import load_config
+from validate_json import validate
 
 
 class TestResolve(unittest.TestCase):
@@ -33,6 +34,21 @@ class TestResolve(unittest.TestCase):
     def test_integer_value(self):
         config = {'fixer': {'maxAttemptsBeforeBlocked': 3}}
         self.assertEqual(load_config.resolve(config, ['fixer', 'maxAttemptsBeforeBlocked']), 3)
+
+
+class TestRealConfigSchema(unittest.TestCase):
+    """Test the checked-in config against its schema."""
+
+    def test_antlia_config_matches_schema(self):
+        repo_root = os.path.join(os.path.dirname(__file__), '..', '..')
+        config_path = os.path.join(repo_root, 'tools', 'antlia-config.json')
+        schema_path = os.path.join(repo_root, 'schemas', 'antlia-config.schema.json')
+        with open(config_path) as f:
+            config = json.load(f)
+        with open(schema_path) as f:
+            schema = json.load(f)
+
+        self.assertEqual(validate(config, schema), [])
 
 
 class TestProfileOutput(unittest.TestCase):
