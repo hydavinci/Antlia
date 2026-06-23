@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Antlia — Sequence Dashboard</title>
+<title>Antlia - Sequence Dashboard</title>
 <style>
   :root {
     --bg: #0d1117; --surface: #161b22; --border: #30363d;
@@ -25,9 +25,15 @@
   .controls select, .controls input {
     background: var(--surface); color: var(--text); border: 1px solid var(--border);
     border-radius: 6px; padding: 4px 10px; font-size: 12px; }
+  .controls input[type="text"] { min-width: 0; }
   .btn { background: var(--accent); color: #fff; border: none; border-radius: 6px;
          padding: 5px 12px; font-size: 12px; cursor: pointer; }
   .btn-secondary { background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+  .btn:focus-visible, .controls select:focus-visible, .controls input:focus-visible,
+  .drop-zone:focus-visible, .wf-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 
   .drop-zone { border: 2px dashed var(--border); border-radius: 12px; padding: 48px 24px;
     text-align: center; margin: 24px; cursor: pointer; transition: all 0.2s; }
@@ -74,7 +80,11 @@
   .wf-tool { width: 130px; flex-shrink: 0; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wf-info { width: 260px; flex-shrink: 0; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   .wf-dur { width: 65px; flex-shrink: 0; text-align: right; padding-right: 8px; font-weight: 600; }
-  .wf-bar-cell { flex: 1; min-width: 400px; position: relative; height: 16px; }
+  .wf-bar-cell {
+    flex: 1; min-width: 400px; position: relative; height: 16px;
+    background-image: linear-gradient(to right, rgba(48,54,61,0.4) 1px, transparent 1px);
+    background-size: 10% 100%;
+  }
 
   .wf-bar { position: absolute; height: 12px; top: 2px; border-radius: 3px; min-width: 2px; opacity: 0.85; }
   .wf-bar:hover { opacity: 1; }
@@ -87,8 +97,6 @@
 
   .time-axis { position: relative; height: 20px; min-width: 400px; }
   .time-tick { position: absolute; top: 0; font-size: 10px; color: var(--muted); transform: translateX(-50%); }
-  .time-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(48,54,61,0.4); pointer-events: none; z-index: 0; }
-
   /* Detail panel */
   .detail-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
     padding: 14px; margin-bottom: 14px; display: none; font-size: 13px; max-height: 400px; overflow-y: auto; }
@@ -99,7 +107,7 @@
   .detail-grid .val { font-size: 12px; word-break: break-all; }
   .detail-grid .val pre { white-space: pre-wrap; font-family: inherit; margin: 0; max-height: 180px; overflow: auto; }
 
-  .legend { display: flex; gap: 16px; margin-bottom: 10px; font-size: 12px; }
+  .legend { display: flex; gap: 8px 16px; margin-bottom: 10px; font-size: 12px; flex-wrap: wrap; }
   .legend-item { display: flex; align-items: center; gap: 4px; }
   .legend-swatch { width: 12px; height: 12px; border-radius: 3px; }
 
@@ -114,6 +122,19 @@
   @media (max-width: 800px) {
     .wf-info, .wf-col-info { display: none; }
   }
+  @media (max-width: 600px) {
+    body { min-width: 0; }
+    header { align-items: flex-start; }
+    .controls { width: 100%; }
+    .controls select, .controls input, .btn { max-width: 100%; }
+    .dashboard { padding: 10px; }
+    .drop-zone { margin: 12px; padding: 36px 16px; }
+    .wf-col-tool, .wf-tool { width: 110px; }
+    .wf-col-dur, .wf-dur { width: 58px; }
+    .wf-col-bar, .wf-bar-cell, .time-axis { min-width: 260px; }
+    .detail-grid { grid-template-columns: 1fr; gap: 2px 0; }
+    .detail-grid .lbl { margin-top: 8px; }
+  }
 </style>
 </head>
 <body>
@@ -121,27 +142,27 @@
 <header>
   <h1><span>&#9883;</span> Antlia Sequence</h1>
   <div class="controls" id="controls" style="display:none">
-    <select id="filterType">
+    <select id="filterType" aria-label="Filter event type">
       <option value="all">All Types</option>
       <option value="COMMAND">Commands</option>
       <option value="SUBAGENT">Subagents</option>
       <option value="MCP">MCP Tools</option>
       <option value="OTHER">Other</option>
     </select>
-    <input type="text" id="filterSearch" placeholder="Search..." style="width:160px">
+    <input type="text" id="filterSearch" placeholder="Search..." aria-label="Search events" style="width:160px">
     <label style="font-size:12px;color:var(--muted)">
-      <input type="checkbox" id="hideSmall"> Hide &lt;50ms
+      <input type="checkbox" id="hideSmall" aria-label="Hide operations under 50ms"> Hide &lt;50ms
     </label>
     <label style="font-size:12px;color:var(--muted)">
       Slow &ge;
-      <input type="number" id="slowThreshold" value="5000" style="width:60px" min="100" step="500"> ms
+      <input type="number" id="slowThreshold" value="5000" style="width:60px" min="100" step="500" aria-label="Slow threshold in milliseconds"> ms
     </label>
-    <button class="btn btn-secondary" onclick="document.getElementById('fileInput').click()">Load More</button>
-    <button class="btn btn-secondary" onclick="resetAll()">Reset</button>
+    <button type="button" class="btn btn-secondary" onclick="document.getElementById('fileInput').click()">Load More</button>
+    <button type="button" class="btn btn-secondary" onclick="resetAll()">Reset</button>
   </div>
 </header>
 
-<div class="drop-zone" id="dropZone">
+<div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Load JSONL log files">
   <h2>Drop JSONL log files here</h2>
   <p>Drag <code>events-*.jsonl</code> from <code>.antlia/</code> or click to browse</p>
   <input type="file" id="fileInput" multiple accept=".jsonl,.json" style="display:none">
@@ -171,6 +192,12 @@ let paired = [];
 const dropZone = document.getElementById('dropZone');
 const fileInput = document.getElementById('fileInput');
 dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    fileInput.click();
+  }
+});
 dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
 dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
 dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
@@ -178,6 +205,10 @@ fileInput.addEventListener('change', e => handleFiles(e.target.files));
 
 function resetAll() {
   rawEvents = []; paired = [];
+  fileInput.value = '';
+  document.getElementById('filterType').value = 'all';
+  document.getElementById('filterSearch').value = '';
+  document.getElementById('hideSmall').checked = false;
   dropZone.classList.remove('hidden');
   document.getElementById('dashboard').classList.remove('active');
   document.getElementById('controls').style.display = 'none';
@@ -226,6 +257,20 @@ function pairEvents() {
     return e.inputKeys || e.tool || '';
   }
 
+  function isFailedEvent(e) {
+    if (!e) return false;
+    const exitCode = e.exitCode ?? e.exit_code ?? e.tool_exit_code;
+    if (exitCode !== undefined && exitCode !== null && exitCode !== '' && String(exitCode) !== '0' && exitCode !== 'N/A') return true;
+    const status = String(e.status || '').toLowerCase();
+    if (status && status !== 'ok' && status !== 'success' && status !== 'n/a') return true;
+    if (e.error) return true;
+    if (typeof e.result === 'string') {
+      const result = e.result.toLowerCase();
+      if (result.includes('"error"') || result.includes('iserror') || result.startsWith('error:')) return true;
+    }
+    return false;
+  }
+
   const sorted = rawEvents; // already sorted with phase tiebreaker by caller
 
   for (const e of sorted) {
@@ -256,18 +301,17 @@ function pairEvents() {
 
     if (pre) {
       const dur = e.epoch - pre.epoch;
-      const failed = e.exitCode && e.exitCode !== '0' && e.exitCode !== 'N/A';
       paired.push({
         tool: pre.tool, type: pre.type, info: infoFor(pre),
         startEpoch: pre.epoch, endEpoch: e.epoch,
-        durationMs: dur, pre, post: e, failed
+        durationMs: dur, pre, post: e, failed: isFailedEvent(e)
       });
     } else {
       paired.push({
         tool: e.tool, type: e.type || 'OTHER', info: infoFor(e),
         startEpoch: e.epoch, endEpoch: e.epoch,
         durationMs: 0, pre: null, post: e,
-        failed: e.exitCode && e.exitCode !== '0' && e.exitCode !== 'N/A'
+        failed: isFailedEvent(e)
       });
     }
   }
@@ -283,22 +327,38 @@ function pairEvents() {
   }
 
   paired.sort((a, b) => a.startEpoch - b.startEpoch);
-  paired.forEach((p, i) => p.seq = i + 1);
+  paired.forEach((p, i) => {
+    p.seq = i + 1;
+    p._searchText = buildSearchText(p);
+  });
 }
 
 /* ===== Filters ===== */
-document.getElementById('filterType').addEventListener('change', render);
-document.getElementById('filterSearch').addEventListener('input', render);
-document.getElementById('hideSmall').addEventListener('change', render);
-document.getElementById('slowThreshold').addEventListener('change', render);
+document.getElementById('filterType').addEventListener('change', handleFilterChange);
+document.getElementById('filterSearch').addEventListener('input', handleFilterChange);
+document.getElementById('hideSmall').addEventListener('change', handleFilterChange);
+document.getElementById('slowThreshold').addEventListener('change', handleFilterChange);
+
+function buildSearchText(p) {
+  return [
+    p.tool, p.type, p.info,
+    p.pre?.command, p.pre?.description, p.pre?.agent, p.pre?.inputKeys,
+    p.post?.status, p.post?.result, p.post?.exitCode, p.post?.output, p.post?.stderr
+  ].filter(Boolean).join(' ').toLowerCase();
+}
+
+function handleFilterChange() {
+  document.getElementById('detailPanel').classList.remove('active');
+  render();
+}
 
 function getFiltered() {
   const type = document.getElementById('filterType').value;
-  const search = document.getElementById('filterSearch').value.toLowerCase();
+  const search = document.getElementById('filterSearch').value.trim().toLowerCase();
   const hideSmall = document.getElementById('hideSmall').checked;
   return paired.filter(p => {
     if (type !== 'all' && p.type !== type) return false;
-    if (search && !JSON.stringify(p).toLowerCase().includes(search)) return false;
+    if (search && !(p._searchText || '').includes(search)) return false;
     if (hideSmall && p.durationMs !== null && p.durationMs < 50) return false;
     return true;
   });
@@ -397,7 +457,7 @@ function renderWaterfall(items, slowMs) {
   const totalSpan = globalEnd - globalStart || 1;
 
   const numTicks = 10;
-  let ticksHtml = '', gridHtml = '';
+  let ticksHtml = '';
   for (let i = 0; i <= numTicks; i++) {
     const pct = i / numTicks * 100;
     const ms = globalStart + totalSpan * i / numTicks;
@@ -406,7 +466,6 @@ function renderWaterfall(items, slowMs) {
       d.getMinutes().toString().padStart(2, '0') + ':' +
       d.getSeconds().toString().padStart(2, '0');
     ticksHtml += `<span class="time-tick" style="left:${pct}%">${label}</span>`;
-    gridHtml += `<div class="time-gridline" style="left:${pct}%"></div>`;
   }
 
   let html = `<div class="waterfall-header">
@@ -430,16 +489,23 @@ function renderWaterfall(items, slowMs) {
     if (p.failed) badge = ' <span class="badge badge-fail">FAIL</span>';
     else if (isSlow) badge = ' <span class="badge badge-slow">SLOW</span>';
 
-    html += `<div class="${rowClass}" data-idx="${idx}" data-seq="${p.seq}" onclick="showDetail(${idx})">
+    html += `<div class="${rowClass}" data-idx="${idx}" data-seq="${p.seq}" role="button" tabindex="0" onclick="showDetail(${idx})" onkeydown="onRowKeydown(event, ${idx})">
       <div class="wf-seq">${p.seq}</div>
       <div class="wf-tool mono">${esc(p.tool)}${badge}</div>
       <div class="wf-info mono" title="${esc(p.info)}">${esc(trunc(p.info, 45))}</div>
       <div class="wf-dur" style="${durStyle}">${durText}</div>
-      <div class="wf-bar-cell">${gridHtml}<div class="${barClass}" style="left:${startPct}%;width:${widthPct}%" title="${esc(p.tool)} — ${fmt(p.durationMs)}"></div></div>
+      <div class="wf-bar-cell"><div class="${barClass}" style="left:${startPct}%;width:${widthPct}%" title="${esc(p.tool)} - ${fmt(p.durationMs)}"></div></div>
     </div>`;
   });
 
   container.innerHTML = html;
+}
+
+function onRowKeydown(event, idx) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    showDetail(idx);
+  }
 }
 
 /* ===== Detail panel ===== */
@@ -456,7 +522,7 @@ function showDetail(idx) {
   panel.classList.add('active');
 
   const typeBadge = p.type === 'COMMAND' ? 'cmd' : p.type === 'SUBAGENT' ? 'agent' : p.type === 'MCP' ? 'mcp' : 'other';
-  let d = '<h3>#' + p.seq + ' — ' + esc(p.tool) + ' <span class="badge badge-' + typeBadge + '">' + p.type + '</span>';
+  let d = '<h3>#' + p.seq + ' - ' + esc(p.tool) + ' <span class="badge badge-' + typeBadge + '">' + p.type + '</span>';
   if (p.failed) d += ' <span class="badge badge-fail">FAILED</span>';
   if (p.durationMs !== null && p.durationMs >= (parseInt(document.getElementById('slowThreshold').value) || 5000))
     d += ' <span class="badge badge-slow">SLOW</span>';
