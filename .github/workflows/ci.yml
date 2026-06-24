@@ -1,10 +1,10 @@
 name: CI
 
+# GitHub-hosted runners are disabled for this enterprise repository.
+# Keep the workflow available for manual validation, while local validation
+# remains the source of truth via tools/scripts/check_all.py.
 on:
-  pull_request:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   validate:
