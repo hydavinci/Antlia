@@ -33,272 +33,52 @@ const {
 } = require("./lib/config");
 const { httpsGet, pumpGet, pumpPost } = require("./lib/http");
 const { safeReadItems, ok, err } = require("./lib/helpers");
-const { recordEvent } = require("./lib/events");
 const { getAccessToken, getUserAlias } = require("./lib/token-cache");
+const { buildUrl, buildRelativePath } = require("./lib/url");
+const pollClassifier = require("./lib/poll-classifier");
+const {
+  collectBuildIds,
+  makeAssignmentMap,
+  getAssignment,
+  buildUnassignedQueue,
+  summarizeClassifiedItems,
+} = pollClassifier;
+const {
+  normalizeAdoDefCache,
+  serializeAdoDefCache,
+  createAdoDefCache,
+} = require("./lib/ado-cache");
+const { loadIdentity: loadIdentityBase } = require("./lib/identity");
+const { createToolRunner } = require("./lib/tool-runner");
 
 const server = new McpServer({ name: "antlia-tools", version: "1.0.0" });
 const PrIdSchema = z.string().regex(/^\d+$/, "PR ID must be numeric");
 
-function buildUrl(baseUrl, pathname, params = {}) {
-  const url = new URL(baseUrl);
-  const basePath = url.pathname.replace(/\/$/, "");
-  const nextPath = String(pathname).replace(/^\/+/, "");
-  url.pathname = `${basePath}/${nextPath}`;
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null) {
-      url.searchParams.set(key, String(value));
-    }
-  }
-  return url.toString();
-}
-
-function buildRelativePath(pathname, params = {}) {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null) {
-      search.set(key, String(value));
-    }
-  }
-  const query = search.toString();
-  return query ? `${pathname}?${query}` : pathname;
-}
-
-function collectBuildIds(...itemGroups) {
-  const buildIdSet = new Set();
-  for (const items of itemGroups) {
-    for (const item of items || []) {
-      if (item.buildId && /^\d+$/.test(String(item.buildId))) {
-        buildIdSet.add(String(item.buildId));
-      }
-    }
-  }
-  return [...buildIdSet];
-}
-
-function makeAssignmentMap(assignments) {
-  const assignmentMap = {};
-  if (!Array.isArray(assignments)) return assignmentMap;
-  for (const entry of assignments) {
-    const key = (entry.key || "").toLowerCase();
-    if (key) {
-      assignmentMap[key] = {
-        assigned_to: entry.value || "",
-        assigned_to_full_name: entry.fullName || "",
-      };
-    }
-  }
-  return assignmentMap;
-}
-
-function getAssignment(uniqueLookup, assignmentMap, userAlias) {
-  const entry = assignmentMap[(uniqueLookup || "").toLowerCase()];
-  if (!entry || !entry.assigned_to) {
-    return { assigned_to: "", assigned_to_full_name: "", assignment_status: "unassigned" };
-  }
-  if (userAlias && entry.assigned_to === userAlias) {
-    return { ...entry, assignment_status: "assigned-self" };
-  }
-  return { ...entry, assignment_status: "assigned-other" };
-}
-
 function classifyPumpItem(item, options) {
-  const {
-    buildIdToDef,
-    defMap,
-    assignmentMap,
-    userAlias,
-    currentPlatform,
-    includeRaw = false,
-  } = options;
-  const bid = String(item.buildId || "");
-  const defId = buildIdToDef[bid] || "";
-  const classified = {
-    uniqueLookup: item.uniqueLookup || "",
-    description: item.description || "",
-    buildId: bid,
-    pipeline_group: defMap[defId] || "Unknown",
-    platform_match: classifyPlatform(item, currentPlatform),
-    ...getAssignment(item.uniqueLookup, assignmentMap, userAlias),
-  };
-  return includeRaw ? { ...classified, raw: item } : classified;
+  return pollClassifier.classifyPumpItem(item, { classifyPlatform, ...options });
 }
 
 function classifyPumpItems(items, options) {
   return (items || []).map((item) => classifyPumpItem(item, options));
 }
 
-function buildUnassignedQueue(buildBreaks, testFailures) {
-  const PIPELINE_PRIORITY = {
-    "Incremental PumpCI": 0,
-    Blocking: 1,
-    "Official Candidate Try": 2,
-    Unknown: 3,
-  };
-  const TYPE_PRIORITY = { build_break: 0, test_failure: 1 };
-  return [
-    ...(buildBreaks || []).map((i) => ({ ...i, type: "build_break" })),
-    ...(testFailures || []).map((i) => ({ ...i, type: "test_failure" })),
-  ]
-    .filter((i) => i.assignment_status === "unassigned" && i.platform_match)
-    .sort((a, b) => {
-      const typeDiff = (TYPE_PRIORITY[a.type] ?? 9) - (TYPE_PRIORITY[b.type] ?? 9);
-      if (typeDiff !== 0) return typeDiff;
-      return (PIPELINE_PRIORITY[a.pipeline_group] ?? 9) - (PIPELINE_PRIORITY[b.pipeline_group] ?? 9);
-    })
-    .map((i) => ({
-      uniqueLookup: i.uniqueLookup,
-      type: i.type,
-      pipeline_group: i.pipeline_group,
-      description: i.description,
-    }));
-}
-
-function summarizeClassifiedItems(items) {
-  const summary = {
-    total: 0,
-    platform_match: 0,
-    platform_mismatch: 0,
-    by_assignment_status: {},
-    by_pipeline_group: {},
-  };
-  for (const item of items || []) {
-    summary.total += 1;
-    if (item.platform_match) summary.platform_match += 1;
-    else summary.platform_mismatch += 1;
-    const assignment = item.assignment_status || "unknown";
-    const pipeline = item.pipeline_group || "Unknown";
-    summary.by_assignment_status[assignment] =
-      (summary.by_assignment_status[assignment] || 0) + 1;
-    summary.by_pipeline_group[pipeline] =
-      (summary.by_pipeline_group[pipeline] || 0) + 1;
-  }
-  return summary;
-}
-
-function recordToolDuration(repoRoot, tool, startMs, status, extra = {}) {
-  recordEvent(repoRoot, {
-    kind: "tool",
-    tool,
-    status,
-    duration_ms: Date.now() - startMs,
-    ...extra,
+async function loadIdentity(config, repoRoot, forceRefresh = false) {
+  return loadIdentityBase(config, repoRoot, {
+    execAsync,
+    getAccessToken,
+    getUserAlias,
+    forceRefresh,
   });
 }
 
-async function runTool(toolName, handler) {
-  const startMs = Date.now();
-  const repoRoot = resolveRepoRoot();
-  try {
-    const result = await handler(repoRoot);
-    recordToolDuration(repoRoot, toolName, startMs, result?.isError ? "error" : "ok");
-    return result;
-  } catch (e) {
-    recordToolDuration(repoRoot, toolName, startMs, "error", { error: e.message });
-    return err(e.message);
-  }
-}
-
-async function loadIdentity(config, repoRoot, forceRefresh = false) {
-  const thresholdMinutes = config.authentication.tokenRefreshThresholdMinutes || 45;
-  const ttlSeconds = config.authentication.tokenFileCacheTtlSeconds || 600;
-  const adoResource = config.authentication.aad.resourceIds.ado;
-  const pumpResource = config.authentication.aad.resourceIds.pumpui;
-
-  const [adoResult, pumpResult, aliasResult] = await Promise.allSettled([
-    getAccessToken(adoResource, {
-      repoRoot,
-      execAsync,
-      thresholdMinutes,
-      forceRefresh,
-    }),
-    getAccessToken(pumpResource, {
-      repoRoot,
-      execAsync,
-      thresholdMinutes,
-      forceRefresh,
-    }),
-    getUserAlias({ repoRoot, execAsync, ttlSeconds }),
-  ]);
-
-  if (adoResult.status === "rejected") {
-    throw new Error(`ADO token fetch failed: ${adoResult.reason?.message || "empty token"}`);
-  }
-  if (pumpResult.status === "rejected") {
-    throw new Error(`PumpUI token fetch failed: ${pumpResult.reason?.message || "empty token"}`);
-  }
-
-  const alias = aliasResult.status === "fulfilled"
-    ? aliasResult.value
-    : { userAlias: "", source: "unavailable" };
-
-  return {
-    ado_token: adoResult.value.accessToken,
-    pump_token: pumpResult.value.accessToken,
-    user_alias: alias.userAlias,
-    token_sources: {
-      ado: adoResult.value.source,
-      pump: pumpResult.value.source,
-      user_alias: alias.source,
-    },
-  };
-}
+const runTool = createToolRunner(resolveRepoRoot, err);
 
 // ---------------------------------------------------------------------------
 // In-memory ADO definition cache (persisted to disk, loaded once at startup)
 // Avoids 300-800ms disk I/O per antlia_poll call on cache-hot sessions.
 // ---------------------------------------------------------------------------
-const ADO_DEF_CACHE_VERSION = 1;
-let adoDefCache = {};
-let adoDefCachePath = null;
+const adoDefCache = createAdoDefCache(resolveRepoRoot);
 
-function normalizeAdoDefCache(raw) {
-  const source = raw && raw.entries && typeof raw.entries === "object" ? raw.entries : raw;
-  const normalized = {};
-  if (!source || typeof source !== "object" || Array.isArray(source)) return normalized;
-  for (const [buildId, value] of Object.entries(source)) {
-    const defId = value && typeof value === "object" ? value.definition_id : value;
-    if (/^\d+$/.test(String(buildId)) && defId !== undefined && defId !== null) {
-      normalized[String(buildId)] = String(defId);
-    }
-  }
-  return normalized;
-}
-
-function serializeAdoDefCache(cache) {
-  return {
-    version: ADO_DEF_CACHE_VERSION,
-    updated_at: new Date().toISOString(),
-    entries: Object.fromEntries(
-      Object.entries(cache || {}).map(([buildId, defId]) => [
-        buildId,
-        { definition_id: String(defId) },
-      ])
-    ),
-  };
-}
-
-function loadAdoDefCache() {
-  try {
-    const repoRoot = resolveRepoRoot();
-    if (repoRoot) {
-      adoDefCachePath = path.join(repoRoot, ".antlia", "cache", "ado_definitions.json");
-      fs.mkdirSync(path.dirname(adoDefCachePath), { recursive: true });
-      adoDefCache = normalizeAdoDefCache(JSON.parse(fs.readFileSync(adoDefCachePath, "utf8")));
-    }
-  } catch { /* no cache yet — start empty */ }
-}
-
-function persistAdoDefCache() {
-  if (!adoDefCachePath) return;
-  try {
-    fs.writeFileSync(adoDefCachePath, JSON.stringify(serializeAdoDefCache(adoDefCache), null, 2));
-  } catch (e) {
-    console.error(`[antlia] cache write failed: ${e.message}`);
-  }
-}
-
-// Load cache once at startup
-loadAdoDefCache();
 
 // ---------------------------------------------------------------------------
 // Tool: antlia_poll
@@ -386,9 +166,9 @@ server.tool(
       const uniqueBuildIds = collectBuildIds(bbItems, tfItems);
 
       // Use in-memory ADO definition cache (loaded at startup, avoids per-poll disk I/O)
-      const uncachedIds = uniqueBuildIds.filter(bid => !adoDefCache[bid]);
+      const uncachedIds = uniqueBuildIds.filter((bid) => !adoDefCache.has(bid));
       const buildIdToDef = Object.fromEntries(
-        uniqueBuildIds.filter(bid => adoDefCache[bid]).map(bid => [bid, adoDefCache[bid]])
+        uniqueBuildIds.filter((bid) => adoDefCache.has(bid)).map((bid) => [bid, adoDefCache.get(bid)])
       );
 
       if (uncachedIds.length > 0) {
@@ -406,11 +186,11 @@ server.tool(
             const defId = String(build.definition?.id || "");
             if (bid) {
               buildIdToDef[bid] = defId;
-              adoDefCache[bid] = defId;
+              adoDefCache.set(bid, defId);
             }
           }
           // Persist to disk only when new entries were added
-          persistAdoDefCache();
+          adoDefCache.persist();
         } catch (e) {
           return err(`ADO builds batch API failed: ${e.message}`);
         }
