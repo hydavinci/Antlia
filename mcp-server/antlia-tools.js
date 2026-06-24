@@ -82,6 +82,213 @@ const runTool = createToolRunner(resolveRepoRoot, err);
 // ---------------------------------------------------------------------------
 const adoDefCache = createAdoDefCache(resolveRepoRoot);
 
+async function runAntliaPoll(
+  { pr_id, ado_token, pump_token, user_alias },
+  deps = {}
+) {
+  const metrics = {
+    build_breaks_count: 0,
+    test_failures_count: 0,
+    build_ids_total: 0,
+    ado_cache_hits: 0,
+    ado_cache_misses: 0,
+    assignment_lookup_status: pump_token ? "pending" : "skipped",
+    assignment_items: 0,
+  };
+  const fail = (message) => err(message, { antlia_metrics: metrics });
+
+  const repoRoot = Object.prototype.hasOwnProperty.call(deps, "repoRoot")
+    ? deps.repoRoot
+    : resolveRepoRoot();
+  const config = deps.config || (deps.loadConfig || loadConfig)();
+  const pumpBase = config.api.endpoints.pumpui.baseUrl;
+  const adoBase = config.api.endpoints.ado.baseUrl;
+  const adoApiVer = config.api.endpoints.ado.apiVersion;
+  const getHttps = deps.httpsGet || httpsGet;
+  const getPump = deps.pumpGet || pumpGet;
+  const cache = deps.adoDefCache || adoDefCache;
+  const detectCurrentPlatform = deps.detectPlatform || detectPlatform;
+  const now = deps.now || (() => new Date());
+  const fsApi = deps.fs || fs;
+  const pathApi = deps.path || path;
+  const pluginRoot = deps.pluginRoot || PLUGIN_ROOT;
+
+  if (!repoRoot) {
+    return fail(
+      "Could not resolve the Edge repository root. Set REPO_ROOT to your Edge checkout " +
+        "when the MCP server starts from the Antlia plugin directory."
+    );
+  }
+
+  const antliaDir = pathApi.join(repoRoot, ".antlia");
+  fsApi.mkdirSync(antliaDir, { recursive: true });
+
+  // Fetch BB + TF lists in parallel
+  const bbPath = pathApi.join(antliaDir, "bb_items.json");
+  const tfPath = pathApi.join(antliaDir, "tf_items.json");
+
+  const headers = {
+    Authorization: `Bearer ${pump_token || ado_token}`,
+    "x-sheriffui-enable-related-active-issues": "Disabled",
+    "x-sheriffui-enable-min-confidence-inspect": "Enabled",
+  };
+
+  const [bbResult, tfResult] = await Promise.allSettled([
+    getHttps(
+      buildUrl(pumpBase, "/api/issues/active-build-break-items", { pullRequestId: pr_id }),
+      headers
+    ),
+    getHttps(
+      buildUrl(pumpBase, "/api/issues/active-test-failure-items", { pullRequestId: pr_id }),
+      headers
+    ),
+  ]);
+
+  const fetchErrors = {};
+  const bbData = bbResult.status === "fulfilled" ? bbResult.value : null;
+  const tfData = tfResult.status === "fulfilled" ? tfResult.value : null;
+  if (bbResult.status === "rejected") {
+    fetchErrors.build_breaks = bbResult.reason?.message || String(bbResult.reason);
+  }
+  if (tfResult.status === "rejected") {
+    fetchErrors.test_failures = tfResult.reason?.message || String(tfResult.reason);
+  }
+  if (!bbData && !tfData) {
+    return fail(
+      "PumpUI poll failed: " +
+        `build breaks: ${fetchErrors.build_breaks || "unknown"}; ` +
+        `test failures: ${fetchErrors.test_failures || "unknown"}`
+    );
+  }
+
+  // Write raw items to disk for vpython3 classify_pull_result.py compatibility
+  if (bbData) fsApi.writeFileSync(bbPath, JSON.stringify(bbData, null, 2));
+  if (tfData) fsApi.writeFileSync(tfPath, JSON.stringify(tfData, null, 2));
+
+  const bbItems = bbData?.items && Array.isArray(bbData.items) ? bbData.items : [];
+  const tfItems = tfData?.items && Array.isArray(tfData.items) ? tfData.items : [];
+  metrics.build_breaks_count = bbItems.length;
+  metrics.test_failures_count = tfItems.length;
+
+  // Pipeline definition mapping
+  let defMap = deps.defMap;
+  if (!defMap) {
+    const defMapPath = pathApi.join(pluginRoot, "tools", "pipeline-definition-map.json");
+    try {
+      const defMapRaw = JSON.parse(fsApi.readFileSync(defMapPath, "utf8"));
+      defMap = defMapRaw.definitionIdToFilterGroup || {};
+    } catch (e) {
+      return fail(`Cannot read pipeline-definition-map.json: ${e.message}`);
+    }
+  }
+
+  // Collect unique build IDs for ADO definition lookup
+  const uniqueBuildIds = collectBuildIds(bbItems, tfItems);
+  const cachedIds = uniqueBuildIds.filter((bid) => cache.has(bid));
+  const uncachedIds = uniqueBuildIds.filter((bid) => !cache.has(bid));
+  metrics.build_ids_total = uniqueBuildIds.length;
+  metrics.ado_cache_hits = cachedIds.length;
+  metrics.ado_cache_misses = uncachedIds.length;
+
+  // Use in-memory ADO definition cache (loaded at startup, avoids per-poll disk I/O)
+  const buildIdToDef = Object.fromEntries(cachedIds.map((bid) => [bid, cache.get(bid)]));
+
+  if (uncachedIds.length > 0) {
+    const idsParam = uncachedIds.join(",");
+    try {
+      const batchData = await getHttps(
+        buildUrl(adoBase, "/_apis/build/builds", {
+          buildIds: idsParam,
+          "api-version": adoApiVer,
+        }),
+        { Authorization: `Bearer ${ado_token}` }
+      );
+      for (const build of batchData.value || []) {
+        const bid = String(build.id || "");
+        const defId = String(build.definition?.id || "");
+        if (bid) {
+          buildIdToDef[bid] = defId;
+          cache.set(bid, defId);
+        }
+      }
+      // Persist to disk only when new entries were added
+      cache.persist();
+    } catch (e) {
+      return fail(`ADO builds batch API failed: ${e.message}`);
+    }
+  }
+
+  const currentPlatform = detectCurrentPlatform();
+
+  // Assignment lookup (parallel)
+  let assignmentMap = {};
+  if (pump_token) {
+    try {
+      const allAssignments = await getPump(
+        buildRelativePath("api/editable/assignment", {
+          issueTypes: "build_break,test_failure",
+          pullRequestId: pr_id,
+        }),
+        pump_token
+      ).catch(() => []);
+      metrics.assignment_lookup_status = "ok";
+      metrics.assignment_items = Array.isArray(allAssignments) ? allAssignments.length : 0;
+      assignmentMap = makeAssignmentMap(allAssignments);
+    } catch {
+      metrics.assignment_lookup_status = "error";
+      // Assignment lookup is best-effort
+    }
+  }
+
+  const classifyOptions = {
+    buildIdToDef,
+    defMap,
+    assignmentMap,
+    userAlias: user_alias,
+    currentPlatform,
+    errorCategories: config.errorClassification?.categories || {},
+    sortedPatterns: buildSortedPatterns(config.errorClassification?.categories || {}),
+  };
+  const buildBreaks = classifyPumpItems(bbItems, classifyOptions);
+  const testFailures = classifyPumpItems(tfItems, classifyOptions);
+  const fullBuildBreaks = buildBreaks.map((item, index) => ({ ...item, raw: bbItems[index] }));
+  const fullTestFailures = testFailures.map((item, index) => ({ ...item, raw: tfItems[index] }));
+  const unassignedQueue = buildUnassignedQueue(buildBreaks, testFailures);
+  const summary = {
+    build_breaks: summarizeClassifiedItems(buildBreaks),
+    test_failures: summarizeClassifiedItems(testFailures),
+  };
+
+  // Write full result to disk
+  const fullResult = {
+    platform: currentPlatform,
+    fetched_at: now().toISOString(),
+    fetch_errors: fetchErrors,
+    summary,
+    build_breaks: fullBuildBreaks,
+    test_failures: fullTestFailures,
+  };
+  const validationError = validatePullResultContract(fullResult);
+  if (validationError) {
+    return fail(`MCP pull_result contract validation failed: ${validationError}`);
+  }
+  fsApi.writeFileSync(
+    pathApi.join(antliaDir, "pull_result.json"),
+    JSON.stringify(fullResult, null, 2)
+  );
+
+  // Return slim result to LLM
+  return ok({
+    platform: currentPlatform,
+    build_breaks: buildBreaks,
+    test_failures: testFailures,
+    unassigned_queue: unassignedQueue,
+    summary,
+    fetched_at: fullResult.fetched_at,
+    fetch_errors: fetchErrors,
+  }, { antlia_metrics: metrics });
+}
+
 
 // ---------------------------------------------------------------------------
 // Tool: antlia_poll
@@ -99,178 +306,7 @@ server.tool(
     pump_token: z.string().optional().describe("PumpUI Bearer token (omit to skip assignment check)"),
     user_alias: z.string().optional().describe("Current user alias (for self-assigned classification)"),
   },
-  async ({ pr_id, ado_token, pump_token, user_alias }) => runTool("antlia_poll", async (repoRoot) => {
-      const config = loadConfig();
-      const pumpBase = config.api.endpoints.pumpui.baseUrl;
-      const adoBase = config.api.endpoints.ado.baseUrl;
-      const adoApiVer = config.api.endpoints.ado.apiVersion;
-
-      if (!repoRoot) {
-        return err(
-          "Could not resolve the Edge repository root. Set REPO_ROOT to your Edge checkout " +
-            "when the MCP server starts from the Antlia plugin directory."
-        );
-      }
-
-      const antliaDir = path.join(repoRoot, ".antlia");
-      fs.mkdirSync(antliaDir, { recursive: true });
-
-      // Fetch BB + TF lists in parallel
-      const bbPath = path.join(antliaDir, "bb_items.json");
-      const tfPath = path.join(antliaDir, "tf_items.json");
-
-      const headers = {
-        Authorization: `Bearer ${pump_token || ado_token}`,
-        "x-sheriffui-enable-related-active-issues": "Disabled",
-        "x-sheriffui-enable-min-confidence-inspect": "Enabled",
-      };
-
-      const [bbResult, tfResult] = await Promise.allSettled([
-        httpsGet(
-          buildUrl(pumpBase, "/api/issues/active-build-break-items", { pullRequestId: pr_id }),
-          headers
-        ),
-        httpsGet(
-          buildUrl(pumpBase, "/api/issues/active-test-failure-items", { pullRequestId: pr_id }),
-          headers
-        ),
-      ]);
-
-      const fetchErrors = {};
-      const bbData = bbResult.status === "fulfilled" ? bbResult.value : null;
-      const tfData = tfResult.status === "fulfilled" ? tfResult.value : null;
-      if (bbResult.status === "rejected") {
-        fetchErrors.build_breaks = bbResult.reason?.message || String(bbResult.reason);
-      }
-      if (tfResult.status === "rejected") {
-        fetchErrors.test_failures = tfResult.reason?.message || String(tfResult.reason);
-      }
-      if (!bbData && !tfData) {
-        return err(
-          "PumpUI poll failed: " +
-            `build breaks: ${fetchErrors.build_breaks || "unknown"}; ` +
-            `test failures: ${fetchErrors.test_failures || "unknown"}`
-        );
-      }
-
-      // Write raw items to disk for vpython3 classify_pull_result.py compatibility
-      if (bbData) fs.writeFileSync(bbPath, JSON.stringify(bbData, null, 2));
-      if (tfData) fs.writeFileSync(tfPath, JSON.stringify(tfData, null, 2));
-
-      const bbItems = bbData?.items && Array.isArray(bbData.items) ? bbData.items : [];
-      const tfItems = tfData?.items && Array.isArray(tfData.items) ? tfData.items : [];
-
-      // Pipeline definition mapping
-      const defMapPath = path.join(PLUGIN_ROOT, "tools", "pipeline-definition-map.json");
-      let defMap = {};
-      try {
-        const defMapRaw = JSON.parse(fs.readFileSync(defMapPath, "utf8"));
-        defMap = defMapRaw.definitionIdToFilterGroup || {};
-      } catch (e) {
-        return err(`Cannot read pipeline-definition-map.json: ${e.message}`);
-      }
-
-      // Collect unique build IDs for ADO definition lookup
-      const uniqueBuildIds = collectBuildIds(bbItems, tfItems);
-
-      // Use in-memory ADO definition cache (loaded at startup, avoids per-poll disk I/O)
-      const uncachedIds = uniqueBuildIds.filter((bid) => !adoDefCache.has(bid));
-      const buildIdToDef = Object.fromEntries(
-        uniqueBuildIds.filter((bid) => adoDefCache.has(bid)).map((bid) => [bid, adoDefCache.get(bid)])
-      );
-
-      if (uncachedIds.length > 0) {
-        const idsParam = uncachedIds.join(",");
-        try {
-          const batchData = await httpsGet(
-            buildUrl(adoBase, "/_apis/build/builds", {
-              buildIds: idsParam,
-              "api-version": adoApiVer,
-            }),
-            { Authorization: `Bearer ${ado_token}` }
-          );
-          for (const build of batchData.value || []) {
-            const bid = String(build.id || "");
-            const defId = String(build.definition?.id || "");
-            if (bid) {
-              buildIdToDef[bid] = defId;
-              adoDefCache.set(bid, defId);
-            }
-          }
-          // Persist to disk only when new entries were added
-          adoDefCache.persist();
-        } catch (e) {
-          return err(`ADO builds batch API failed: ${e.message}`);
-        }
-      }
-
-      const currentPlatform = detectPlatform();
-
-      // Assignment lookup (parallel)
-      let assignmentMap = {};
-      if (pump_token) {
-        try {
-          const allAssignments = await pumpGet(
-            buildRelativePath("api/editable/assignment", {
-              issueTypes: "build_break,test_failure",
-              pullRequestId: pr_id,
-            }),
-            pump_token
-          ).catch(() => []);
-          assignmentMap = makeAssignmentMap(allAssignments);
-        } catch {
-          // Assignment lookup is best-effort
-        }
-      }
-
-      const classifyOptions = {
-        buildIdToDef,
-        defMap,
-        assignmentMap,
-        userAlias: user_alias,
-        currentPlatform,
-        errorCategories: config.errorClassification?.categories || {},
-        sortedPatterns: buildSortedPatterns(config.errorClassification?.categories || {}),
-      };
-      const buildBreaks = classifyPumpItems(bbItems, classifyOptions);
-      const testFailures = classifyPumpItems(tfItems, classifyOptions);
-      const fullBuildBreaks = buildBreaks.map((item, index) => ({ ...item, raw: bbItems[index] }));
-      const fullTestFailures = testFailures.map((item, index) => ({ ...item, raw: tfItems[index] }));
-      const unassignedQueue = buildUnassignedQueue(buildBreaks, testFailures);
-      const summary = {
-        build_breaks: summarizeClassifiedItems(buildBreaks),
-        test_failures: summarizeClassifiedItems(testFailures),
-      };
-
-      // Write full result to disk
-      const fullResult = {
-        platform: currentPlatform,
-        fetched_at: new Date().toISOString(),
-        fetch_errors: fetchErrors,
-        summary,
-        build_breaks: fullBuildBreaks,
-        test_failures: fullTestFailures,
-      };
-      const validationError = validatePullResultContract(fullResult);
-      if (validationError) {
-        return err(`MCP pull_result contract validation failed: ${validationError}`);
-      }
-      fs.writeFileSync(
-        path.join(antliaDir, "pull_result.json"),
-        JSON.stringify(fullResult, null, 2)
-      );
-
-      // Return slim result to LLM
-      return ok({
-        platform: currentPlatform,
-        build_breaks: buildBreaks,
-        test_failures: testFailures,
-        unassigned_queue: unassignedQueue,
-        summary,
-        fetched_at: fullResult.fetched_at,
-        fetch_errors: fetchErrors,
-      });
-  })
+  async (args) => runTool("antlia_poll", async (repoRoot) => runAntliaPoll(args, { repoRoot }))
 );
 
 // ---------------------------------------------------------------------------
@@ -528,5 +564,6 @@ if (typeof module !== "undefined") {
     normalizeAdoDefCache,
     serializeAdoDefCache,
     loadIdentity,
+    runAntliaPoll,
   };
 }

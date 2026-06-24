@@ -83,7 +83,7 @@ function loadDashboardContext() {
     ANTLIA_DASHBOARD_DATA: undefined,
   };
   vm.createContext(context);
-  vm.runInContext(`${match[1]}\nthis.__dashboardTest = { pairEvents, getFiltered, buildSearchText, computeSessionStats };`, context);
+  vm.runInContext(`${match[1]}\nthis.__dashboardTest = { pairEvents, getFiltered, buildSearchText, computeSessionStats, handleFiles };`, context);
   return { context, elements };
 }
 
@@ -145,4 +145,33 @@ test("dashboard computes session-level stats for failures, pending work, and typ
   assert.equal(context.__stats.slow.count, 1);
   assert.equal(context.__stats.byType.SUBAGENT.avgMs, 6000);
   assert.equal(context.__stats.byType.MCP.failures, 1);
+});
+
+test("dashboard preserves file sessions and computes per-session stats", async () => {
+  const { context } = loadDashboardContext();
+  context.__files = [
+    {
+      name: "session-a.jsonl",
+      text: async () => [
+        JSON.stringify({ phase: "pre", type: "COMMAND", tool: "shell", command: "npm test", epoch: 1000 }),
+        JSON.stringify({ phase: "post", type: "COMMAND", tool: "shell", command: "npm test", epoch: 1300, exitCode: "0" }),
+      ].join("\n"),
+    },
+    {
+      name: "session-b.jsonl",
+      text: async () => [
+        JSON.stringify({ phase: "pre", type: "MCP", tool: "antlia_poll", epoch: 2000 }),
+        JSON.stringify({ phase: "post", type: "MCP", tool: "antlia_poll", epoch: 6000, status: "ok" }),
+      ].join("\n"),
+    },
+  ];
+
+  await vm.runInContext("handleFiles(__files)", context);
+  vm.runInContext("this.__paired = paired; this.__stats = computeSessionStats(paired, 1000);", context);
+
+  assert.equal(context.__paired[0].session, "session-a.jsonl");
+  assert.equal(context.__paired[1].session, "session-b.jsonl");
+  assert.equal(context.__stats.sessionCount, 2);
+  assert.equal(context.__stats.bySession["session-a.jsonl"].durationMs, 300);
+  assert.equal(context.__stats.bySession["session-b.jsonl"].slow, 1);
 });

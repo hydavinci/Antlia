@@ -265,6 +265,24 @@ class TestAdditionalProperties(unittest.TestCase):
         errors = validate({'name': 'test', 'count': 'not_int'}, schema)
         self.assertTrue(any('expected integer' in e for e in errors))
 
+    def test_additional_properties_schema_is_validated_recursively(self):
+        schema = {
+            'type': 'object',
+            'additionalProperties': {
+                'type': 'object',
+                'required': ['status'],
+                'properties': {
+                    'status': {'type': 'string', 'enum': ['pending', 'fixed']},
+                },
+            },
+        }
+
+        missing_errors = validate({'issue1': {}}, schema)
+        enum_errors = validate({'issue1': {'status': 'disabled_test'}}, schema)
+
+        self.assertTrue(any('issue1.status' in e and 'missing' in e for e in missing_errors))
+        self.assertTrue(any('issue1.status=disabled_test not in' in e for e in enum_errors))
+
 
 class TestNullHandling(unittest.TestCase):
     """Test null value handling."""
@@ -296,6 +314,131 @@ class TestDateTimeFormat(unittest.TestCase):
 
 class TestCheckedInSchemas(unittest.TestCase):
     """Regression tests for checked-in schema features used by Antlia."""
+
+    def test_state_schema_accepts_documented_disabled_test_status(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        with open(repo_root / 'schemas' / 'state.schema.json') as f:
+            schema = json.load(f)
+
+        data = {
+            'pr_id': 123,
+            'branch': 'feature/test',
+            'phase': 'test_failure',
+            'last_poll': '2026-06-24T10:30:00Z',
+            'parallel': 2,
+            'orchestrator': {
+                'slots': [{'id': 0, 'status': 'idle'}],
+                'fix_queue': [],
+                'active_fixers': {'builder': [], 'tester': []},
+                'active_reviewers': [],
+            },
+            'issues': {
+                'TF;browser_tests.exe': {
+                    'status': 'disabled_test',
+                    'issue_type': 'test_failure',
+                    'pipeline_group': 'Blocking',
+                    'attempts': 1,
+                    'error_category': 'assertion_failure',
+                }
+            },
+        }
+
+        self.assertEqual(validate(data, schema), [])
+
+    def test_state_schema_rejects_unknown_issue_status(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        with open(repo_root / 'schemas' / 'state.schema.json') as f:
+            schema = json.load(f)
+
+        data = {
+            'pr_id': 123,
+            'branch': 'feature/test',
+            'phase': 'build_break',
+            'last_poll': '2026-06-24T10:30:00Z',
+            'parallel': 1,
+            'orchestrator': {
+                'slots': [{'id': 0, 'status': 'idle'}],
+                'fix_queue': [],
+                'active_fixers': {'builder': [], 'tester': []},
+                'active_reviewers': [],
+            },
+            'issues': {'BB;foo.obj': {'status': 'surprise'}},
+        }
+
+        errors = validate(data, schema)
+
+        self.assertTrue(any('issues.BB;foo.obj.status=surprise not in' in e for e in errors))
+
+    def test_checked_in_schema_golden_samples_are_valid(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        samples = {
+            'issue.schema.json': {
+                'uniqueLookup': 'Build;foo.obj',
+                'description': 'compile failed',
+                'pipeline_group': 'Blocking',
+                'platform_match': True,
+                'build_target_hint': {
+                    'target': 'foo.obj',
+                    'error': 'compile failed',
+                    'error_category': 'unknown',
+                },
+            },
+            'notes.schema.json': {
+                'issue_key': 'Build;foo.obj',
+                'issue_slug': 'Build_foo.obj',
+                'issue_type': 'build_break',
+                'branch': 'feature/test',
+                'reproduced': True,
+                'fix_summary': 'Updated include.',
+                'files_changed': ['src/foo.cc'],
+            },
+            'investigation.schema.json': {
+                'issue_key': 'Build;foo.obj',
+                'issue_slug': 'Build_foo.obj',
+                'issue_type': 'build_break',
+                'reproduced': True,
+            },
+            'review.schema.json': {
+                'verdict': 'approved',
+                'feedback': 'Looks correct.',
+                'confidence': 'high',
+                'score': 95,
+                'grade': 'A',
+                'risk_level': 'low',
+                'dimensions': {
+                    'fix_accuracy_correctness': 'pass',
+                    'safety': 'pass',
+                    'minimality': 'pass',
+                    'readability_style': 'pass',
+                    'build_platform': 'pass',
+                },
+            },
+            'pull_result.schema.json': {
+                'platform': 'windows',
+                'fetched_at': '2026-06-24T10:30:00Z',
+                'build_breaks': [
+                    {
+                        'uniqueLookup': 'Build;foo.obj',
+                        'uniqueLookupNormalized': 'build;foo.obj',
+                        'description': 'compile failed',
+                        'pipeline_group': 'Blocking',
+                        'platform_match': True,
+                        'build_target_hint': {
+                            'target': 'foo.obj',
+                            'error': 'compile failed',
+                            'error_category': 'unknown',
+                        },
+                    },
+                ],
+                'test_failures': [],
+            },
+        }
+
+        for schema_name, sample in samples.items():
+            with self.subTest(schema=schema_name):
+                with open(repo_root / 'schemas' / schema_name) as f:
+                    schema = json.load(f)
+                self.assertEqual(validate(sample, schema), [])
 
     def test_pull_result_schema_requires_target_hint_for_test_failures(self):
         repo_root = Path(__file__).resolve().parents[2]

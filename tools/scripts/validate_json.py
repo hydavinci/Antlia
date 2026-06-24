@@ -76,7 +76,8 @@ def _type_errors(value: Any, type_spec: Any, path: str) -> List[str]:
     if value is None and not allow_null:
         errors.append(f'{path}: got null but null not allowed')
     elif value is not None and allowed_types and not isinstance(value, allowed_types):
-        errors.append(f'{path}: expected {types}, got {type(value).__name__}')
+        expected_label = types[0] if len(types) == 1 else types
+        errors.append(f'{path}: expected {expected_label}, got {type(value).__name__}')
     # null-only type: only None is valid
     elif value is not None and not non_null_types and allow_null:
         errors.append(f'{path}: expected null, got {type(value).__name__}')
@@ -115,7 +116,33 @@ def validate(
     except ValueError as e:
         errors.append(f'{path or "$"}: {e}')
         return errors
+    current_path = path or '$'
+
+    # Constraints on the current schema. Property validation below keeps its
+    # direct checks for scalar properties, but these root-level checks are
+    # needed when validate() is called recursively for additionalProperties or
+    # array items.
+    if 'enum' in schema and data not in schema['enum']:
+        errors.append(f'{current_path}={data} not in {schema["enum"]}')
+    if 'pattern' in schema and isinstance(data, str):
+        if not _get_pattern(schema['pattern']).search(data):
+            errors.append(f'{current_path}: "{data}" does not match pattern /{schema["pattern"]}/')
+    if schema.get('format') == 'date-time' and isinstance(data, str):
+        if not _DATETIME_RE.match(data):
+            errors.append(f'{current_path}: "{data}" is not a valid date-time')
+    if isinstance(data, (int, float)):
+        if 'minimum' in schema and data < schema['minimum']:
+            errors.append(f'{current_path}: {data} < minimum {schema["minimum"]}')
+        if 'maximum' in schema and data > schema['maximum']:
+            errors.append(f'{current_path}: {data} > maximum {schema["maximum"]}')
+
     errors.extend(_type_errors(data, schema.get('type'), path or '$'))
+    if isinstance(data, list) and 'items' in schema:
+        item_schema = schema['items']
+        for i, item in enumerate(data):
+            item_path = f'{current_path}[{i}]' if current_path != '$' else f'$[{i}]'
+            errors.extend(validate(item, item_schema, item_path, _depth + 1, root_schema))
+        return errors
     if not isinstance(data, dict):
         return errors
 
@@ -162,7 +189,7 @@ def validate(
                 errors.append(f'{field_path}: {val} > maximum {prop["maximum"]}')
 
         # Recurse into nested objects
-        if isinstance(val, dict) and 'properties' in prop:
+        if isinstance(val, dict) and ('properties' in prop or 'additionalProperties' in prop):
             errors.extend(validate(val, prop, field_path, _depth + 1, root_schema))
 
         # Validate array items
@@ -179,14 +206,12 @@ def validate(
         extra = set(data.keys()) - defined_keys
         for k in extra:
             errors.append(f'{path}.{k}: unexpected additional property')
-    elif isinstance(additional, dict) and 'type' in additional:
-        extra_type_name = additional['type']
-        expected = TYPE_MAP.get(extra_type_name)
-        if expected:
-            defined_keys = set(props.keys())
-            for k, v in data.items():
-                if k not in defined_keys and v is not None and not isinstance(v, expected):
-                    errors.append(f'{path}.{k}: expected {extra_type_name}, got {type(v).__name__}')
+    elif isinstance(additional, dict):
+        defined_keys = set(props.keys())
+        for k, v in data.items():
+            if k not in defined_keys:
+                field_path = f'{path}.{k}' if path else f'.{k}'
+                errors.extend(validate(v, additional, field_path, _depth + 1, root_schema))
 
     return errors
 

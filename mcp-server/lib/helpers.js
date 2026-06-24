@@ -15,15 +15,22 @@ function safeReadItems(filePath) {
   }
 }
 
-function ok(data) {
-  return { content: [{ type: "text", text: JSON.stringify(data) }] };
+function withMeta(response, meta) {
+  if (meta && Object.keys(meta).length) {
+    response._meta = meta;
+  }
+  return response;
 }
 
-function err(message) {
-  return {
+function ok(data, meta = {}) {
+  return withMeta({ content: [{ type: "text", text: JSON.stringify(data) }] }, meta);
+}
+
+function err(message, meta = {}) {
+  return withMeta({
     content: [{ type: "text", text: JSON.stringify({ error: message }) }],
     isError: true,
-  };
+  }, meta);
 }
 
 module.exports = { safeReadItems, ok, err };

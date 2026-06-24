@@ -18,7 +18,8 @@ function createToolRunner(resolveRepoRoot, err) {
     const repoRoot = resolveRepoRoot();
     try {
       const result = await handler(repoRoot);
-      recordToolDuration(repoRoot, toolName, startMs, result?.isError ? "error" : "ok");
+      const metrics = result?._meta?.antlia_metrics || {};
+      recordToolDuration(repoRoot, toolName, startMs, result?.isError ? "error" : "ok", metrics);
       return result;
     } catch (e) {
       recordToolDuration(repoRoot, toolName, startMs, "error", { error: e.message });

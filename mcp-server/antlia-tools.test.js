@@ -32,6 +32,7 @@ const {
   summarizeClassifiedItems,
   normalizeAdoDefCache,
   serializeAdoDefCache,
+  runAntliaPoll,
 } = require("./antlia-tools.js");
 
 // ---------------------------------------------------------------------------
@@ -471,6 +472,109 @@ describe("poll classification helpers", () => {
         },
       }
     );
+  });
+
+  it("runAntliaPoll fetches, classifies, records metrics, and writes full pull_result", async () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "antlia-poll-"));
+    const requestedUrls = [];
+    const cacheEntries = { "102": "901" };
+    const fakeCache = {
+      has(buildId) { return Object.prototype.hasOwnProperty.call(cacheEntries, buildId); },
+      get(buildId) { return cacheEntries[buildId]; },
+      set(buildId, defId) { cacheEntries[String(buildId)] = String(defId); },
+      persistCalled: false,
+      persist() { this.persistCalled = true; },
+    };
+
+    try {
+      const result = await runAntliaPoll(
+        {
+          pr_id: "123",
+          ado_token: "ado-token",
+          pump_token: "pump-token",
+          user_alias: "me",
+        },
+        {
+          repoRoot,
+          config: {
+            api: {
+              endpoints: {
+                pumpui: { baseUrl: "https://pump.example" },
+                ado: { baseUrl: "https://ado.example/org/project", apiVersion: "7.1" },
+              },
+            },
+            errorClassification: {
+              categories: { missing_include: ["cannot open include file"] },
+            },
+          },
+          defMap: { "900": "Blocking", "901": "Incremental PumpCI" },
+          adoDefCache: fakeCache,
+          detectPlatform: () => "windows",
+          now: () => new Date("2026-06-24T10:30:00Z"),
+          httpsGet: async (url) => {
+            requestedUrls.push(url);
+            if (url.includes("active-build-break-items")) {
+              return {
+                items: [{
+                  uniqueLookup: "Build;foo.obj",
+                  description: "fatal error C1083: cannot open include file",
+                  buildId: 101,
+                  platform: { value: ["Windows_x64"] },
+                }],
+              };
+            }
+            if (url.includes("active-test-failure-items")) {
+              return {
+                items: [{
+                  uniqueLookup: "Test;browser_tests.exe",
+                  description: "assertion failed",
+                  buildId: 102,
+                  platform: { value: ["Windows_x64"] },
+                }],
+              };
+            }
+            if (url.includes("/_apis/build/builds")) {
+              assert.match(url, /buildIds=101/);
+              assert.doesNotMatch(url, /102/);
+              return { value: [{ id: 101, definition: { id: 900 } }] };
+            }
+            throw new Error(`unexpected URL: ${url}`);
+          },
+          pumpGet: async (urlPath) => {
+            assert.match(urlPath, /api\/editable\/assignment/);
+            return [{ key: "Build;foo.obj", value: "owner", fullName: "Owner Name" }];
+          },
+        }
+      );
+
+      assert.equal(result.isError, undefined);
+      assert.deepEqual(result._meta.antlia_metrics, {
+        build_breaks_count: 1,
+        test_failures_count: 1,
+        build_ids_total: 2,
+        ado_cache_hits: 1,
+        ado_cache_misses: 1,
+        assignment_lookup_status: "ok",
+        assignment_items: 1,
+      });
+      assert.equal(fakeCache.persistCalled, true);
+      assert.ok(requestedUrls.some((url) => url.includes("active-build-break-items")));
+
+      const payload = JSON.parse(result.content[0].text);
+      assert.equal(payload.fetched_at, "2026-06-24T10:30:00.000Z");
+      assert.equal(payload.summary.build_breaks.total, 1);
+      assert.equal(payload.build_breaks[0].assignment_status, "assigned-other");
+      assert.equal(payload.test_failures[0].pipeline_group, "Incremental PumpCI");
+
+      const full = JSON.parse(
+        fs.readFileSync(path.join(repoRoot, ".antlia", "pull_result.json"), "utf8")
+      );
+      assert.equal(full.build_breaks[0].uniqueLookupNormalized, "build;foo.obj");
+      assert.deepEqual(full.build_breaks[0].raw.uniqueLookup, "Build;foo.obj");
+      assert.equal(full.fetch_errors.build_breaks, undefined);
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
   });
 });
 

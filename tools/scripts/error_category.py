@@ -36,7 +36,7 @@ def _load_category_map(pr_path: str) -> Dict[str, str]:
             pr = json.load(f)
         for lst in ('build_breaks', 'test_failures'):
             for item in pr.get(lst, []):
-                key = item.get('uniqueLookup', '').lower()
+                key = (item.get('uniqueLookupNormalized') or item.get('uniqueLookup', '')).lower()
                 if key:
                     result[key] = item.get('build_target_hint', {}).get('error_category', 'unknown')
     except Exception:

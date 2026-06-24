@@ -30,8 +30,24 @@ EPOCH_MS=$(date +%s%3N 2>/dev/null || date +%s000)
 
 # Read hook input from stdin
 INPUT=$(cat)
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REDACT_SCRIPT="${HOOK_DIR}/../tools/scripts/redact_secrets.py"
 
 redact_text() {
+  if [ -f "$REDACT_SCRIPT" ]; then
+    if command -v python3 &>/dev/null; then
+      python3 "$REDACT_SCRIPT"
+      return
+    fi
+    if command -v vpython3 &>/dev/null; then
+      vpython3 "$REDACT_SCRIPT"
+      return
+    fi
+    if command -v python &>/dev/null; then
+      python "$REDACT_SCRIPT"
+      return
+    fi
+  fi
   sed -E \
     -e 's/(Authorization[": ]*[=:]?[[:space:]]*Bearer[[:space:]]+)[A-Za-z0-9._~+\/=-]+/\1<redacted>/Ig' \
     -e 's/(Bearer[[:space:]]+)[A-Za-z0-9._~+\/=-]+/\1<redacted>/Ig' \

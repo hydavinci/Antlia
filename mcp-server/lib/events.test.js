@@ -5,6 +5,7 @@ const os = require("os");
 const path = require("path");
 
 const { recordEvent } = require("./events");
+const { createToolRunner } = require("./tool-runner");
 
 function makeRepoRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "antlia-events-"));
@@ -56,5 +57,24 @@ describe("events", () => {
     assert.equal(event.status, "ok");
     assert.equal(event.duration_ms, 12);
     assert.ok(event.ts);
+  });
+
+  it("records MCP response metrics from tool metadata", async () => {
+    process.env.ANTLIA_HOOKS = "1";
+    const runTool = createToolRunner(
+      () => repoRoot,
+      (message) => ({ content: [{ type: "text", text: JSON.stringify({ error: message }) }], isError: true })
+    );
+
+    await runTool("antlia_poll", async () => ({
+      content: [{ type: "text", text: "{}" }],
+      _meta: { antlia_metrics: { ado_cache_hits: 2, ado_cache_misses: 1 } },
+    }));
+
+    const eventDir = path.join(repoRoot, ".antlia");
+    const [file] = fs.readdirSync(eventDir).filter((name) => /^events-\d{4}-\d{2}-\d{2}\.jsonl$/.test(name));
+    const event = JSON.parse(fs.readFileSync(path.join(eventDir, file), "utf8").trim());
+    assert.equal(event.ado_cache_hits, 2);
+    assert.equal(event.ado_cache_misses, 1);
   });
 });

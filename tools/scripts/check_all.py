@@ -26,12 +26,21 @@ def run(name: str, command: Sequence[str], cwd: Path = REPO_ROOT) -> None:
     subprocess.run(resolved, cwd=str(cwd), check=True)
 
 
+def maybe_run_plugin_validate(which_func=which, run_func=run, print_func=print) -> bool:
+    if not which_func("claude"):
+        print_func("==> Claude plugin validation (skipped; claude CLI not found)", flush=True)
+        return False
+    run_func("Claude plugin validation", ["claude", "plugin", "validate", "."])
+    return True
+
+
 def main() -> int:
     python = sys.executable
     run(
         "Python unit tests",
         [python, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
     )
+    run("Workflow contract lint", [python, "tools/scripts/lint_workflow_contracts.py"])
     run(
         "Config schema",
         [
@@ -43,6 +52,7 @@ def main() -> int:
             "schemas/antlia-config.schema.json",
         ],
     )
+    maybe_run_plugin_validate()
     run("MCP server tests", ["npm", "test"], REPO_ROOT / "mcp-server")
     run("Dashboard tests", ["node", "--test", "dashboard/index.test.js"])
     return 0

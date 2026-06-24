@@ -59,6 +59,16 @@ class TestResolveErrorCategory(unittest.TestCase):
             'bb;toolbar_view.obj', self.pr_path)
         self.assertEqual(result, 'link_error')
 
+    def test_lookup_prefers_normalized_key_when_present(self):
+        self._write_pull_result(build_breaks=[
+            {'uniqueLookup': 'BB;ToolBar View.OBJ',
+             'uniqueLookupNormalized': 'bb;toolbar_view.obj',
+             'build_target_hint': {'error_category': 'missing_include'}},
+        ])
+        result = error_category.resolve_error_category(
+            'BB;Toolbar_View.obj', self.pr_path)
+        self.assertEqual(result, 'missing_include')
+
     def test_unknown_key_returns_unknown(self):
         self._write_pull_result(build_breaks=[
             {'uniqueLookup': 'BB;other.obj',

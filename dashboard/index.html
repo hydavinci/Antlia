@@ -218,10 +218,11 @@ function resetAll() {
 async function handleFiles(files) {
   for (const file of files) {
     const text = await file.text();
+    const session = file.name || 'uploaded';
     let parsed = 0, errors = 0;
     for (const line of text.trim().split('\n')) {
       if (!line.trim()) continue;
-      try { rawEvents.push(JSON.parse(line)); parsed++; } catch(e) { errors++; }
+      try { rawEvents.push({ ...JSON.parse(line), session }); parsed++; } catch(e) { errors++; }
     }
     if (parsed === 0 && errors > 0) {
       alert(`Failed to parse ${file.name}: no valid JSONL lines found (${errors} parse errors)`);
@@ -303,12 +304,14 @@ function pairEvents() {
       const dur = e.epoch - pre.epoch;
       paired.push({
         tool: pre.tool, type: pre.type, info: infoFor(pre),
+        session: pre.session || e.session || 'unknown',
         startEpoch: pre.epoch, endEpoch: e.epoch,
         durationMs: dur, pre, post: e, failed: isFailedEvent(e)
       });
     } else {
       paired.push({
         tool: e.tool, type: e.type || 'OTHER', info: infoFor(e),
+        session: e.session || 'unknown',
         startEpoch: e.epoch, endEpoch: e.epoch,
         durationMs: 0, pre: null, post: e,
         failed: isFailedEvent(e)
@@ -320,6 +323,7 @@ function pairEvents() {
     for (const pre of queue) {
       paired.push({
         tool: pre.tool, type: pre.type, info: infoFor(pre),
+        session: pre.session || 'unknown',
         startEpoch: pre.epoch, endEpoch: null,
         durationMs: null, pre, post: null, failed: false
       });
@@ -341,7 +345,7 @@ document.getElementById('slowThreshold').addEventListener('change', handleFilter
 
 function buildSearchText(p) {
   return [
-    p.tool, p.type, p.info,
+    p.tool, p.type, p.info, p.session,
     p.pre?.command, p.pre?.description, p.pre?.agent, p.pre?.inputKeys,
     p.post?.status, p.post?.result, p.post?.exitCode, p.post?.output, p.post?.stderr
   ].filter(Boolean).join(' ').toLowerCase();
@@ -400,6 +404,18 @@ function computeSessionStats(items, slowMs) {
   for (const type of ['COMMAND', 'SUBAGENT', 'MCP', 'OTHER']) {
     byType[type] = { count: 0, completed: 0, durationMs: 0, avgMs: 0, failures: 0 };
   }
+  const bySession = {};
+
+  function ensureSession(name) {
+    const session = name || 'unknown';
+    if (!bySession[session]) {
+      bySession[session] = {
+        count: 0, completed: 0, pending: 0, durationMs: 0, avgMs: 0,
+        failures: 0, slow: 0, wallMs: 0, _start: null, _end: null
+      };
+    }
+    return bySession[session];
+  }
 
   const withDur = items.filter(p => p.durationMs !== null);
   const pending = items.length - withDur.length;
@@ -418,10 +434,29 @@ function computeSessionStats(items, slowMs) {
       typeStats.completed += 1;
       typeStats.durationMs += item.durationMs;
     }
+
+    const sessionStats = ensureSession(item.session);
+    sessionStats.count += 1;
+    if (item.failed) sessionStats.failures += 1;
+    if (item.durationMs === null) sessionStats.pending += 1;
+    else {
+      sessionStats.completed += 1;
+      sessionStats.durationMs += item.durationMs;
+      if (item.durationMs >= slowMs) sessionStats.slow += 1;
+    }
+    sessionStats._start = sessionStats._start === null ? item.startEpoch : Math.min(sessionStats._start, item.startEpoch);
+    const end = item.endEpoch || item.startEpoch;
+    sessionStats._end = sessionStats._end === null ? end : Math.max(sessionStats._end, end);
   }
 
   for (const stats of Object.values(byType)) {
     stats.avgMs = stats.completed ? Math.round(stats.durationMs / stats.completed) : 0;
+  }
+  for (const stats of Object.values(bySession)) {
+    stats.avgMs = stats.completed ? Math.round(stats.durationMs / stats.completed) : 0;
+    stats.wallMs = stats._start !== null && stats._end !== null ? stats._end - stats._start : 0;
+    delete stats._start;
+    delete stats._end;
   }
 
   return {
@@ -432,6 +467,8 @@ function computeSessionStats(items, slowMs) {
     wallMs,
     totalToolMs,
     byType,
+    bySession,
+    sessionCount: Object.keys(bySession).length,
     slow: {
       count: slowItems.length,
       totalMs: slowTotalMs,
@@ -445,15 +482,22 @@ function renderSummary(items, slowMs) {
   const cmds = stats.byType.COMMAND;
   const agents = stats.byType.SUBAGENT;
   const mcps = stats.byType.MCP;
+  const sessionItems = Object.entries(stats.bySession)
+    .sort((a, b) => b[1].durationMs - a[1].durationMs)
+    .slice(0, 4)
+    .map(([name, s]) => `<div class="item" title="${esc(name)}">${esc(trunc(name, 24))}: <span class="val">${s.count}</span> (${fmt(s.durationMs)}, avg ${fmt(s.avgMs)})</div>`)
+    .join('');
 
   document.getElementById('summary').innerHTML =
     `<div class="item"><span class="val">${stats.totalOps}</span> operations</div>` +
+    (stats.sessionCount > 1 ? `<div class="item">Sessions: <span class="val">${stats.sessionCount}</span></div>` : '') +
     `<div class="item">Wall: <span class="val">${fmt(stats.wallMs)}</span></div>` +
     `<div class="item">Tool time: <span class="val">${fmt(stats.totalToolMs)}</span></div>` +
     (stats.pending ? `<div class="item" style="color:var(--yellow)">Pending: <span class="val">${stats.pending}</span></div>` : '') +
     `<div class="item">Commands: <span class="val" style="color:var(--accent)">${cmds.count}</span> (${fmt(cmds.durationMs)}, avg ${fmt(cmds.avgMs)})</div>` +
     `<div class="item">Subagents: <span class="val" style="color:var(--purple)">${agents.count}</span> (${fmt(agents.durationMs)}, avg ${fmt(agents.avgMs)})</div>` +
     `<div class="item">MCP: <span class="val" style="color:var(--teal)">${mcps.count}</span> (${fmt(mcps.durationMs)}, avg ${fmt(mcps.avgMs)})</div>` +
+    sessionItems +
     `<div class="item" style="color:var(--red)">Bottlenecks: <span class="val">${stats.slow.count}</span> (${fmt(stats.slow.totalMs)} = ${stats.slow.wallPct}% wall)</div>` +
     (stats.failures ? `<div class="item" style="color:var(--red)">Failures: <span class="val">${stats.failures}</span></div>` : '');
 }
@@ -567,6 +611,7 @@ function showDetail(idx) {
     d += ' <span class="badge badge-slow">SLOW</span>';
   d += '</h3><div class="detail-grid">';
   d += '<div class="lbl">Duration</div><div class="val"><strong>' + fmt(p.durationMs) + '</strong></div>';
+  d += '<div class="lbl">Session</div><div class="val mono">' + esc(p.session || 'unknown') + '</div>';
   d += '<div class="lbl">Start</div><div class="val mono">' + (p.pre?.ts || '?') + '</div>';
   d += '<div class="lbl">End</div><div class="val mono">' + (p.post?.ts || '(pending)') + '</div>';
 
@@ -604,7 +649,7 @@ function showDetail(idx) {
 
 /* ===== Auto-load bundled data ===== */
 if (typeof ANTLIA_DASHBOARD_DATA !== 'undefined' && Array.isArray(ANTLIA_DASHBOARD_DATA)) {
-  rawEvents = ANTLIA_DASHBOARD_DATA;
+  rawEvents = ANTLIA_DASHBOARD_DATA.map(e => ({ ...e, session: e.session || 'bundled' }));
   rawEvents.sort((a, b) => {
     const d = (a.epoch || 0) - (b.epoch || 0);
     return d !== 0 ? d : (a.phase === 'pre' ? -1 : b.phase === 'pre' ? 1 : 0);
