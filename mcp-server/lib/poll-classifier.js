@@ -38,6 +38,55 @@ function getAssignment(uniqueLookup, assignmentMap, userAlias) {
   return { ...entry, assignment_status: "assigned-other" };
 }
 
+function buildSortedPatterns(errorCategories = {}) {
+  const sortedPatterns = [];
+  for (const [category, patterns] of Object.entries(errorCategories || {})) {
+    for (const pattern of patterns || []) {
+      sortedPatterns.push({
+        category,
+        pattern: String(pattern).toLowerCase(),
+        length: String(pattern).length,
+      });
+    }
+  }
+  sortedPatterns.sort((a, b) => b.length - a.length);
+  return sortedPatterns;
+}
+
+function extractTargetHint(item, errorCategories = {}, sortedPatterns = null) {
+  const desc = item.description || item.errorMessage || "";
+  let target = item.target || "";
+
+  if (!target) {
+    const lookup = item.uniqueLookup || "";
+    const parts = lookup.split(/;(.+)/);
+    if (parts.length > 1) target = parts[1];
+  }
+
+  let error = "";
+  let errorCategory = "unknown";
+  const errorSource = String(desc || "").toLowerCase();
+  const patterns = sortedPatterns || buildSortedPatterns(errorCategories);
+
+  if (patterns.length && errorSource) {
+    for (const entry of patterns) {
+      if (errorSource.includes(entry.pattern)) {
+        errorCategory = entry.category;
+        error = entry.pattern;
+        break;
+      }
+    }
+  }
+
+  if (!error) error = String(desc || "").slice(0, 60).trim();
+
+  return {
+    target,
+    error,
+    error_category: errorCategory,
+  };
+}
+
 function classifyPumpItem(item, options) {
   const {
     buildIdToDef,
@@ -46,16 +95,20 @@ function classifyPumpItem(item, options) {
     userAlias,
     currentPlatform,
     classifyPlatform,
+    errorCategories = {},
+    sortedPatterns,
     includeRaw = false,
   } = options;
   const bid = String(item.buildId || "");
   const defId = buildIdToDef[bid] || "";
   const classified = {
     uniqueLookup: item.uniqueLookup || "",
+    uniqueLookupNormalized: (item.uniqueLookup || "").toLowerCase(),
     description: item.description || "",
     buildId: bid,
     pipeline_group: defMap[defId] || "Unknown",
     platform_match: classifyPlatform(item, currentPlatform),
+    build_target_hint: extractTargetHint(item, errorCategories, sortedPatterns),
     ...getAssignment(item.uniqueLookup, assignmentMap, userAlias),
   };
   return includeRaw ? { ...classified, raw: item } : classified;
@@ -113,12 +166,49 @@ function summarizeClassifiedItems(items) {
   return summary;
 }
 
+function validatePullResultContract(result) {
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    return "pull_result must be an object";
+  }
+  for (const field of ["platform", "fetched_at", "build_breaks", "test_failures"]) {
+    if (!(field in result)) return `pull_result.${field} is required`;
+  }
+  for (const listName of ["build_breaks", "test_failures"]) {
+    const items = result[listName];
+    if (!Array.isArray(items)) return `pull_result.${listName} must be an array`;
+    for (const [index, item] of items.entries()) {
+      for (const field of [
+        "uniqueLookup",
+        "uniqueLookupNormalized",
+        "description",
+        "pipeline_group",
+        "platform_match",
+        "build_target_hint",
+      ]) {
+        if (!(field in item)) return `${listName}[${index}].${field} is required`;
+      }
+      if (typeof item.platform_match !== "boolean") {
+        return `${listName}[${index}].platform_match must be boolean`;
+      }
+      for (const field of ["target", "error", "error_category"]) {
+        if (!(field in item.build_target_hint)) {
+          return `${listName}[${index}].build_target_hint.${field} is required`;
+        }
+      }
+    }
+  }
+  return "";
+}
+
 module.exports = {
   collectBuildIds,
   makeAssignmentMap,
   getAssignment,
+  buildSortedPatterns,
+  extractTargetHint,
   classifyPumpItem,
   classifyPumpItems,
   buildUnassignedQueue,
   summarizeClassifiedItems,
+  validatePullResultContract,
 };

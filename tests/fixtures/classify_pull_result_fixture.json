@@ -1,0 +1,40 @@
+{
+  "errorCategories": {
+    "type_conversion": ["convert", "cannot convert"],
+    "missing_include": ["file not found"],
+    "undefined_reference": ["undefined reference"]
+  },
+  "items": [
+    {
+      "uniqueLookup": "Build;Toolbar_View.obj",
+      "description": "error: cannot convert 'int' to 'std::string'",
+      "target": "toolbar_view.obj",
+      "buildId": "42",
+      "platform": { "value": ["Windows_x64"] }
+    },
+    {
+      "uniqueLookup": "Test;browser_tests.exe",
+      "description": "some random failure",
+      "buildId": "43",
+      "platform": { "value": [] }
+    }
+  ],
+  "expectedHints": [
+    {
+      "uniqueLookupNormalized": "build;toolbar_view.obj",
+      "build_target_hint": {
+        "target": "toolbar_view.obj",
+        "error": "cannot convert",
+        "error_category": "type_conversion"
+      }
+    },
+    {
+      "uniqueLookupNormalized": "test;browser_tests.exe",
+      "build_target_hint": {
+        "target": "browser_tests.exe",
+        "error": "some random failure",
+        "error_category": "unknown"
+      }
+    }
+  ]
+}

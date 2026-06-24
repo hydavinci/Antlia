@@ -25,6 +25,9 @@ const {
   makeAssignmentMap,
   getAssignment,
   classifyPumpItem,
+  buildSortedPatterns,
+  extractTargetHint,
+  validatePullResultContract,
   buildUnassignedQueue,
   summarizeClassifiedItems,
   normalizeAdoDefCache,
@@ -115,6 +118,24 @@ describe("resolveRepoRoot", () => {
       else process.env.REPO_ROOT = oldRepoRoot;
       resetRepoRootForTests();
       fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("does not treat the plugin checkout as the runtime repo without REPO_ROOT", () => {
+    const oldRepoRoot = process.env.REPO_ROOT;
+    const oldCwd = process.cwd();
+
+    try {
+      delete process.env.REPO_ROOT;
+      process.chdir(path.resolve(__dirname, ".."));
+      resetRepoRootForTests();
+
+      assert.equal(resolveRepoRoot(), null);
+    } finally {
+      process.chdir(oldCwd);
+      if (oldRepoRoot === undefined) delete process.env.REPO_ROOT;
+      else process.env.REPO_ROOT = oldRepoRoot;
+      resetRepoRootForTests();
     }
   });
 });
@@ -300,19 +321,67 @@ describe("poll classification helpers", () => {
         assignmentMap: makeAssignmentMap([{ key: "target;foo", value: "owner" }]),
         userAlias: "me",
         currentPlatform: "windows",
+        errorCategories: { missing_include: ["compile failure"] },
       }
     );
 
     assert.deepEqual(classified, {
       uniqueLookup: "Target;Foo",
+      uniqueLookupNormalized: "target;foo",
       description: "compile failure",
       buildId: "42",
       pipeline_group: "Blocking",
       platform_match: true,
+      build_target_hint: {
+        target: "Foo",
+        error: "compile failure",
+        error_category: "missing_include",
+      },
       assigned_to: "owner",
       assigned_to_full_name: "",
       assignment_status: "assigned-other",
     });
+  });
+
+  it("extractTargetHint matches Python fixture behavior", () => {
+    const fixture = JSON.parse(
+      fs.readFileSync(path.join(__dirname, "..", "tests", "fixtures", "classify_pull_result_fixture.json"), "utf8")
+    );
+    const sortedPatterns = buildSortedPatterns(fixture.errorCategories);
+
+    const actual = fixture.items.map((item) => ({
+      uniqueLookupNormalized: item.uniqueLookup.toLowerCase(),
+      build_target_hint: extractTargetHint(item, fixture.errorCategories, sortedPatterns),
+    }));
+
+    assert.deepEqual(actual, fixture.expectedHints);
+  });
+
+  it("validatePullResultContract rejects missing workflow-critical fields", () => {
+    const result = {
+      platform: "windows",
+      fetched_at: "2026-06-24T10:30:00Z",
+      build_breaks: [
+        {
+          uniqueLookup: "Build;Toolbar_View.obj",
+          uniqueLookupNormalized: "build;toolbar_view.obj",
+          description: "compile failure",
+          buildId: "42",
+          pipeline_group: "Blocking",
+          platform_match: true,
+          build_target_hint: {
+            target: "toolbar_view.obj",
+            error: "compile failure",
+            error_category: "unknown",
+          },
+        },
+      ],
+      test_failures: [],
+    };
+
+    assert.equal(validatePullResultContract(result), "");
+    delete result.build_breaks[0].build_target_hint;
+    assert.match(validatePullResultContract(result), /build_breaks\[0\]\.build_target_hint/);
   });
 
   it("buildUnassignedQueue filters assigned/non-platform matches and sorts by priority", () => {

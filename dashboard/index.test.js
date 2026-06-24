@@ -83,7 +83,7 @@ function loadDashboardContext() {
     ANTLIA_DASHBOARD_DATA: undefined,
   };
   vm.createContext(context);
-  vm.runInContext(`${match[1]}\nthis.__dashboardTest = { pairEvents, getFiltered, buildSearchText };`, context);
+  vm.runInContext(`${match[1]}\nthis.__dashboardTest = { pairEvents, getFiltered, buildSearchText, computeSessionStats };`, context);
   return { context, elements };
 }
 
@@ -119,4 +119,30 @@ test("dashboard search uses precomputed search text", () => {
 
   assert.equal(context.__filtered.length, 1);
   assert.equal(context.__filtered[0].type, "SUBAGENT");
+});
+
+test("dashboard computes session-level stats for failures, pending work, and type averages", () => {
+  const { context } = loadDashboardContext();
+  const sample = [
+    { phase: "pre", type: "COMMAND", tool: "shell", command: "npm test", epoch: 1000 },
+    { phase: "post", type: "COMMAND", tool: "shell", command: "npm test", epoch: 1300, exitCode: "0" },
+    { phase: "pre", type: "SUBAGENT", tool: "agent", agent: "builder", epoch: 1500 },
+    { phase: "post", type: "SUBAGENT", tool: "agent", agent: "builder", epoch: 7500, status: "ok" },
+    { phase: "pre", type: "MCP", tool: "antlia_poll", epoch: 8000 },
+    { phase: "post", type: "MCP", tool: "antlia_poll", epoch: 9000, status: "error" },
+    { phase: "pre", type: "MCP", tool: "antlia_refresh_tokens", epoch: 10000 },
+  ];
+
+  vm.runInContext(`
+    rawEvents = ${JSON.stringify(sample)};
+    pairEvents();
+    this.__stats = computeSessionStats(paired, 5000);
+  `, context);
+
+  assert.equal(context.__stats.totalOps, 4);
+  assert.equal(context.__stats.pending, 1);
+  assert.equal(context.__stats.failures, 1);
+  assert.equal(context.__stats.slow.count, 1);
+  assert.equal(context.__stats.byType.SUBAGENT.avgMs, 6000);
+  assert.equal(context.__stats.byType.MCP.failures, 1);
 });

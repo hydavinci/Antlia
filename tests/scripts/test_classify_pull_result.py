@@ -81,6 +81,46 @@ class TestExtractTargetHint(unittest.TestCase):
         hint = classify_pull_result.extract_target_hint(item, categories)
         self.assertEqual(hint['error_category'], 'long')
 
+    def test_shared_fixture_matches_javascript_contract(self):
+        fixture_path = os.path.join(
+            os.path.dirname(__file__), '..', 'fixtures', 'classify_pull_result_fixture.json'
+        )
+        with open(fixture_path) as f:
+            fixture = json.load(f)
+
+        actual = []
+        for item in fixture['items']:
+            actual.append({
+                'uniqueLookupNormalized': item['uniqueLookup'].lower(),
+                'build_target_hint': classify_pull_result.extract_target_hint(
+                    item, fixture['errorCategories']
+                ),
+            })
+
+        self.assertEqual(actual, fixture['expectedHints'])
+
+    def test_classify_item_includes_required_contract_fields(self):
+        fixture_path = os.path.join(
+            os.path.dirname(__file__), '..', 'fixtures', 'classify_pull_result_fixture.json'
+        )
+        with open(fixture_path) as f:
+            fixture = json.load(f)
+
+        classified = classify_pull_result.classify_item(
+            fixture['items'][0],
+            build_id_to_def={'42': '900'},
+            def_map={'900': 'Blocking'},
+            current_platform='windows',
+            error_categories=fixture['errorCategories'],
+        )
+
+        self.assertEqual(classified['uniqueLookup'], 'Build;Toolbar_View.obj')
+        self.assertEqual(classified['uniqueLookupNormalized'], 'build;toolbar_view.obj')
+        self.assertEqual(classified['pipeline_group'], 'Blocking')
+        self.assertTrue(classified['platform_match'])
+        self.assertEqual(classified['build_target_hint'], fixture['expectedHints'][0]['build_target_hint'])
+        self.assertEqual(classified['raw'], fixture['items'][0])
+
 
 if __name__ == '__main__':
     unittest.main()

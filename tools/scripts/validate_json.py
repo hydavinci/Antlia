@@ -39,6 +39,25 @@ def _get_pattern(pattern_str: str) -> 're.Pattern[str]':
     return _PATTERN_CACHE[pattern_str]
 
 
+def _resolve_ref(schema: Dict[str, Any], root_schema: Dict[str, Any]) -> Dict[str, Any]:
+    """Resolve a local JSON Schema $ref such as #/properties/foo/items."""
+    ref = schema.get('$ref') if isinstance(schema, dict) else None
+    if not ref:
+        return schema
+    if not isinstance(ref, str) or not ref.startswith('#/'):
+        raise ValueError(f'unsupported $ref: {ref}')
+
+    target: Any = root_schema
+    for raw_part in ref[2:].split('/'):
+        part = raw_part.replace('~1', '/').replace('~0', '~')
+        if not isinstance(target, dict) or part not in target:
+            raise ValueError(f'unresolved $ref: {ref}')
+        target = target[part]
+    if not isinstance(target, dict):
+        raise ValueError(f'$ref does not resolve to a schema object: {ref}')
+    return target
+
+
 def _type_errors(value: Any, type_spec: Any, path: str) -> List[str]:
     """Return schema type validation errors for a value."""
     errors: List[str] = []
@@ -73,7 +92,13 @@ def _type_errors(value: Any, type_spec: Any, path: str) -> List[str]:
     return errors
 
 
-def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0) -> List[str]:
+def validate(
+    data: Any,
+    schema: Dict[str, Any],
+    path: str = '',
+    _depth: int = 0,
+    _root_schema: Dict[str, Any] = None,
+) -> List[str]:
     """Validate data against a JSON schema (subset of Draft-07).
 
     Args:
@@ -81,8 +106,14 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0)
                 on malformed/deeply nested JSON (max 50 levels).
     """
     errors: List[str] = []
+    root_schema = _root_schema or schema
     if _depth > 50:
         errors.append(f'{path}: exceeded max nesting depth (50)')
+        return errors
+    try:
+        schema = _resolve_ref(schema, root_schema)
+    except ValueError as e:
+        errors.append(f'{path or "$"}: {e}')
         return errors
     errors.extend(_type_errors(data, schema.get('type'), path or '$'))
     if not isinstance(data, dict):
@@ -97,6 +128,11 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0)
     props = schema.get('properties', {})
     for key, prop in props.items():
         if key not in data:
+            continue
+        try:
+            prop = _resolve_ref(prop, root_schema)
+        except ValueError as e:
+            errors.append(f'{path}.{key}: {e}')
             continue
         val = data[key]
         field_path = f'{path}.{key}'
@@ -127,16 +163,14 @@ def validate(data: Any, schema: Dict[str, Any], path: str = '', _depth: int = 0)
 
         # Recurse into nested objects
         if isinstance(val, dict) and 'properties' in prop:
-            errors.extend(validate(val, prop, field_path, _depth + 1))
+            errors.extend(validate(val, prop, field_path, _depth + 1, root_schema))
 
         # Validate array items
         if isinstance(val, list) and 'items' in prop:
             item_schema = prop['items']
             for i, item in enumerate(val):
                 item_path = f'{field_path}[{i}]'
-                errors.extend(_type_errors(item, item_schema.get('type'), item_path))
-                if isinstance(item, dict) and 'properties' in item_schema:
-                    errors.extend(validate(item, item_schema, item_path, _depth + 1))
+                errors.extend(validate(item, item_schema, item_path, _depth + 1, root_schema))
 
     # additionalProperties check
     additional = schema.get('additionalProperties')

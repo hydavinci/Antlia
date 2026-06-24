@@ -3,7 +3,10 @@
     "antlia-tools": {
       "command": "node",
       "args": ["${CLAUDE_PLUGIN_ROOT}/mcp-server/antlia-tools.js"],
-      "cwd": "${CLAUDE_PLUGIN_ROOT}"
+      "cwd": "${CLAUDE_PLUGIN_ROOT}",
+      "env": {
+        "REPO_ROOT": "D:\\\\path\\\\to\\\\edge\\\\src"
+      }
     }
   }
 }

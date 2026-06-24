@@ -86,6 +86,28 @@ def extract_target_hint(item: Dict[str, Any], error_categories: Dict[str, List[s
     }
 
 
+def classify_item(item: Dict[str, Any], build_id_to_def: Dict[str, str],
+                  def_map: Dict[str, str], current_platform: str,
+                  error_categories: Dict[str, List[str]],
+                  sorted_patterns: List[tuple] = None) -> Dict[str, Any]:
+    """Classify one PumpUI item into the pull_result.json contract."""
+    bid = str(item.get('buildId', ''))
+    def_id = build_id_to_def.get(bid, '')
+    pipeline_group = def_map.get(def_id, 'Unknown')
+    hint = extract_target_hint(item, error_categories, sorted_patterns)
+    unique_lookup = item.get('uniqueLookup', '')
+    return {
+        'uniqueLookup': unique_lookup,
+        'uniqueLookupNormalized': unique_lookup.lower(),
+        'description': item.get('description', ''),
+        'buildId': bid,
+        'pipeline_group': pipeline_group,
+        'platform_match': classify_platform(item, current_platform),
+        'build_target_hint': hint,
+        'raw': item,
+    }
+
+
 def main() -> None:
     """Fetch PumpUI items, classify by platform and error category, write pull_result.json."""
     parser = argparse.ArgumentParser()
@@ -204,27 +226,16 @@ def main() -> None:
             sorted_patterns.append((category, pattern.lower(), len(pattern)))
     sorted_patterns.sort(key=lambda x: x[2], reverse=True)
 
-    # Classify items
-    def classify_item(item):
-        bid = item.get('buildId', '')
-        def_id = build_id_to_def.get(bid, '')
-        pipeline_group = def_map.get(def_id, 'Unknown')
-        hint = extract_target_hint(item, error_categories, sorted_patterns)
-        return {
-            'uniqueLookup': item.get('uniqueLookup', '').lower(),
-            'description': item.get('description', ''),
-            'buildId': bid,
-            'pipeline_group': pipeline_group,
-            'platform_match': classify_platform(item, args.platform),
-            'build_target_hint': hint,
-            'raw': item,
-        }
+    def classify_for_output(item):
+        return classify_item(
+            item, build_id_to_def, def_map, args.platform, error_categories, sorted_patterns
+        )
 
     result = {
         'platform': args.platform,
         'fetched_at': datetime.now(timezone.utc).isoformat(),
-        'build_breaks': [classify_item(i) for i in bb_items],
-        'test_failures': [classify_item(i) for i in tf_items],
+        'build_breaks': [classify_for_output(i) for i in bb_items],
+        'test_failures': [classify_for_output(i) for i in tf_items],
     }
 
     if not result['build_breaks'] and not result['test_failures']:

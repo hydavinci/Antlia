@@ -32,6 +32,10 @@ function getConfigValue(dotPath) {
 let _repoRoot = null;
 let _repoRootCacheKey = null;
 
+function samePath(a, b) {
+  return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+}
+
 function resolveRepoRoot() {
   const envRepoRoot = (process.env.REPO_ROOT || "").trim();
   if (envRepoRoot) return path.resolve(envRepoRoot);
@@ -44,6 +48,13 @@ function resolveRepoRoot() {
       timeout: 5000,
     }).trim();
   } catch {
+    _repoRoot = null;
+  }
+  if (
+    _repoRoot &&
+    samePath(_repoRoot, PLUGIN_ROOT) &&
+    process.env.ANTLIA_ALLOW_PLUGIN_REPO_ROOT !== "1"
+  ) {
     _repoRoot = null;
   }
   _repoRootCacheKey = cacheKey;

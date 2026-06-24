@@ -219,6 +219,11 @@ then fall back to `git rev-parse --show-toplevel` from the MCP server working
 directory. Set `REPO_ROOT` when the MCP server starts from the plugin directory
 but should write runtime files under the Edge checkout.
 
+Use `.mcp.json.example` as the template and replace `REPO_ROOT` with the
+absolute path to your Edge checkout. If you intentionally want to run MCP tools
+against the Antlia plugin checkout itself, set `ANTLIA_ALLOW_PLUGIN_REPO_ROOT=1`
+explicitly.
+
 ### Available MCP Tools
 
 | Tool | Description | Key Inputs |

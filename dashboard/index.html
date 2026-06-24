@@ -395,28 +395,67 @@ function badgeFor(type) {
   return '<span class="badge badge-other">OTHER</span>';
 }
 
-function renderSummary(items, slowMs) {
+function computeSessionStats(items, slowMs) {
+  const byType = {};
+  for (const type of ['COMMAND', 'SUBAGENT', 'MCP', 'OTHER']) {
+    byType[type] = { count: 0, completed: 0, durationMs: 0, avgMs: 0, failures: 0 };
+  }
+
   const withDur = items.filter(p => p.durationMs !== null);
-  const total = withDur.reduce((s, p) => s + p.durationMs, 0);
-  const cmds = withDur.filter(p => p.type === 'COMMAND');
-  const agents = withDur.filter(p => p.type === 'SUBAGENT');
-  const mcps = withDur.filter(p => p.type === 'MCP');
-  const fails = withDur.filter(p => p.failed);
-  const slow = withDur.filter(p => p.durationMs >= slowMs);
-  const slowTotal = slow.reduce((s, p) => s + p.durationMs, 0);
+  const pending = items.length - withDur.length;
   const wallStart = items.length ? items[0].startEpoch : 0;
   const wallEnd = items.length ? Math.max(...items.map(p => p.endEpoch || p.startEpoch)) : 0;
-  const wall = wallEnd - wallStart;
+  const wallMs = wallEnd - wallStart;
+  const totalToolMs = withDur.reduce((s, p) => s + p.durationMs, 0);
+  const slowItems = withDur.filter(p => p.durationMs >= slowMs);
+  const slowTotalMs = slowItems.reduce((s, p) => s + p.durationMs, 0);
+
+  for (const item of items) {
+    const typeStats = byType[item.type] || byType.OTHER;
+    typeStats.count += 1;
+    if (item.failed) typeStats.failures += 1;
+    if (item.durationMs !== null) {
+      typeStats.completed += 1;
+      typeStats.durationMs += item.durationMs;
+    }
+  }
+
+  for (const stats of Object.values(byType)) {
+    stats.avgMs = stats.completed ? Math.round(stats.durationMs / stats.completed) : 0;
+  }
+
+  return {
+    totalOps: items.length,
+    completed: withDur.length,
+    pending,
+    failures: items.filter(p => p.failed).length,
+    wallMs,
+    totalToolMs,
+    byType,
+    slow: {
+      count: slowItems.length,
+      totalMs: slowTotalMs,
+      wallPct: wallMs > 0 ? Math.round(slowTotalMs / wallMs * 100) : 0,
+    },
+  };
+}
+
+function renderSummary(items, slowMs) {
+  const stats = computeSessionStats(items, slowMs);
+  const cmds = stats.byType.COMMAND;
+  const agents = stats.byType.SUBAGENT;
+  const mcps = stats.byType.MCP;
 
   document.getElementById('summary').innerHTML =
-    `<div class="item"><span class="val">${items.length}</span> operations</div>` +
-    `<div class="item">Wall: <span class="val">${fmt(wall)}</span></div>` +
-    `<div class="item">Tool time: <span class="val">${fmt(total)}</span></div>` +
-    `<div class="item">Commands: <span class="val" style="color:var(--accent)">${cmds.length}</span> (${fmt(cmds.reduce((s, p) => s + p.durationMs, 0))})</div>` +
-    `<div class="item">Subagents: <span class="val" style="color:var(--purple)">${agents.length}</span> (${fmt(agents.reduce((s, p) => s + p.durationMs, 0))})</div>` +
-    `<div class="item">MCP: <span class="val" style="color:var(--teal)">${mcps.length}</span> (${fmt(mcps.reduce((s, p) => s + p.durationMs, 0))})</div>` +
-    `<div class="item" style="color:var(--red)">Bottlenecks: <span class="val">${slow.length}</span> (${fmt(slowTotal)} = ${wall > 0 ? Math.round(slowTotal / wall * 100) : 0}% wall)</div>` +
-    (fails.length ? `<div class="item" style="color:var(--red)">Failures: <span class="val">${fails.length}</span></div>` : '');
+    `<div class="item"><span class="val">${stats.totalOps}</span> operations</div>` +
+    `<div class="item">Wall: <span class="val">${fmt(stats.wallMs)}</span></div>` +
+    `<div class="item">Tool time: <span class="val">${fmt(stats.totalToolMs)}</span></div>` +
+    (stats.pending ? `<div class="item" style="color:var(--yellow)">Pending: <span class="val">${stats.pending}</span></div>` : '') +
+    `<div class="item">Commands: <span class="val" style="color:var(--accent)">${cmds.count}</span> (${fmt(cmds.durationMs)}, avg ${fmt(cmds.avgMs)})</div>` +
+    `<div class="item">Subagents: <span class="val" style="color:var(--purple)">${agents.count}</span> (${fmt(agents.durationMs)}, avg ${fmt(agents.avgMs)})</div>` +
+    `<div class="item">MCP: <span class="val" style="color:var(--teal)">${mcps.count}</span> (${fmt(mcps.durationMs)}, avg ${fmt(mcps.avgMs)})</div>` +
+    `<div class="item" style="color:var(--red)">Bottlenecks: <span class="val">${stats.slow.count}</span> (${fmt(stats.slow.totalMs)} = ${stats.slow.wallPct}% wall)</div>` +
+    (stats.failures ? `<div class="item" style="color:var(--red)">Failures: <span class="val">${stats.failures}</span></div>` : '');
 }
 
 function renderBottlenecks(items, slowMs) {

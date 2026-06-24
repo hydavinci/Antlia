@@ -40,8 +40,11 @@ const {
   collectBuildIds,
   makeAssignmentMap,
   getAssignment,
+  buildSortedPatterns,
+  extractTargetHint,
   buildUnassignedQueue,
   summarizeClassifiedItems,
+  validatePullResultContract,
 } = pollClassifier;
 const {
   normalizeAdoDefCache,
@@ -102,7 +105,12 @@ server.tool(
       const adoBase = config.api.endpoints.ado.baseUrl;
       const adoApiVer = config.api.endpoints.ado.apiVersion;
 
-      if (!repoRoot) return err("Not inside a git repository.");
+      if (!repoRoot) {
+        return err(
+          "Could not resolve the Edge repository root. Set REPO_ROOT to your Edge checkout " +
+            "when the MCP server starts from the Antlia plugin directory."
+        );
+      }
 
       const antliaDir = path.join(repoRoot, ".antlia");
       fs.mkdirSync(antliaDir, { recursive: true });
@@ -221,6 +229,8 @@ server.tool(
         assignmentMap,
         userAlias: user_alias,
         currentPlatform,
+        errorCategories: config.errorClassification?.categories || {},
+        sortedPatterns: buildSortedPatterns(config.errorClassification?.categories || {}),
       };
       const buildBreaks = classifyPumpItems(bbItems, classifyOptions);
       const testFailures = classifyPumpItems(tfItems, classifyOptions);
@@ -235,11 +245,16 @@ server.tool(
       // Write full result to disk
       const fullResult = {
         platform: currentPlatform,
+        fetched_at: new Date().toISOString(),
         fetch_errors: fetchErrors,
         summary,
         build_breaks: fullBuildBreaks,
         test_failures: fullTestFailures,
       };
+      const validationError = validatePullResultContract(fullResult);
+      if (validationError) {
+        return err(`MCP pull_result contract validation failed: ${validationError}`);
+      }
       fs.writeFileSync(
         path.join(antliaDir, "pull_result.json"),
         JSON.stringify(fullResult, null, 2)
@@ -252,6 +267,7 @@ server.tool(
         test_failures: testFailures,
         unassigned_queue: unassignedQueue,
         summary,
+        fetched_at: fullResult.fetched_at,
         fetch_errors: fetchErrors,
       });
   })
@@ -502,10 +518,13 @@ if (typeof module !== "undefined") {
     collectBuildIds,
     makeAssignmentMap,
     getAssignment,
+    buildSortedPatterns,
+    extractTargetHint,
     classifyPumpItem,
     classifyPumpItems,
     buildUnassignedQueue,
     summarizeClassifiedItems,
+    validatePullResultContract,
     normalizeAdoDefCache,
     serializeAdoDefCache,
     loadIdentity,

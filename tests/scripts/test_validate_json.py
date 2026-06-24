@@ -1,7 +1,9 @@
 """Tests for validate_json.py schema validation logic."""
+import json
 import os
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'tools', 'scripts'))
 from validate_json import validate
@@ -202,6 +204,31 @@ class TestNestedValidation(unittest.TestCase):
         errors = validate({'items': [{'id': 1}, 'bad']}, schema)
         self.assertTrue(any('items[1]' in e and 'expected' in e for e in errors))
 
+    def test_array_items_local_ref_resolves(self):
+        schema = {
+            'type': 'object',
+            'properties': {
+                'definitions': {
+                    'type': 'object',
+                    'properties': {
+                        'item': {
+                            'type': 'object',
+                            'required': ['name'],
+                            'properties': {'name': {'type': 'string'}},
+                        }
+                    },
+                },
+                'items': {
+                    'type': 'array',
+                    'items': {'$ref': '#/properties/definitions/properties/item'},
+                },
+            },
+        }
+
+        errors = validate({'definitions': {'item': {}}, 'items': [{}]}, schema)
+
+        self.assertTrue(any('.items[0].name: missing required field' in e for e in errors))
+
     def test_max_depth_exceeded(self):
         """Deeply nested structures should be capped at 50 levels."""
         # Build a deeply nested schema and data
@@ -265,6 +292,34 @@ class TestDateTimeFormat(unittest.TestCase):
         schema = {'properties': {'ts': {'type': 'string', 'format': 'date-time'}}}
         errors = validate({'ts': 'not-a-date'}, schema)
         self.assertTrue(any('date-time' in e for e in errors))
+
+
+class TestCheckedInSchemas(unittest.TestCase):
+    """Regression tests for checked-in schema features used by Antlia."""
+
+    def test_pull_result_schema_requires_target_hint_for_test_failures(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        with open(repo_root / 'schemas' / 'pull_result.schema.json') as f:
+            schema = json.load(f)
+
+        data = {
+            'platform': 'windows',
+            'fetched_at': '2026-06-24T10:30:00Z',
+            'build_breaks': [],
+            'test_failures': [
+                {
+                    'uniqueLookup': 'Test;browser_tests.exe',
+                    'uniqueLookupNormalized': 'test;browser_tests.exe',
+                    'description': 'failure',
+                    'pipeline_group': 'Blocking',
+                    'platform_match': True,
+                }
+            ],
+        }
+
+        errors = validate(data, schema)
+
+        self.assertTrue(any('test_failures[0].build_target_hint' in e for e in errors))
 
 
 if __name__ == '__main__':

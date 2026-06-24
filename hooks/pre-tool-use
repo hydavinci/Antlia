@@ -31,11 +31,20 @@ EPOCH_MS=$(date +%s%3N 2>/dev/null || date +%s000)
 # Read hook input from stdin
 INPUT=$(cat)
 
+redact_text() {
+  sed -E \
+    -e 's/(Authorization[": ]*[=:]?[[:space:]]*Bearer[[:space:]]+)[A-Za-z0-9._~+\/=-]+/\1<redacted>/Ig' \
+    -e 's/(Bearer[[:space:]]+)[A-Za-z0-9._~+\/=-]+/\1<redacted>/Ig' \
+    -e 's/((ado_token|pump_token|access_token|refresh_token|token)[^A-Za-z0-9]{0,4})[A-Za-z0-9._~+\/=-]{12,}/\1<redacted>/Ig'
+}
+
+SAFE_INPUT=$(printf '%s' "$INPUT" | redact_text)
+
 # Extract tool name — try jq first, fall back to grep
 if command -v jq &>/dev/null; then
-  TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // "unknown"' 2>/dev/null || echo "unknown")
+  TOOL_NAME=$(echo "$SAFE_INPUT" | jq -r '.tool_name // "unknown"' 2>/dev/null || echo "unknown")
 else
-  TOOL_NAME=$(echo "$INPUT" | grep -oP '"tool_name"\s*:\s*"\K[^"]+' 2>/dev/null || echo "unknown")
+  TOOL_NAME=$(echo "$SAFE_INPUT" | grep -oP '"tool_name"\s*:\s*"\K[^"]+' 2>/dev/null || echo "unknown")
 fi
 
 # --- JSONL output (all values go through jq --arg for safe escaping) ---
@@ -43,7 +52,7 @@ if command -v jq &>/dev/null; then
   case "$TOOL_NAME" in
     Bash|bash|PowerShell|run_in_terminal)
       TYPE="COMMAND"
-      echo "$INPUT" | jq -c \
+      echo "$SAFE_INPUT" | jq -c \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" --arg tool "$TOOL_NAME" \
         '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"COMMAND",
           command:(.tool_input.command // .tool_input.COMMAND // "N/A"),
@@ -52,7 +61,7 @@ if command -v jq &>/dev/null; then
           timeout:(.tool_input.timeout // "N/A")}' \
         >> "$JSONL_FILE" 2>/dev/null || true
       # Extract vars for text log
-      eval "$(echo "$INPUT" | jq -r '
+      eval "$(echo "$SAFE_INPUT" | jq -r '
         @sh "CMD=\(.tool_input.command // .tool_input.COMMAND // "N/A")",
         @sh "EXPLANATION=\(.tool_input.explanation // .tool_input.description // "N/A")",
         @sh "MODE=\(.tool_input.mode // .tool_input.run_in_background // "N/A")",
@@ -61,7 +70,7 @@ if command -v jq &>/dev/null; then
       ;;
     Agent|task|runSubagent)
       TYPE="SUBAGENT"
-      echo "$INPUT" | jq -c \
+      echo "$SAFE_INPUT" | jq -c \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" --arg tool "$TOOL_NAME" \
         '{ts:$ts,epoch:$epoch,phase:"pre",tool:$tool,type:"SUBAGENT",
           agent:(.tool_input.subagent_type // .tool_input.agentName // "default"),
@@ -70,7 +79,7 @@ if command -v jq &>/dev/null; then
           prompt:(.tool_input.prompt // "N/A")}' \
         >> "$JSONL_FILE" 2>/dev/null || true
       # Extract vars for text log
-      eval "$(echo "$INPUT" | jq -r '
+      eval "$(echo "$SAFE_INPUT" | jq -r '
         @sh "AGENT=\(.tool_input.subagent_type // .tool_input.agentName // "default")",
         @sh "DESC=\(.tool_input.description // "N/A")",
         @sh "PROMPT_TEXT=\(.tool_input.prompt // "N/A")",
@@ -79,7 +88,7 @@ if command -v jq &>/dev/null; then
       ;;
     antlia_*)
       TYPE="MCP"
-      KEYS=$(echo "$INPUT" | jq -r '.tool_input | keys | join(", ")' 2>/dev/null || echo "?")
+      KEYS=$(echo "$SAFE_INPUT" | jq -r '.tool_input | keys | join(", ")' 2>/dev/null || echo "?")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg keys "$KEYS" \
@@ -88,7 +97,7 @@ if command -v jq &>/dev/null; then
       ;;
     *)
       TYPE="OTHER"
-      KEYS=$(echo "$INPUT" | jq -r '.tool_input | keys | join(", ")' 2>/dev/null || echo "?")
+      KEYS=$(echo "$SAFE_INPUT" | jq -r '.tool_input | keys | join(", ")' 2>/dev/null || echo "?")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg keys "$KEYS" \

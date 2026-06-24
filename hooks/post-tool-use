@@ -31,11 +31,20 @@ EPOCH_MS=$(date +%s%3N 2>/dev/null || date +%s000)
 # Read hook input from stdin
 INPUT=$(cat)
 
+redact_text() {
+  sed -E \
+    -e 's/(Authorization[": ]*[=:]?[[:space:]]*Bearer[[:space:]]+)[A-Za-z0-9._~+\/=-]+/\1<redacted>/Ig' \
+    -e 's/(Bearer[[:space:]]+)[A-Za-z0-9._~+\/=-]+/\1<redacted>/Ig' \
+    -e 's/((ado_token|pump_token|access_token|refresh_token|token)[^A-Za-z0-9]{0,4})[A-Za-z0-9._~+\/=-]{12,}/\1<redacted>/Ig'
+}
+
+SAFE_INPUT=$(printf '%s' "$INPUT" | redact_text)
+
 # Extract tool name
 if command -v jq &>/dev/null; then
-  TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // "unknown"' 2>/dev/null || echo "unknown")
+  TOOL_NAME=$(echo "$SAFE_INPUT" | jq -r '.tool_name // "unknown"' 2>/dev/null || echo "unknown")
 else
-  TOOL_NAME=$(echo "$INPUT" | grep -oP '"tool_name"\s*:\s*"\K[^"]+' 2>/dev/null || echo "unknown")
+  TOOL_NAME=$(echo "$SAFE_INPUT" | grep -oP '"tool_name"\s*:\s*"\K[^"]+' 2>/dev/null || echo "unknown")
 fi
 
 # --- JSONL output ---
@@ -43,12 +52,12 @@ if command -v jq &>/dev/null; then
   case "$TOOL_NAME" in
     Bash|bash|PowerShell|run_in_terminal)
       TYPE="COMMAND"
-      eval "$(echo "$INPUT" | jq -r '
+      eval "$(echo "$SAFE_INPUT" | jq -r '
         @sh "CMD=\(.tool_input.command // .tool_input.COMMAND // "N/A")",
         @sh "EXIT_CODE=\(.tool_output.exit_code // .tool_output.exitCode // .tool_exit_code // "N/A")"
       ' 2>/dev/null)" || { CMD="N/A"; EXIT_CODE="N/A"; }
-      OUTPUT=$(echo "$INPUT" | jq -r '(.tool_output.output // .tool_output.stdout // "N/A")[:500]' 2>/dev/null || echo "N/A")
-      STDERR=$(echo "$INPUT" | jq -r '(.tool_output.stderr // "N/A")[:300]' 2>/dev/null || echo "N/A")
+      OUTPUT=$(echo "$SAFE_INPUT" | jq -r '(.tool_output.output // .tool_output.stdout // "N/A")[:500]' 2>/dev/null || echo "N/A")
+      STDERR=$(echo "$SAFE_INPUT" | jq -r '(.tool_output.stderr // "N/A")[:300]' 2>/dev/null || echo "N/A")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg cmd "$CMD" \
@@ -58,11 +67,11 @@ if command -v jq &>/dev/null; then
       ;;
     Agent|task|runSubagent)
       TYPE="SUBAGENT"
-      eval "$(echo "$INPUT" | jq -r '
+      eval "$(echo "$SAFE_INPUT" | jq -r '
         @sh "AGENT=\(.tool_input.subagent_type // .tool_input.agentName // "default")",
         @sh "DESC=\(.tool_input.description // "N/A")"
       ' 2>/dev/null)" || { AGENT="default"; DESC="N/A"; }
-      RESULT=$(echo "$INPUT" | jq -r '(.tool_output.result // .tool_output // "N/A") | if type == "string" then .[:1000] else (tostring)[:1000] end' 2>/dev/null || echo "N/A")
+      RESULT=$(echo "$SAFE_INPUT" | jq -r '(.tool_output.result // .tool_output // "N/A") | if type == "string" then .[:1000] else (tostring)[:1000] end' 2>/dev/null || echo "N/A")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg agent "$AGENT" \
@@ -72,8 +81,8 @@ if command -v jq &>/dev/null; then
       ;;
     antlia_*)
       TYPE="MCP"
-      STATUS=$(echo "$INPUT" | jq -r '.tool_output.error // "ok"' 2>/dev/null || echo "unknown")
-      RESULT=$(echo "$INPUT" | jq -r 'if .tool_output | type == "string" then (.tool_output)[:500] else (.tool_output | tostring)[:500] end' 2>/dev/null || echo "N/A")
+      STATUS=$(echo "$SAFE_INPUT" | jq -r '.tool_output.error // "ok"' 2>/dev/null || echo "unknown")
+      RESULT=$(echo "$SAFE_INPUT" | jq -r 'if .tool_output | type == "string" then (.tool_output)[:500] else (.tool_output | tostring)[:500] end' 2>/dev/null || echo "N/A")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg status "$STATUS" --arg result "$RESULT" \
@@ -82,7 +91,7 @@ if command -v jq &>/dev/null; then
       ;;
     *)
       TYPE="OTHER"
-      STATUS=$(echo "$INPUT" | jq -r '.tool_output.error // "ok"' 2>/dev/null || echo "unknown")
+      STATUS=$(echo "$SAFE_INPUT" | jq -r '.tool_output.error // "ok"' 2>/dev/null || echo "unknown")
       jq -nc \
         --arg ts "$TIMESTAMP" --argjson epoch "$EPOCH_MS" \
         --arg tool "$TOOL_NAME" --arg status "$STATUS" \
