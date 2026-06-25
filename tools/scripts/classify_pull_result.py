@@ -108,6 +108,22 @@ def classify_item(item: Dict[str, Any], build_id_to_def: Dict[str, str],
     }
 
 
+def extract_items(raw: Any, label: str) -> List[Dict[str, Any]]:
+    """Return PumpUI items from either an envelope or a bare response array."""
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        return raw
+    if not isinstance(raw, dict):
+        raise ValueError(f'{label} response must be an object or array')
+    if 'items' not in raw:
+        raise ValueError(f'{label} response missing items key')
+    items = raw.get('items') or []
+    if not isinstance(items, list):
+        raise ValueError(f'{label} response items must be an array')
+    return items
+
+
 def main() -> None:
     """Fetch PumpUI items, classify by platform and error category, write pull_result.json."""
     parser = argparse.ArgumentParser()
@@ -133,15 +149,12 @@ def main() -> None:
         print('error: failed to parse test-failure response: ' + str(e))
         sys.exit(1)
 
-    if bb_raw is not None and 'items' not in bb_raw:
-        print('error: build-break response missing items key: ' + str(bb_raw)[:200])
+    try:
+        bb_items = extract_items(bb_raw, 'build-break')
+        tf_items = extract_items(tf_raw, 'test-failure')
+    except ValueError as e:
+        print('error: ' + str(e))
         sys.exit(1)
-    if tf_raw is not None and 'items' not in tf_raw:
-        print('error: test-failure response missing items key: ' + str(tf_raw)[:200])
-        sys.exit(1)
-
-    bb_items = bb_raw.get('items') or [] if bb_raw else []
-    tf_items = tf_raw.get('items') or [] if tf_raw else []
 
     # Load pipeline definition map
     try:

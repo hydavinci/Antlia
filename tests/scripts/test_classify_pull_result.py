@@ -122,5 +122,25 @@ class TestExtractTargetHint(unittest.TestCase):
         self.assertEqual(classified['raw'], fixture['items'][0])
 
 
+class TestPumpResponseItems(unittest.TestCase):
+    """Test raw PumpUI response normalization."""
+
+    def test_extract_items_accepts_envelope(self):
+        self.assertEqual(
+            classify_pull_result.extract_items({'items': [{'uniqueLookup': 'A'}]}, 'bb'),
+            [{'uniqueLookup': 'A'}],
+        )
+
+    def test_extract_items_accepts_bare_array(self):
+        self.assertEqual(
+            classify_pull_result.extract_items([{'uniqueLookup': 'A'}], 'tf'),
+            [{'uniqueLookup': 'A'}],
+        )
+
+    def test_extract_items_rejects_missing_items_key(self):
+        with self.assertRaises(ValueError):
+            classify_pull_result.extract_items({'value': []}, 'bb')
+
+
 if __name__ == '__main__':
     unittest.main()

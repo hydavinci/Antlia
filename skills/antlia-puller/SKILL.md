@@ -36,18 +36,14 @@ If MCP tools are not available, continue with the bash workflow below.
 
 **Standalone path (any arg missing):** If `--pump-token` / `--ado-token` were provided, use them. Otherwise call `fetch_ado_pump_tokens` from token-management.md, then `validate_tokens ADO_TOKEN PUMP_TOKEN` (on failure: "Token fetch failed. Please run `az login` or pass tokens via `--pump-token` / `--ado-token`." and stop).
 
-Load API base URLs from config (pure bash with vpython3 fallback for robustness):
+Load API base URLs from config by calling the checked-in helper script. Do not use
+inline multi-line Python, quoted Python programs, or temporary inline script
+blocks in runtime commands; those forms can trigger interactive shell safety
+prompts and stall the conductor.
 
 ```bash
 CONFIG_FILE="${PLUGIN_TOOLS}/antlia-config.json"
-# Use vpython3 one-liner for reliable JSON parsing (grep/sed is fragile with format changes)
-eval $(vpython3 -c "
-import json, sys
-c = json.load(open(sys.argv[1]))
-print(f'PUMPUI_BASE={chr(39)}{c[\"api\"][\"endpoints\"][\"pumpui\"][\"baseUrl\"]}{chr(39)}')
-print(f'ADO_BASE={chr(39)}{c[\"api\"][\"endpoints\"][\"ado\"][\"baseUrl\"]}{chr(39)}')
-print(f'ADO_API_VER={chr(39)}{c[\"api\"][\"endpoints\"][\"ado\"][\"apiVersion\"]}{chr(39)}')
-" "$CONFIG_FILE")
+eval "$(vpython3 "${PLUGIN_TOOLS}/scripts/load_config.py" --config "$CONFIG_FILE" --profile puller)"
 ```
 
 Store `PR_ID`, `REPO_ROOT`, `PLUGIN_TOOLS`, `PUMP_TOKEN`, `ADO_TOKEN`, `PUMPUI_BASE`, `ADO_BASE`, `ADO_API_VER` in memory.
@@ -86,7 +82,9 @@ wait
 
 ## Step 3: Classify and write pull_result.json
 
-Run the following vpython3 script (use unquoted PYEOF so the shell expands `${REPO_ROOT}` and `${PLUGIN_TOOLS}` before the heredoc):
+Run only checked-in helper scripts or simple shell commands in this step. Avoid
+inline multi-line Python and temporary inline script blocks; if a runtime file
+needs normalization, let `classify_pull_result.py` handle it directly.
 
 ```bash
 # Use cached PLATFORM from conductor if available, otherwise detect

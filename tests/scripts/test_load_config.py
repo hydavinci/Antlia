@@ -137,6 +137,12 @@ class TestProfileOutput(unittest.TestCase):
         # Should NOT contain sheriff-only settings
         self.assertNotIn('MAX_PARALLEL=', output)
 
+    def test_puller_profile_exports_pump_and_ado_endpoints(self):
+        output = self._run_profile('puller')
+        self.assertIn("PUMPUI_BASE='https://pumpui.azurewebsites.net'", output)
+        self.assertIn("ADO_BASE='https://dev.azure.com/microsoft/Edge'", output)
+        self.assertIn("ADO_API_VER='7.1'", output)
+
     def test_control_characters_rejected(self):
         """Config values with control characters should cause exit."""
         self.config['authentication']['aad']['resourceIds']['ado'] = 'value\nwith\nnewlines'

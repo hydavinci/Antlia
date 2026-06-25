@@ -29,13 +29,13 @@ PROFILES: Dict[str, List[Tuple[str, List[str]]]] = {
 
 # Build profiles via inheritance to avoid repeating common entries
 PROFILES['puller'] = PROFILES['minimal'] + [
+    ('PUMPUI_BASE', ['api', 'endpoints', 'pumpui', 'baseUrl']),
     ('ADO_BASE', ['api', 'endpoints', 'ado', 'baseUrl']),
     ('ADO_REPO', ['api', 'git', 'repoName']),
     ('ADO_API_VER', ['api', 'endpoints', 'ado', 'apiVersion']),
 ]
 
 PROFILES['investigator'] = PROFILES['puller'] + [
-    ('PUMPUI_BASE', ['api', 'endpoints', 'pumpui', 'baseUrl']),
     ('TIMEOUT_INVESTIGATOR', ['fixer', 'timeouts', 'investigatorMinutes']),
     ('FLAKY_RUNS', ['flakyDetection', 'runs']),
     ('RETRY_MAX_ATTEMPTS', ['retry', 'assignmentCheck', 'maxAttempts']),
