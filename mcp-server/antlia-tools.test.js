@@ -32,6 +32,7 @@ const {
   summarizeClassifiedItems,
   normalizeAdoDefCache,
   serializeAdoDefCache,
+  runAntliaInitAndPoll,
   runAntliaPoll,
 } = require("./antlia-tools.js");
 
@@ -572,6 +573,91 @@ describe("poll classification helpers", () => {
       assert.equal(full.build_breaks[0].uniqueLookupNormalized, "build;foo.obj");
       assert.deepEqual(full.build_breaks[0].raw.uniqueLookup, "Build;foo.obj");
       assert.equal(full.fetch_errors.build_breaks, undefined);
+    } finally {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("runAntliaInitAndPoll resolves identity, branch, and poll data in one call", async () => {
+    const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "antlia-init-poll-"));
+    const cacheEntries = {};
+    const fakeCache = {
+      has(buildId) { return Object.prototype.hasOwnProperty.call(cacheEntries, buildId); },
+      get(buildId) { return cacheEntries[buildId]; },
+      set(buildId, defId) { cacheEntries[String(buildId)] = String(defId); },
+      persist() {},
+    };
+
+    try {
+      const result = await runAntliaInitAndPoll(
+        { pr_id: "123" },
+        {
+          repoRoot,
+          config: {
+            authentication: {
+              tokenRefreshThresholdMinutes: 45,
+              tokenFileCacheTtlSeconds: 600,
+              aad: { resourceIds: { ado: "ado-resource", pumpui: "pump-resource" } },
+            },
+            api: {
+              git: { repoName: "chromium.src" },
+              endpoints: {
+                pumpui: { baseUrl: "https://pump.example" },
+                ado: { baseUrl: "https://ado.example/org/project", apiVersion: "7.1" },
+              },
+            },
+            errorClassification: { categories: {} },
+          },
+          defMap: { "900": "Blocking" },
+          adoDefCache: fakeCache,
+          detectPlatform: () => "windows",
+          now: () => new Date("2026-06-24T10:30:00Z"),
+          loadIdentity: async () => ({
+            ado_token: "ado-token",
+            pump_token: "pump-token",
+            user_alias: "me",
+            token_sources: { ado: "cache", pump: "cache", user_alias: "cache" },
+          }),
+          httpsGet: async (url) => {
+            if (url.includes("/pullRequests/123")) {
+              return {
+                sourceRefName: "refs/heads/users/me/feature",
+                title: "Fix feature",
+                createdBy: { displayName: "Author Name" },
+              };
+            }
+            if (url.includes("active-build-break-items")) {
+              return {
+                items: [{
+                  uniqueLookup: "Build;foo.obj",
+                  description: "compile failed",
+                  buildId: 101,
+                  platform: { value: ["Windows_x64"] },
+                }],
+              };
+            }
+            if (url.includes("active-test-failure-items")) {
+              return { items: [] };
+            }
+            if (url.includes("/_apis/build/builds")) {
+              return { value: [{ id: 101, definition: { id: 900 } }] };
+            }
+            throw new Error(`unexpected URL: ${url}`);
+          },
+          pumpGet: async () => [],
+        }
+      );
+
+      assert.equal(result.isError, undefined);
+      assert.equal(result._meta.antlia_metrics.build_breaks_count, 1);
+      const payload = JSON.parse(result.content[0].text);
+      assert.equal(payload.branch, "users/me/feature");
+      assert.equal(payload.pr_title, "Fix feature");
+      assert.equal(payload.pr_author, "Author Name");
+      assert.equal(payload.token_sources.ado, "cache");
+      assert.equal(payload.summary.build_breaks.total, 1);
+      assert.equal(payload.build_breaks[0].pipeline_group, "Blocking");
+      assert.ok(fs.existsSync(path.join(repoRoot, ".antlia", "pull_result.json")));
     } finally {
       fs.rmSync(repoRoot, { recursive: true, force: true });
     }

@@ -228,6 +228,7 @@ explicitly.
 
 | Tool | Description | Key Inputs |
 |------|-------------|------------|
+| `antlia_init_and_poll` | Fetch tokens, resolve PR branch, poll PumpUI, and write `.antlia/pull_result.json` in one startup call | `pr_id` |
 | `antlia_init_session` | Fetch AAD tokens + resolve PR branch | `pr_id` |
 | `antlia_poll` | Fetch build breaks + test failures from PumpUI | `pr_id`, `ado_token`, `pump_token?`, `user_alias?` |
 | `antlia_refresh_tokens` | Re-fetch expired AAD tokens | (none) |

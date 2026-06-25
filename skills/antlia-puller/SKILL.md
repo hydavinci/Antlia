@@ -18,12 +18,12 @@ Parse `<pr_id>` from the args. If missing, ask: "Please provide a PR ID. Usage: 
 
 ## MCP Fast-Path
 
-If the `antlia_poll` and `antlia_init_session` MCP tools are available, prefer them over bash curl:
+If MCP tools are available, prefer them over bash curl:
 
-1. If tokens are not provided, call `antlia_init_session` with `pr_id` to get `ado_token`, `pump_token`, `user_alias`, `branch`
-2. Call `antlia_poll` with `pr_id`, `ado_token`, `pump_token` (optional), `user_alias` (optional)
-3. The MCP tool writes `.antlia/pull_result.json` automatically and returns a slim result
-4. Skip to Step 4 (Return) below
+1. Fastest path: if tokens are not provided and `antlia_init_and_poll` is available, call it with `pr_id`. It fetches tokens, resolves the branch, writes `.antlia/pull_result.json`, and returns the slim poll result in one MCP call.
+2. Fallback path: call `antlia_init_session` with `pr_id` to get `ado_token`, `pump_token`, `user_alias`, `branch`, then call `antlia_poll` with those values.
+3. If tokens were provided by the conductor, call `antlia_poll` directly.
+4. Skip to Step 4 (Return) below.
 
 If MCP tools are not available, continue with the bash workflow below.
 

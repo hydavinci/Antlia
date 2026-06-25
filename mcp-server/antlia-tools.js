@@ -1,7 +1,8 @@
 /**
  * antlia-tools.js — MCP server for Antlia pump automation
  *
- * Provides 5 tools:
+ * Provides 6 tools:
+ *   antlia_init_and_poll   — Fetch tokens, resolve PR branch, and poll PumpUI
  *   antlia_poll            — Fetch build breaks + test failures from PumpUI
  *   antlia_init_session    — Fetch AAD tokens + resolve PR branch
  *   antlia_refresh_tokens  — Re-fetch expired tokens
@@ -72,6 +73,36 @@ async function loadIdentity(config, repoRoot, forceRefresh = false) {
     getUserAlias,
     forceRefresh,
   });
+}
+
+function parseOkResponse(response) {
+  return JSON.parse(response?.content?.[0]?.text || "{}");
+}
+
+async function resolvePullRequest(prId, adoToken, config, deps = {}) {
+  const getHttps = deps.httpsGet || httpsGet;
+  const adoBase = config.api.endpoints.ado.baseUrl;
+  const adoApiVer = config.api.endpoints.ado.apiVersion;
+  const repoName = config.api.git.repoName;
+
+  const prData = await getHttps(
+    buildUrl(
+      adoBase,
+      `/_apis/git/repositories/${encodeURIComponent(repoName)}/pullRequests/${prId}`,
+      { "api-version": adoApiVer }
+    ),
+    { Authorization: `Bearer ${adoToken}` }
+  );
+  const sourceRefName = prData.sourceRefName || "";
+  const branch = sourceRefName.replace(/^refs\/heads\//, "");
+  if (!branch) {
+    throw new Error("sourceRefName is missing.");
+  }
+  return {
+    branch,
+    pr_title: prData.title || "",
+    pr_author: (prData.createdBy && prData.createdBy.displayName) || "",
+  };
 }
 
 const runTool = createToolRunner(resolveRepoRoot, err);
@@ -289,6 +320,100 @@ async function runAntliaPoll(
   }, { antlia_metrics: metrics });
 }
 
+async function runAntliaInitSession({ pr_id }, deps = {}) {
+  const repoRoot = Object.prototype.hasOwnProperty.call(deps, "repoRoot")
+    ? deps.repoRoot
+    : resolveRepoRoot();
+  const config = deps.config || (deps.loadConfig || loadConfig)();
+  const now = deps.now || (() => new Date());
+  const identityLoader = deps.loadIdentity || loadIdentity;
+
+  let identity;
+  try {
+    identity = await identityLoader(config, repoRoot, false);
+  } catch (e) {
+    return err(`${e.message}. Please run \`az login\` and try again.`);
+  }
+
+  let prInfo;
+  try {
+    prInfo = await resolvePullRequest(pr_id, identity.ado_token, config, deps);
+  } catch (e) {
+    return err(
+      `Could not resolve branch for PR #${pr_id}: ${e.message}. ` +
+        "Check that the PR ID is correct and you have access."
+    );
+  }
+
+  return ok({
+    ado_token: identity.ado_token,
+    pump_token: identity.pump_token,
+    user_alias: identity.user_alias,
+    ...prInfo,
+    token_fetched_at: now().toISOString(),
+    token_sources: identity.token_sources,
+  });
+}
+
+async function runAntliaInitAndPoll({ pr_id }, deps = {}) {
+  const repoRoot = Object.prototype.hasOwnProperty.call(deps, "repoRoot")
+    ? deps.repoRoot
+    : resolveRepoRoot();
+  const config = deps.config || (deps.loadConfig || loadConfig)();
+  const now = deps.now || (() => new Date());
+  const identityLoader = deps.loadIdentity || loadIdentity;
+
+  let identity;
+  try {
+    identity = await identityLoader(config, repoRoot, false);
+  } catch (e) {
+    return err(`${e.message}. Please run \`az login\` and try again.`);
+  }
+
+  let prInfo;
+  let pollResponse;
+  try {
+    [prInfo, pollResponse] = await Promise.all([
+      resolvePullRequest(pr_id, identity.ado_token, config, deps),
+      runAntliaPoll(
+        {
+          pr_id,
+          ado_token: identity.ado_token,
+          pump_token: identity.pump_token,
+          user_alias: identity.user_alias,
+        },
+        { ...deps, repoRoot, config }
+      ),
+    ]);
+  } catch (e) {
+    return err(
+      `Antlia init+poll failed for PR #${pr_id}: ${e.message}. ` +
+        "Check network, tokens, and PR access."
+    );
+  }
+
+  if (pollResponse?.isError) {
+    return pollResponse;
+  }
+
+  let pollData;
+  try {
+    pollData = parseOkResponse(pollResponse);
+  } catch (e) {
+    return err(`Antlia init+poll failed to parse poll result: ${e.message}`);
+  }
+
+  return ok({
+    ado_token: identity.ado_token,
+    pump_token: identity.pump_token,
+    user_alias: identity.user_alias,
+    ...prInfo,
+    token_fetched_at: now().toISOString(),
+    token_sources: identity.token_sources,
+    ...pollData,
+  }, pollResponse?._meta || {});
+}
+
 
 // ---------------------------------------------------------------------------
 // Tool: antlia_poll
@@ -310,6 +435,22 @@ server.tool(
 );
 
 // ---------------------------------------------------------------------------
+// Tool: antlia_init_and_poll
+// ---------------------------------------------------------------------------
+
+server.tool(
+  "antlia_init_and_poll",
+  "Fetch AAD tokens, resolve the PR branch, poll PumpUI, and write .antlia/pull_result.json. " +
+    "This is the fastest startup path when the caller does not already have tokens.",
+  {
+    pr_id: PrIdSchema.describe("PR ID"),
+  },
+  async (args) => runTool("antlia_init_and_poll", async (repoRoot) => (
+    runAntliaInitAndPoll(args, { repoRoot })
+  ))
+);
+
+// ---------------------------------------------------------------------------
 // Tool: antlia_init_session
 // ---------------------------------------------------------------------------
 
@@ -320,55 +461,9 @@ server.tool(
   {
     pr_id: PrIdSchema.describe("PR ID"),
   },
-  async ({ pr_id }) => runTool("antlia_init_session", async (repoRoot) => {
-      const config = loadConfig();
-      const adoBase = config.api.endpoints.ado.baseUrl;
-      const adoApiVer = config.api.endpoints.ado.apiVersion;
-      const repoName = config.api.git.repoName;
-
-      let identity;
-      try {
-        identity = await loadIdentity(config, repoRoot);
-      } catch (e) {
-        return err(`${e.message}. Please run \`az login\` and try again.`);
-      }
-
-      let branch, prTitle, prAuthor;
-      try {
-        const prData = await httpsGet(
-          buildUrl(
-            adoBase,
-            `/_apis/git/repositories/${encodeURIComponent(repoName)}/pullRequests/${pr_id}`,
-            { "api-version": adoApiVer }
-          ),
-          { Authorization: `Bearer ${identity.ado_token}` }
-        );
-        const sourceRefName = prData.sourceRefName || "";
-        branch = sourceRefName.replace(/^refs\/heads\//, "");
-        prTitle = prData.title || "";
-        prAuthor = (prData.createdBy && prData.createdBy.displayName) || "";
-      } catch (e) {
-        return err(
-          `Could not resolve branch for PR #${pr_id}: ${e.message}. ` +
-            "Check that the PR ID is correct and you have access."
-        );
-      }
-
-      if (!branch) {
-        return err(`Could not resolve branch for PR #${pr_id}. sourceRefName is missing.`);
-      }
-
-      return ok({
-        ado_token: identity.ado_token,
-        pump_token: identity.pump_token,
-        user_alias: identity.user_alias,
-        branch,
-        pr_title: prTitle,
-        pr_author: prAuthor,
-        token_fetched_at: new Date().toISOString(),
-        token_sources: identity.token_sources,
-      });
-  })
+  async (args) => runTool("antlia_init_session", async (repoRoot) => (
+    runAntliaInitSession(args, { repoRoot })
+  ))
 );
 
 // ---------------------------------------------------------------------------
@@ -564,6 +659,8 @@ if (typeof module !== "undefined") {
     normalizeAdoDefCache,
     serializeAdoDefCache,
     loadIdentity,
+    runAntliaInitAndPoll,
+    runAntliaInitSession,
     runAntliaPoll,
   };
 }

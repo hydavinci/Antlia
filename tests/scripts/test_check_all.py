@@ -1,5 +1,6 @@
 """Tests for check_all.py validation orchestration helpers."""
 import os
+import subprocess
 import sys
 import unittest
 
@@ -33,6 +34,34 @@ class TestCheckAll(unittest.TestCase):
         self.assertEqual(calls, [
             ('Claude plugin validation', ['claude', 'plugin', 'validate', '.']),
         ])
+
+    def test_run_many_invokes_independent_checks(self):
+        calls = []
+        checks = [
+            ('one', ['cmd1'], check_all.REPO_ROOT),
+            ('two', ['cmd2'], check_all.REPO_ROOT),
+        ]
+
+        check_all.run_many(
+            checks,
+            run_func=lambda name, command, cwd=check_all.REPO_ROOT: calls.append((name, command, cwd)),
+        )
+
+        self.assertEqual(
+            set((name, tuple(command)) for name, command, _cwd in calls),
+            {('one', ('cmd1',)), ('two', ('cmd2',))},
+        )
+
+    def test_run_many_raises_when_any_check_fails(self):
+        def fake_run(name, command, cwd=check_all.REPO_ROOT):
+            if name == 'bad':
+                raise subprocess.CalledProcessError(1, command)
+
+        with self.assertRaises(subprocess.CalledProcessError):
+            check_all.run_many([
+                ('good', ['ok'], check_all.REPO_ROOT),
+                ('bad', ['fail'], check_all.REPO_ROOT),
+            ], run_func=fake_run)
 
 
 if __name__ == '__main__':

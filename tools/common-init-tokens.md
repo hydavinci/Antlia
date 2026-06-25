@@ -2,8 +2,16 @@
 
 ## MCP Fast-Path
 
-If the `antlia_init_session` MCP tool is available, prefer it:
+If MCP tools are available, prefer them:
 
+Fastest startup path:
+```
+Call antlia_init_and_poll with: pr_id
+Returns: { ado_token, pump_token, user_alias, branch, pr_title, pr_author, token_fetched_at } plus the slim poll result.
+Also writes .antlia/pull_result.json.
+```
+
+Token-only fallback:
 ```
 Call antlia_init_session with: pr_id
 Returns: { ado_token, pump_token, user_alias, branch, pr_title, pr_author, token_fetched_at }
