@@ -64,7 +64,7 @@ Run all three concurrently:
 
 **Puller:** Spawn with substituted `agents/antlia-puller.md`. On `"ok"` → read `.antlia/pull_result.json`. On `"error: <reason>"` → increment `puller_consecutive_failures` in state, apply circuit breaker logic (see Pull Loop section). If this is the initial pull (Step 1), stop and tell user: "PumpUI data fetch failed: ${reason}. Check network and try again."
 
-**GN Pre-check (background, conditional):** After Puller returns, check if `pull_result.json` has any `build_breaks`. If `build_breaks` count is 0 (test-only PR), skip GN pre-check entirely — print `ℹ No build breaks — skipping GN pre-check.` Otherwise, spawn `gn check out/${OUT_DIR}` via Bash with `run_in_background: true`. Save the task ID as `GN_PRECHECK_TASK`. Results are consumed in the GN Check Phase.
+**GN Pre-check (background, conditional):** After Puller returns, use `GN_PRECHECK_MODE` from config. If `"skip_initial"`, skip and print `ℹ GN pre-check skipped by config.` If `"when_gn_related"` (default), scan `pull_result.json` build breaks for GN-related signals (`link_error`, dependency/deps/gn text); only spawn when at least one is found, otherwise print `ℹ No GN-related build breaks — skipping GN pre-check.` If `"always"`, spawn whenever build breaks exist. Save the task ID as `GN_PRECHECK_TASK`. Results are consumed in the GN Check Phase.
 
 **Zero-failure early exit:** If `pull_result.json` has 0 build_breaks AND 0 test_failures: If a stale `state.json` exists for a different PR, auto-clean it and print `ℹ Cleaned up stale session for PR ${OLD_ID}.` Then print `✔ No failures found for PR ${PR_ID}. All clear!` and stop. This check runs BEFORE session setup (Step 2) to avoid unnecessary stash/branch operations.
 
@@ -89,11 +89,11 @@ Check `.antlia/state.json` for existing session:
 
 If DRY_RUN: print `Dry-run mode: preview only, no fixes or commits.`
 
-Print summary: `▶ Fixing ${TOTAL} issues on ${BRANCH}...` and proceed automatically. No confirmation needed — the user explicitly invoked `/antlia-sheriff`.
+Print summary: `▶ Found ${TOTAL} issues on ${BRANCH}. Build breaks will be selected one by one.` Do not begin fixing build break targets before the selection prompt; the user explicitly invoked `/antlia-sheriff`, but build break target choice is still confirmed one at a time.
 
 ## Step 3: Initialize State
 
-**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Validate immediately: `validate_antlia_json "${REPO_ROOT}/.antlia/state.json" "state"` — if validation fails, the initial state structure has a bug; print the validation error and stop. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots. Set `build_break_stable_count: 0` and `build_break_count_last_poll: 0` for stuck detection. Set `overlapped_tf_active: false` and `orchestrator.active_targets: []` for overlapped phase execution.
+**New:** Create `.antlia/`, `.antlia/notes/`. Write `state.json` per `schemas/state.schema.json`. Validate immediately: `validate_antlia_json "${REPO_ROOT}/.antlia/state.json" "state"` — if validation fails, the initial state structure has a bug; print the validation error and stop. Set `phase: "gn_check"`. Initialize `${PARALLEL}` idle slots. Set `selected_build_break_target: null`, `build_break_stable_count: 0`, and `build_break_count_last_poll: 0` for controlled build break selection and stuck detection. Set `overlapped_tf_active: false` and `orchestrator.active_targets: []` for overlapped phase execution.
 
 **Resume:** Before resetting slots, validate stale agent state:
 1. For each busy slot with `start_time`: check if output file exists (investigation or notes JSON) with mtime > start_time → agent finished, collect results before resetting.

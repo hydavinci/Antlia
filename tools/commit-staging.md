@@ -107,11 +107,11 @@ git commit -m "Pump Sheriff: ${fix_summary}"
 If review was skipped, append the skip tag: `[auto-reviewed]` or `[light-review]`.
 If low confidence, append: `[low-confidence — please verify]`.
 
-Print: `🔔 Committed: ${ISSUE_KEY} — "Pump Sheriff: ${fix_summary}" (${files_changed} file(s)) · git push origin ${BRANCH}`
+Print: `🔔 Committed locally: ${ISSUE_KEY} — "Pump Sheriff: ${fix_summary}" (${files_changed} file(s)) · push pending: git push origin ${BRANCH}`
 
 ## Step 7: Post-Commit
 
 1. Update state.json: mark issue status, increment `fixes_since_last_gn_check`, add to `committed_since_last_gn_check`. If `has_gn_files` was true in staging result, set `gn_files_modified_in_session: true` and increment `gn_relevant_since_last_check` in orchestrator state (used by dispatch cycle to conditionally trigger GN checks — only when GN-relevant files were actually changed).
 2. Fix knowledge base was already updated by `commit_staging.py --update-knowledge` in Step 1 (no separate vpython3 call needed).
 
-**Never push.** Human pushes.
+**Never push.** Human pushes. Always remind the user that local Pump Sheriff commits still need to be pushed.

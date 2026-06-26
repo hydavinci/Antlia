@@ -100,6 +100,14 @@
     "maxAttemptsBeforeBlocked": 3,
     "agentCrashCircuitBreakerThreshold": 3,
     "agentTimeoutGracePeriodSeconds": 60,
+    "buildBreakSelection": {
+      "mode": "one_by_one",
+      "maxGroupsPerRound": 1,
+      "pauseAfterEachFix": true,
+      "overlapTestFailuresDuringBuildBreaks": false,
+      "gnPrecheckMode": "when_gn_related",
+      "description": "Default operator-friendly build break flow. one_by_one asks before each target, caps each round to one selected obj group, pauses after a target is fixed/committed, disables test-failure overlap during build breaks, and only runs GN precheck when pull_result has GN-related build breaks."
+    },
     "stuckDetection": {
       "stableCyclesBeforePivot": 2,
       "description": "Pivot to test_failure phase if build break count remains unchanged for this many consecutive re-pull cycles"
@@ -113,7 +121,7 @@
     "gnCheckMaxIterations": 5,
     "allowedFileExtensions": [".cc", ".cpp", ".h", ".mm", ".m", ".gn", ".gni", ".grd", ".grdp", ".py", ".pyl", ".mojom", ".idl", ".proto", ".typemap", ".patch", ".ts", ".js"],
     "blockedFilePatterns": [".env", "credentials", "secrets", ".key", ".pem", ".pfx", "token"],
-    "description": "Fixer behavior settings - batch threshold for GN checks, parallel execution, blocking limits, and agent timeouts"
+    "description": "Fixer behavior settings - batch threshold for GN checks, parallel execution, build-break selection, blocking limits, and agent timeouts"
   },
 
   "errorOutput": {

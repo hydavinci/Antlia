@@ -118,6 +118,23 @@
         "maxParallelTesters": { "type": "integer", "minimum": 1 },
         "maxAttemptsBeforeBlocked": { "type": "integer", "minimum": 1 },
         "gnCheckMaxIterations": { "type": "integer", "minimum": 1 },
+        "buildBreakSelection": {
+          "type": "object",
+          "required": [
+            "mode",
+            "maxGroupsPerRound",
+            "pauseAfterEachFix",
+            "overlapTestFailuresDuringBuildBreaks",
+            "gnPrecheckMode"
+          ],
+          "properties": {
+            "mode": { "type": "string", "enum": ["one_by_one", "batch"] },
+            "maxGroupsPerRound": { "type": "integer", "minimum": 1, "maximum": 4 },
+            "pauseAfterEachFix": { "type": "boolean" },
+            "overlapTestFailuresDuringBuildBreaks": { "type": "boolean" },
+            "gnPrecheckMode": { "type": "string", "enum": ["always", "when_gn_related", "skip_initial"] }
+          }
+        },
         "timeouts": {
           "type": "object",
           "required": ["investigatorMinutes", "builderMinutes", "testerMinutes", "reviewerMinutes"],

@@ -4,7 +4,7 @@ This document details the dispatch cycle logic used by the Sheriff conductor.
 
 ## Pre-Dispatch Batching
 
-After issue selection (or auto-selection), batch all selected pending issues by `(obj_target, error_category)` before entering the dispatch cycle. This reduces redundant investigations — issues with the same obj AND same error category likely share a root cause.
+After issue selection, batch the selected pending issues by `(obj_target, error_category)` before entering the dispatch cycle. In the default `BUILD_BREAK_SELECTION_MODE="one_by_one"` flow, there is exactly one selected obj target per round. This reduces redundant investigations — issues with the same obj AND same error category likely share a root cause.
 
 **Batching algorithm:**
 
@@ -29,7 +29,7 @@ Batch status values: `"pending"` → `"investigated"` → `"fixed"` | `"partial"
 
 5. Single-member batches are treated normally (no special handling).
 
-**UI is unchanged:** Users still see obj-grouped options via `AskUserQuestion`. Batching is internal to the dispatch layer.
+**UI is controlled by selection mode:** With `BUILD_BREAK_SELECTION_MODE="one_by_one"`, users see a single-select `AskUserQuestion` prompt and only the selected obj target is batched. With `"batch"`, users may multi-select up to the configured batch cap. Batching is internal to the dispatch layer.
 
 ## Dispatch Cycle
 
@@ -78,13 +78,13 @@ Collect all completed agent results. **Print a status line for each result** usi
 
 ### Step B: Dispatch New Agents + GN Check (parallel)
 
-**Build breaks (obj-level batching, parallel):** Group `fix_queue` by obj target. Batch all errors for one obj → single Builder. Pass batch metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (via `commit-staging.md`). Pass → commit. Fail → re-queue.
+**Build breaks (obj-level batching, controlled):** Group `fix_queue` by obj target. With `BUILD_BREAK_SELECTION_MODE="one_by_one"`, only dispatch Builders for `selected_build_break_target`; defer every other obj target until the user confirms it in the next round. Batch all errors for the selected obj -> single Builder. Pass batch metadata (which errors share the same `error_category`) to Builder via the agent template so it can apply batch fix patterns more efficiently. After Builder returns `"fixed"`, proceed to **Commit Staging** (via `commit-staging.md`). Pass -> commit. Fail -> re-queue.
 
-**Builder parallelism:** When dispatching Builders for different obj targets, assign each Builder a separate out directory to avoid build conflicts:
+**Builder parallelism:** In `one_by_one` mode, do not dispatch multiple build break Builders even when idle slots are available; preserve user-confirmed one-target-at-a-time execution. In `batch` mode, when dispatching Builders for different obj targets, assign each Builder a separate out directory to avoid build conflicts:
 - Builder slot 0 → `out/${OUT_DIR}` (primary, already built)
 - Builder slot 1+ → `out/${OUT_DIR}_builder${SLOT}` (copy via `cp -al out/${OUT_DIR} out/${OUT_DIR}_builder${SLOT}` for hardlink copy on Linux/Mac, or `robocopy /MIR` on Windows, then `autoninja`)
 
-**Same-obj** Builders MUST still be serial (shared object files). **Different-obj** Builders CAN be parallel (independent build graphs). Max parallel builders = `${MAX_PARALLEL_BUILDERS}` from config. Pass `OUT_DIR=${BUILDER_OUT_DIR}` to the Builder agent template.
+**Same-obj** Builders MUST still be serial (shared object files). **Different-obj** Builders CAN be parallel only in `batch` mode (independent build graphs). Max parallel builders = `${MAX_PARALLEL_BUILDERS}` from config. Pass `OUT_DIR=${BUILDER_OUT_DIR}` to the Builder agent template.
 
 **File conflict prevention:** Before dispatching a Builder/Tester, check `affected_files` from investigation of ALL currently busy builders/testers. If any file in the new issue's `affected_files` is already being modified by a busy agent, **defer** the issue until that agent finishes. Track active file locks in state.json under `orchestrator.file_locks` (map of `file_path → issue_key`). Release locks after commit or rollback.
 
@@ -100,7 +100,9 @@ When dispatching a Tester for a batch, also pass `BATCH_TEST_FILTER` — all tes
 
 **Investigators:** Fill remaining slots. **Spawn one Investigator per batch** (using the representative issue), not one per individual issue. For single-issue batches (or unbatched issues), spawn normally. Spawn all in one message.
 
-**Overlapped test failure dispatch (eager idle slot utilization):** In EVERY dispatch cycle (not just after build breaks are fully dispatched), if idle slots remain AND phase is `"build_break"`:
+**Overlapped test failure dispatch (disabled by default):** If `OVERLAP_TF_DURING_BUILD_BREAKS="false"`, do not dispatch overlapped test failures while phase is `"build_break"`; leave idle slots idle rather than starting unrelated test-failure work before the user confirms the next build break target.
+
+If `OVERLAP_TF_DURING_BUILD_BREAKS="true"`, in every dispatch cycle (not just after build breaks are fully dispatched), if idle slots remain AND phase is `"build_break"`:
 1. Check if `pull_result.json` contains test failures.
 2. For each pending test failure, extract its test binary (`build_target_hint.target`).
 3. Collect all obj targets currently being worked on by active build break agents (from `orchestrator.active_targets`).
@@ -114,6 +116,8 @@ This runs from the **first dispatch cycle**, not after all build break agents ar
 **Conflict tracking:** Maintain `orchestrator.active_targets` as a set of obj/binary targets currently being built. Add target when dispatching agent, remove when agent completes. Overlapped test failures are only dispatched when their binary is NOT in this set.
 
 **GN Check (background, conditional):** After every `${GN_BATCH_THRESHOLD}` committed fixes or at phase termination, check if any committed fix since last GN check modified `.gn`, `.gni`, or `BUILD.gn` files (tracked via `gn_relevant_since_last_check` counter in orchestrator state). **Only spawn GN agent if `gn_relevant_since_last_check > 0` OR at phase termination (mandatory).** Spawn with `run_in_background: true` — **do NOT block dispatch**. Continue dispatching investigators/fixers in parallel. **When GN agent completes (notification arrives), process results immediately** — do NOT wait for the next dispatch cycle boundary. If errors found, spawn GN fixer right away (interrupt the current wait if needed). Maintain `fixes_since_last_gn_check`, `committed_since_last_gn_check`, and `gn_relevant_since_last_check` in orchestrator state (reset all after each GN check).
+
+**Build break target pause:** When `PAUSE_AFTER_BUILD_BREAK_FIX="true"` and all issues for `selected_build_break_target` are terminal, clear `selected_build_break_target`, pause the dispatch loop, and ask whether to continue with the next build break target, switch to test failures, or stop. Do this after commit staging or terminal result processing and before selecting or dispatching another build break target.
 
 **Dry-run:** Print `[DRY RUN] Would fix: ...` instead of spawning.
 

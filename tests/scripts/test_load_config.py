@@ -86,6 +86,13 @@ class TestProfileOutput(unittest.TestCase):
                 'maxParallelTesters': 2,
                 'maxParallelBuilders': 2,
                 'gnCheckMaxIterations': 5,
+                'buildBreakSelection': {
+                    'mode': 'one_by_one',
+                    'maxGroupsPerRound': 1,
+                    'pauseAfterEachFix': True,
+                    'overlapTestFailuresDuringBuildBreaks': False,
+                    'gnPrecheckMode': 'when_gn_related',
+                },
                 'timeouts': {
                     'investigatorMinutes': 30,
                     'builderMinutes': 40,
@@ -129,6 +136,11 @@ class TestProfileOutput(unittest.TestCase):
         self.assertIn("MAX_PARALLEL='10'", output)
         self.assertIn("TIMEOUT_BUILDER='40'", output)
         self.assertIn("TOKEN_REFRESH_THRESHOLD='45'", output)
+        self.assertIn("BUILD_BREAK_SELECTION_MODE='one_by_one'", output)
+        self.assertIn("BUILD_BREAK_GROUPS_PER_ROUND='1'", output)
+        self.assertIn("PAUSE_AFTER_BUILD_BREAK_FIX='true'", output)
+        self.assertIn("OVERLAP_TF_DURING_BUILD_BREAKS='false'", output)
+        self.assertIn("GN_PRECHECK_MODE='when_gn_related'", output)
 
     def test_fixer_profile(self):
         output = self._run_profile('fixer')

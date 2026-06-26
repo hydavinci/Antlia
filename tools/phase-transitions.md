@@ -47,7 +47,7 @@ gn_check → build_break → test_failure → done
    - List all commits with `review_skipped: true` and their skip reason
    - Write audit to `.antlia/audit_${PR_ID}_$(date +%Y%m%d_%H%M%S).json`
    - Print: `📋 Audit: ${REVIEWED} reviewed · ${AUTO} auto-reviewed · ${LIGHT} light-reviewed · ${SKIPPED} review-skipped`
-6. Print: `✔ All issues resolved. Review commits with: git log --oneline origin/${BRANCH}..HEAD`
+6. Print: `✔ All issues resolved. Local commits still need push. Review with: git log --oneline origin/${BRANCH}..HEAD · Push when ready: git push origin ${BRANCH}`
 
 ## Re-Pull After Batch Completion
 

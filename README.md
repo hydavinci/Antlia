@@ -94,7 +94,7 @@ claude plugin marketplace remove antlia-marketplace  # Remove marketplace
 | `--skip-assignment-check` | false | Skip PumpUI self-assignment |
 | `--dry-run` | false | Preview only — no fixers, no commits |
 
-**Smart mode (no flags needed):** Sheriff runs with full parallelism from config. Each batch, it shows top 4 targets for user selection, then auto-fixes selected targets. It also pauses when:
+**Smart mode (no flags needed):** Sheriff uses operator-friendly defaults. It asks before each build break target, fixes one selected `.obj` target at a time, and pauses after that target completes so you can decide whether to continue. It also pauses when:
 - An issue is blocked after max retries
 - A fix has low reviewer confidence
 - PumpUI is unreachable for extended period
@@ -120,15 +120,15 @@ Re-pull PumpUI        Commit locally              Commit locally
 ### Detailed Flow
 
 1. **Init** — Load config, fetch AAD tokens, resolve branch, pull failures (parallel)
-2. **GN Check Phase** — Run `gn check` unconditionally before any fixes. GN dependency errors are fixed first because they often cause downstream build breaks
+2. **GN Check Phase** — Run the initial `gn check` only when config calls for it (default: when GN-related build breaks are detected). GN dependency errors are fixed first because they often cause downstream build breaks
 3. **Build Break Phase:**
-   - Group by `.obj` target, show top 4 for user selection
+   - Group by `.obj` target, ask for one target at a time by default
    - **Pre-dispatch batching:** Group issues by `(obj, error_category)` — one investigation per batch instead of per issue
    - **Semantic search with caching** (8-hour TTL) to find culprit upstream commits
    - **Cross-binary cache sharing** — same error in different binaries reuses investigation
    - Batch fix: fix first error → extract pattern → apply to all batch members
    - Build verification → GN check → Reviewer → commit
-   - **Re-pull from PumpUI** after each batch (fixes may resolve related issues)
+   - **Pause after each selected target**, then re-pull from PumpUI when freshness rules call for it
 4. **Test Failure Phase:**
    - Group by test binary, sub-group by test suite for finer selection
    - **Flaky test detection** — run 3x, mixed results → mark flaky (skip investigation)
@@ -139,12 +139,14 @@ Re-pull PumpUI        Commit locally              Commit locally
 
 ### User Prompts
 
-Sheriff runs with full parallelism but pauses for these decisions:
+Sheriff pauses for these decisions:
 
 | When | Prompt |
 |---|---|
-| Session start | "Start fixing 50 issues on branch X?" → Start / Cancel |
-| Select targets to fix | Top 4 `.obj` targets or test suites by error count (multi-select) |
+| Session start | "Found 50 issues on branch X. Build breaks will be selected one by one." |
+| Select build break target | One `.obj` target at a time (single-select) |
+| Continue after build break fix | Continue to next target / Switch to test failures / Stop |
+| Select test targets to fix | Top test suites by error count (multi-select when needed) |
 | Issue blocked (3/3 attempts) | Skip / Retry with guidance / Fix manually |
 | Low-confidence fix (score < 70) | Commit anyway / Skip / Review diff manually |
 | PumpUI unreachable (30 min) | Continue waiting / Abort |

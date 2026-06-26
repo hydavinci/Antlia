@@ -54,6 +54,11 @@ PROFILES['sheriff'] = PROFILES['puller'] + [
     ('MAX_ATTEMPTS', ['fixer', 'maxAttemptsBeforeBlocked']),
     ('GN_BATCH_THRESHOLD', ['fixer', 'gnCheckBatchThreshold']),
     ('MAX_PARALLEL', ['fixer', 'maxParallelWorkers']),
+    ('BUILD_BREAK_SELECTION_MODE', ['fixer', 'buildBreakSelection', 'mode']),
+    ('BUILD_BREAK_GROUPS_PER_ROUND', ['fixer', 'buildBreakSelection', 'maxGroupsPerRound']),
+    ('PAUSE_AFTER_BUILD_BREAK_FIX', ['fixer', 'buildBreakSelection', 'pauseAfterEachFix']),
+    ('OVERLAP_TF_DURING_BUILD_BREAKS', ['fixer', 'buildBreakSelection', 'overlapTestFailuresDuringBuildBreaks']),
+    ('GN_PRECHECK_MODE', ['fixer', 'buildBreakSelection', 'gnPrecheckMode']),
     ('TIMEOUT_INVESTIGATOR', ['fixer', 'timeouts', 'investigatorMinutes']),
     ('TIMEOUT_BUILDER', ['fixer', 'timeouts', 'builderMinutes']),
     ('TIMEOUT_TESTER', ['fixer', 'timeouts', 'testerMinutes']),
@@ -72,6 +77,8 @@ PROFILES['sheriff'] = PROFILES['puller'] + [
 
 def shell_quote(value: Any) -> str:
     """Return a single-quoted shell literal for a config value."""
+    if isinstance(value, bool):
+        value = 'true' if value else 'false'
     return "'" + str(value).replace("'", "'\\''") + "'"
 
 
@@ -107,13 +114,13 @@ def main() -> None:
     for var_name, path in PROFILES[args.profile]:
         value = resolve(config, path)
         if value is not None:
-            str_value = str(value)
+            str_value = 'true' if isinstance(value, bool) else str(value)
             # Reject values with control characters (newlines, null bytes, etc.)
             if re.search(r'[\x00-\x1f\x7f]', str_value):
                 print(f'echo "ERROR: Config value {var_name} contains control characters"',
                       file=sys.stdout)
                 sys.exit(1)
-            print(f"{var_name}={shell_quote(str_value)}")
+            print(f"{var_name}={shell_quote(value)}")
 
     # Always export OUT_DIR default
     out_dir = resolve(config, ['defaults', 'outDir']) or 'Release'

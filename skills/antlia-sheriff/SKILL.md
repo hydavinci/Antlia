@@ -1,10 +1,10 @@
 ---
 name: antlia-sheriff
 description: >-
-  Orchestrate the Edge pump process. Automatically fixes all build breaks and
-  test failures — pulls PumpUI data, dispatches subagents in parallel, and stages
-  approved fixes as local commits. Only pauses for user input when issues are
-  blocked or fixes have low confidence.
+  Orchestrate the Edge pump process. Pulls PumpUI data, lets the user choose
+  build break targets one by one, dispatches subagents, and stages approved
+  fixes as local commits. Pauses after each build break target so the user can
+  decide whether to continue.
   Usage: /antlia-sheriff <pr_id> [--skip-assignment-check] [--dry-run]
 ---
 
@@ -60,9 +60,12 @@ Follow `${PLUGIN_TOOLS}/progress-display-reference.md`.
 | `--skip-assignment-check` | false | Skip PumpUI self-assignment |
 | `--dry-run` | false | Preview only — no fixers, no commits |
 
-**Smart mode:** Sheriff automatically fixes all issues with full parallelism (from config `fixer.maxParallelWorkers`). It only pauses for user input when:
-- Issues are blocked (max attempts exceeded)
-- Reviewer returns low-confidence verdict
+**Smart mode:** Sheriff uses operator-friendly defaults from config:
+- `BUILD_BREAK_SELECTION_MODE="one_by_one"`: show build break targets as a single-select prompt and only work on one target group per round.
+- `PAUSE_AFTER_BUILD_BREAK_FIX="true"`: pause after each completed build break target (after commit or terminal result) and ask whether to continue to the next target.
+- `OVERLAP_TF_DURING_BUILD_BREAKS="false"`: do not start test failure work while build break targets are still being confirmed.
+
+It also pauses when issues are blocked (max attempts exceeded) or the Reviewer returns a low-confidence verdict.
 
 ## Steps 0-3: Initialize
 
@@ -73,6 +76,8 @@ Follow `${PLUGIN_TOOLS}/progress-display-reference.md`.
 GN dependency errors must be fixed BEFORE attempting build break fixes — many build breaks are caused by missing GN dependencies, and fixing GN first reduces the total number of build breaks.
 
 **Phase order:** `gn_check` → `build_break` → `test_failure`
+
+**Initial GN pre-check:** `GN_PRECHECK_MODE="when_gn_related"` (default) only starts the background GN pre-check when `pull_result.json` contains GN-related build breaks. Use `"always"` for the old eager behavior or `"skip_initial"` to defer all GN work until the GN Check Phase needs it.
 
 1. **Collect GN Pre-check result:** If `GN_PRECHECK_TASK` was started in Step 1, read its output now. If it already completed with exit code 0 (no errors), set `gn_check_passed = true` in state, print `✔ GN check clean (pre-checked during init).`, and skip to step 3. Otherwise, the error output is available for the GN subagent.
 
@@ -121,23 +126,25 @@ Spawn Puller. Diff against state: new keys → `"pending"`, missing keys → `"f
 
 ### Issue Selection
 
-**Phase order:** Fix GN errors first (already done in GN Check Phase), then build breaks, then test failures. **Overlapped execution:** When idle slots remain after dispatching all pending build break investigators/fixers, dispatch test failure investigators for test binaries that do NOT share build targets with active build breaks (see Dispatch Cycle Step B).
+**Phase order:** Fix GN errors first (already done in GN Check Phase), then build breaks, then test failures. By default, while phase is `build_break`, do not dispatch overlapped test failures; only enable the old eager idle-slot overlap when `OVERLAP_TF_DURING_BUILD_BREAKS="true"`.
 
-**Phase state:** The `phase` field in state.json tracks the PRIMARY phase. A new `overlapped_tf_active` boolean (default false) tracks whether test failures are being worked on in parallel with build breaks. This is set to true when overlapped test failure dispatch begins and false when the primary phase transitions to `"test_failure"` (at which point they merge).
+**Phase state:** The `phase` field in state.json tracks the PRIMARY phase. The `overlapped_tf_active` boolean (default false) tracks whether test failures are being worked on in parallel with build breaks. With the default `OVERLAP_TF_DURING_BUILD_BREAKS="false"`, keep it false until the primary phase transitions to `"test_failure"`.
 
-**Eager overlapped pre-batching:** When entering the `build_break` phase, immediately extract all test failures from `pull_result.json`. For each test failure, check if its test binary does NOT appear in any build break target (from `build_target_hint.target` of all build breaks). Pre-batch these safe test failures by `(test_binary, error_category)` and store in `overlapped_tf_queue` in state.json. During dispatch Step B, after dispatching build break agents, fill idle slots from `overlapped_tf_queue` starting from the first dispatch cycle — do not wait for idle slots to appear organically. This allows test failure investigation to begin 1-3 dispatch cycles earlier (saving 5-15 minutes in sessions with many test failures).
+**Optional overlapped pre-batching:** Only when `OVERLAP_TF_DURING_BUILD_BREAKS="true"`, extract safe test failures while entering the `build_break` phase, pre-batch them by `(test_binary, error_category)`, and store them in `overlapped_tf_queue`. With the default `"false"`, leave test failures pending until build break targets are done or the user explicitly continues into that phase.
 
 **Platform filtering:** Before grouping, exclude issues where `platform_match` is `false` in `pull_result.json` — these are failures on other platforms (e.g., Android errors on a Windows build machine) that cannot be reproduced locally. Print: `ℹ Skipped ${COUNT} off-platform issues.`
 
 **Build break phase:** Group pending build breaks by `.obj` target (from `build_target_hint.target`). **Group by the `.obj` filename itself** (e.g. `toolbar_view.obj`), NOT by directory path.
 
-**Auto-select (≤4 groups):** If the total number of pending obj groups is ≤ 4, auto-select ALL groups without prompting the user. Print `▶ Auto-selected all ${COUNT} obj groups (≤4 groups, no selection needed).` This eliminates 10-60s of user wait time per round. Only show `AskUserQuestion` when > 4 groups exist — the user must prioritize which to fix first.
-
-**Manual selection (>4 groups):** Show top 4 by error count via `AskUserQuestion` (multiSelect). Each option:
+**Default one-by-one selection:** With `BUILD_BREAK_SELECTION_MODE="one_by_one"` (default), always prompt before fixing build breaks, even when there is only one pending obj group. Use `AskUserQuestion` single-select and show up to `${BUILD_BREAK_GROUPS_PER_ROUND}` groups (default 1). Each option:
 - **label:** exact `.obj` filename + error count, e.g. `"toolbar_view.obj (43 errors)"`
 - **description:** the actual error type — strip file paths, limit to 100 chars. Pad with leading spaces to align with the label text above (e.g. `"       error C2664: type conversion failed"`)
 
-Selected → enter fix pipeline. Unselected → stay `"pending"` for next round.
+Selected -> enter fix pipeline. Unselected -> stay `"pending"` for the next round.
+
+**Batch override:** If `BUILD_BREAK_SELECTION_MODE="batch"`, show up to 4 groups with `AskUserQuestion` multiSelect. Never auto-select build break groups unless the user has explicitly switched to batch mode and selected them.
+
+**Pause after each build break target:** If `PAUSE_AFTER_BUILD_BREAK_FIX="true"`, pause after each completed build break target (after commit, `not_repro`, `flaky`, `blocked`, or other terminal result). Ask whether to continue to the next target, switch to test failures, or stop.
 
 **Re-pull on time-based trigger:** Re-pull from PumpUI when time since last pull exceeds `polling.pullResultFreshnessMinutes` from config (default 10 min), or on phase transition. Do NOT wait for all selected issues to reach terminal state — the dispatch cycle runs continuously (streaming dispatch). Print: `🔄 Re-pulling PumpUI...` then summary: `Puller: ${BB_COUNT} BB | ${TF_COUNT} TF | ${NEW_COUNT} new | ${RESOLVED_COUNT} resolved`. Diff against state: new keys → `"pending"`, missing keys → `"fixed"`. Continue dispatch with updated pending list. Repeat until all build breaks are terminal.
 
