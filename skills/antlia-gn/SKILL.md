@@ -28,11 +28,11 @@ If `--out-dir` was provided, use it. Otherwise resolve OUT_DIR per `${PLUGIN_TOO
 
 Read the following files and store in memory:
 
-    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
+    DOWNSTREAM_STYLE      = contents of ${PLUGIN_TOOLS}/downstream-style-skill.md
     GNCHECK_SKILL         = contents of ${PLUGIN_TOOLS}/gn-check-post-fix.md
-    BUILD_GN_EDGE_WIKI    = contents of ${PLUGIN_TOOLS}/build-gn-edge-wiki.md
+    BUILD_GN_DOWNSTREAM_WIKI = contents of ${PLUGIN_TOOLS}/build-gn-downstream-wiki.md
 
-Follow the coding standards in EDGE_DOWNSTREAM_STYLE, GN error fixing methodology in GNCHECK_SKILL, and BUILD.gn overlay patterns in BUILD_GN_EDGE_WIKI.
+Follow the coding standards in DOWNSTREAM_STYLE, GN error fixing methodology in GNCHECK_SKILL, and BUILD.gn overlay patterns in BUILD_GN_DOWNSTREAM_WIKI.
 
 ## Step 2: Branch Check
 
@@ -60,11 +60,11 @@ AFFECTED_TARGETS=$(echo "$GN_OUTPUT" | grep -oP 'ERROR at //\K[^:]+' | sort -u)
 
 ## Step 4: Fix Errors
 
-For each error follow the GN Check skill and BUILD.gn Edge wiki:
-- If `BUILD_edge.gni` exists in the same directory → add/remove deps there
-- Otherwise edit under `if (is_msedge_branded)` block in BUILD.gn
+For each error follow the GN Check skill and BUILD.gn downstream wiki:
+- If `BUILD_downstream.gni` exists in the same directory → add/remove deps there
+- Otherwise edit under `if (is_downstream_branded)` block in BUILD.gn
 
-Never modify BUILD.gn lines outside an `if (is_msedge_branded)` block or the overlay call pattern. All Edge additions/removals go in `BUILD_edge.gni`.
+Never modify BUILD.gn lines outside an `if (is_downstream_branded)` block or the overlay call pattern. All downstream additions/removals go in `BUILD_downstream.gni`.
 
 After fixing, run **incremental** re-check on affected targets (parallel with output capture):
 

@@ -10,7 +10,7 @@ If `CONDUCTOR_MODE=true` AND `REPO_ROOT`, `PLUGIN_DIR`, `PLUGIN_TOOLS` are all s
 REPO_ROOT=$(git rev-parse --show-toplevel)
 ```
 
-If this fails, tell the user: "Error: Not inside a git repository. Run this command from within your Edge source tree." and stop.
+If this fails, tell the user: "Error: Not inside a git repository. Run this command from within your downstream source tree." and stop.
 
 ## Plugin Path Resolution
 

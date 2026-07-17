@@ -7,7 +7,7 @@ Dimension weights are configurable via `reviewDimensions.weights` in `antlia-con
 ### Fix Accuracy + Correctness (default: 40%)
 - Does the fix resolve the reported issue? Addresses root cause from investigation?
 - Real fix vs workaround (e.g., disabling test)?
-- Logic correctness, edge cases, bugs introduced?
+- Logic correctness, boundary conditions, bugs introduced?
 - Build breaks: aligns with upstream Chromium API change?
 - Test failures: addresses regression vs suppression?
 
@@ -23,11 +23,11 @@ Dimension weights are configurable via `reviewDimensions.weights` in `antlia-con
 - Flag unrelated files in `files_changed`.
 
 ### Readability & Style (default: 10%)
-- Follows Edge downstream standards in `EDGE_DOWNSTREAM_STYLE`?
+- Follows downstream coding standards in `DOWNSTREAM_STYLE`?
 - Naming, structure, comments, Chromium style guide compliance?
 
 ### Build & Platform (default: 10%)
-- GN/build: dependencies correct? `BUILD_edge.gni` overlay pattern?
+- GN/build: dependencies correct? `BUILD_downstream.gni` overlay pattern?
 - Platform: `#if` guards correct for affected platforms?
 - Test impact: coverage restored (not just disabled)?
 - Disabled tests: justification + tracking reference?
@@ -40,7 +40,7 @@ Dimension weights are configurable via `reviewDimensions.weights` in `antlia-con
 | **Should Fix** | Recommended but doesn't block approval |
 | **Nit** | Optional style/improvement suggestion |
 
-If recommendation conflicts with project conventions (Chromium style guide, Edge downstream style, existing patterns), defer to convention and explain.
+If recommendation conflicts with project conventions (Chromium style guide, downstream style, existing patterns), defer to convention and explain.
 
 ## Cost-Effectiveness Assessment
 - **Benefits**: Resolves issue cleanly? Improves codebase?

@@ -204,7 +204,7 @@ Write `${REPO_ROOT}/.antlia/investigation/${ISSUE_SLUG}.json`. Truncate `error_o
 | `build_timestamp` | Unix epoch (seconds) when the reproduction build completed: `$(date +%s)`. Used by Builder/Tester to skip redundant rebuilds when the binary is still fresh. |
 | `culprit_commits` | Array of {hash, author, message, relevance} |
 | `affected_files`, `root_cause_summary`, `suggested_fix_direction` | Analysis |
-| `affected_code_snippets` | Up to 5 snippets: {file, line_range, content (≤50 lines), annotation}. **≥1 required for build breaks.** Focus: call sites, upstream API changes, Edge-specific code. |
+| `affected_code_snippets` | Up to 5 snippets: {file, line_range, content (≤50 lines), annotation}. **≥1 required for build breaks.** Focus: call sites, upstream API changes, downstream-specific code. |
 | `upstream_diff_summary` | Key parts of culprit diff (≤100 lines): `git diff ${CULPRIT_HASH}~1..${CULPRIT_HASH} -- <files> \| head -100` |
 | `batch_id`, `batch_members`, `batch_fix_pattern` | Only if batch representative. `batch_fix_pattern`: actionable code transformation for all members. |
 

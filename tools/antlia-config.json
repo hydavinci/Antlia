@@ -9,7 +9,7 @@
         "description": "PumpUI service endpoint"
       },
       "ado": {
-        "baseUrl": "https://dev.azure.com/microsoft/Edge",
+        "baseUrl": "https://dev.azure.com/organization/project",
         "apiVersion": "7.1",
         "description": "Azure DevOps endpoint"
       }

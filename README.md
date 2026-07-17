@@ -1,6 +1,6 @@
 # Antlia
 
-Orchestrate the Edge pump process with a multi-agent architecture — pulls failure data from PumpUI, dispatches specialized sub-agents to fix build breaks and test failures, and stages approved fixes as local commits.
+Orchestrate the downstream Chromium pump process with a multi-agent architecture — pulls failure data from PumpUI, dispatches specialized sub-agents to fix build breaks and test failures, and stages approved fixes as local commits.
 
 ## Quick Start
 
@@ -23,12 +23,12 @@ claude plugin install antlia
 | **Claude Code CLI** | Plugin host |
 | **Azure CLI** (`az`) | AAD token acquisition (`az login` required) |
 | **depot_tools** in PATH | Provides `vpython3`, `autoninja`, `gn`, `gclient` |
-| Edge Chromium repo | Checked out and on a pump branch |
+| Downstream Chromium repo | Checked out and on a pump branch |
 | PumpUI & Azure DevOps access | API access for failure data |
 
-### External Dependencies (Edge Repo)
+### External Dependencies (Downstream Repo)
 
-These tools must exist in the Edge repository or PATH:
+These tools must exist in the downstream repository or PATH:
 
 | Dependency | Used by | Purpose |
 |---|---|---|
@@ -37,7 +37,7 @@ These tools must exist in the Edge repository or PATH:
 | `gclient` (depot_tools) | Common-init | Dependency sync |
 | `git antlia semantic-search-commits` | Investigator | AI-powered commit search |
 | `git antlia get-payload-commit-range` | Investigator | Upstream commit range |
-| `git ms format` | Builder | Edge code formatting |
+| Downstream formatting command (project-specific; not shipped) | Builder | Applies downstream code formatting — configure per repository; if unavailable, Builder skips formatting and reports it explicitly |
 | `autogn` | Common-init, GN agent | GN out directory setup |
 
 ## Installation
@@ -216,13 +216,13 @@ Antlia includes a Node.js MCP server that provides tools callable by Claude with
 cd mcp-server && npm install
 ```
 
-At runtime, MCP tools resolve the Edge repository root from `REPO_ROOT` first,
+At runtime, MCP tools resolve the downstream repository root from `REPO_ROOT` first,
 then fall back to `git rev-parse --show-toplevel` from the MCP server working
 directory. Set `REPO_ROOT` when the MCP server starts from the plugin directory
-but should write runtime files under the Edge checkout.
+but should write runtime files under the downstream checkout.
 
 Use `.mcp.json.example` as the template and replace `REPO_ROOT` with the
-absolute path to your Edge checkout. If you intentionally want to run MCP tools
+absolute path to your downstream checkout. If you intentionally want to run MCP tools
 against the Antlia plugin checkout itself, set `ANTLIA_ALLOW_PLUGIN_REPO_ROOT=1`
 explicitly.
 
@@ -321,8 +321,8 @@ Antlia/
 │   ├── antlia-config.json               # Centralized configuration
 │   ├── antlia-issue-investigation-skill.md  # Investigation methodology
 │   ├── assignment-check.md              # PumpUI assignment check workflow
-│   ├── build-gn-edge-wiki.md            # BUILD.gn overlay patterns
-│   ├── edge-downstream-style-skill.md   # Edge coding standards
+│   ├── build-gn-downstream-wiki.md      # BUILD.gn overlay patterns
+│   ├── downstream-style-skill.md        # Downstream coding standards
 │   ├── commit-staging.md                # Commit staging workflow
 │   ├── fixer-common.md                  # Shared workflow for Builder/Tester
 │   ├── gn-check-post-fix.md             # GN error fixing methodology
@@ -383,4 +383,4 @@ All tunable values are centralized in `tools/antlia-config.json` (this file is t
 
 ## License
 
-Internal Microsoft Edge Engineering Team tool.
+Internal downstream Chromium engineering team tool.

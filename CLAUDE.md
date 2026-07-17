@@ -1,6 +1,6 @@
-# Antlia — Claude Code Plugin for Microsoft Edge Pump Automation
+# Antlia — Claude Code Plugin for Downstream Chromium Pump Automation
 
-Antlia automates the Microsoft Edge pump process (merging upstream Chromium changes into Edge) using a multi-agent architecture.
+Antlia automates the downstream Chromium pump process (merging upstream Chromium changes into a downstream repository) using a multi-agent architecture.
 
 ## Architecture
 
@@ -117,7 +117,7 @@ tests/              Unit tests (Python + Node.js)
 
 - Project name: **Antlia**
 - Skill names: **antlia-*** prefix (e.g., antlia-sheriff, antlia-puller)
-- **Domain terms** (pump process, pump branch, PumpUI, PUMP_TOKEN, PumpCI) refer to Edge infrastructure and should NOT be renamed
+- **Domain terms** (pump process, pump branch, PumpUI, PUMP_TOKEN, PumpCI) refer to downstream Chromium infrastructure and should NOT be renamed
 
 ### Environment Variables
 
@@ -131,22 +131,22 @@ tests/              Unit tests (Python + Node.js)
 - `tools/antlia-config.json` — Main configuration
 - `tools/pipeline-definition-map.json` — Pipeline definitions
 
-### External Dependencies (Edge Repo)
+### External Dependencies (Downstream Repo)
 
-The following skills/files are NOT part of this plugin but are expected to exist in the Edge repository:
+The following skills/files are NOT part of this plugin but are expected to exist in the downstream repository:
 
 | Reference | Used by | Purpose |
 |-----------|---------|---------|
-| `${REPO_ROOT}/.claude/skills/build/SKILL.md` | Builder | Edge build system skill |
+| `${REPO_ROOT}/.claude/skills/build/SKILL.md` | Builder | Downstream build system skill |
 | `autogn` command | Common-init, GN agent | Auto-detect/configure GN out directory |
-| `git ms format` | Builder | Edge-specific code formatting |
-| `git antlia semantic-search-commits` | Investigator | AI-powered commit search (Edge tooling) |
+| Downstream formatting command (project-specific; not shipped) | Builder | Applies downstream code formatting — configure per repository; if unavailable, the Builder must skip formatting and say so explicitly rather than assume a command exists |
+| `git antlia semantic-search-commits` | Investigator | AI-powered commit search (downstream tooling) |
 | `git antlia get-payload-commit-range` | Investigator | Get upstream commit range for a pump PR |
 | `vpython3` (depot_tools) | All agents | Python 3 runtime (replaces `python3`) |
 | `autoninja` (depot_tools) | Builder, Tester, Investigator | Ninja build wrapper |
 | `gclient` (depot_tools) | Common-init | Dependency sync |
 
-If any of these are missing, the corresponding agent will fail. Ensure depot_tools is in PATH and the Edge repo is properly set up.
+If any of these are missing, the corresponding agent will fail. Ensure depot_tools is in PATH and the downstream repository is properly set up.
 
 ## Development Workflow
 
@@ -185,9 +185,9 @@ Invoke individual skills directly:
 - Each Bash tool call runs in a **fresh shell** (no state persists between calls)
 - Set environment variables and change directories within the same Bash call if needed
 
-## Edge Pump Process Context
+## Pump Process Context
 
-The "pump process" refers to Microsoft Edge's workflow for merging upstream Chromium changes into the Edge codebase. This involves:
+The "pump process" refers to the downstream Chromium workflow for merging upstream Chromium changes into the downstream codebase. This involves:
 
 - Syncing upstream Chromium commits
 - Building the merged codebase

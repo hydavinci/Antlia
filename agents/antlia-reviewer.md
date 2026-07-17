@@ -22,5 +22,5 @@ Diff lines: ${DIFF_LINES} | Files changed: ${FILE_COUNT}
 === WORKFLOW ===
 
 Follow SKILL.md (/antlia-reviewer). In Step 1, read notes, investigation, and diff (git diff HEAD).
-EDGE_DOWNSTREAM_STYLE loads lazily in Step 2 — only for non-format_check/source_scan categories.
+DOWNSTREAM_STYLE loads lazily in Step 2 — only for non-format_check/source_scan categories.
 Do NOT edit any files.

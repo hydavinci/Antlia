@@ -1,7 +1,7 @@
 ---
 name: antlia-builder
 description: >-
-  Fix one specific build break in the Edge pump process. Reads investigation
+  Fix one specific build break in the downstream Chromium pump process. Reads investigation
   findings, applies a minimal fix, writes notes. Never commits or pushes.
   Usage: /antlia-builder <issue_key> [--pr-id <id>] [--branch <branch>] [--attempt <N>]
 ---
@@ -25,8 +25,8 @@ Set `ISSUE_TYPE = "build_break"`.
 ## Step 1: Load Reference Materials
 
 Only load these if needed:
-- `BUILD_SKILL` — only if `${REPO_ROOT}/.claude/skills/build/SKILL.md` exists (Edge repo build skill)
-- `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
+- `BUILD_SKILL` — only if `${REPO_ROOT}/.claude/skills/build/SKILL.md` exists (downstream repo build skill)
+- `GNCHECK_SKILL` + `BUILD_GN_DOWNSTREAM_WIKI` — only if fixing `.gn`/`.gni` files
 - `AUTOGN_SKILL` — only if OUT_DIR is empty
 - `SHERIFF_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/sheriff.md` exists
 
@@ -48,8 +48,7 @@ Wiki files are optional runtime knowledge bases placed by the user.
     autoninja -C out/${OUT_DIR} <inferred_target>
 
 Special case — formatting check failures (issue title contains "Formatting Checks"):
-Run: `git ms format --upstream=origin/main 2>&1`
-This compares the current branch against origin/main and reformats all source files affected by local commits. If it makes no changes, return `"not_repro"`. If it reformats files, those files are now fixed — proceed to step 5.
+Run the repository's configured downstream formatting command (project-specific; not shipped with this plugin), comparing the current branch against origin/main, e.g. `<downstream-format-command> --upstream=origin/main 2>&1`. This reformats all source files affected by local commits. If no such command is configured for this repository, skip this step and report explicitly that automatic formatting is unavailable rather than assuming a command exists. If the command makes no changes, return `"not_repro"`. If it reformats files, those files are now fixed — proceed to step 5.
 
 For all other build breaks:
 - If the build SUCCEEDS (no error matching the issue): return `"not_repro"`.
