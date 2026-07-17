@@ -16,11 +16,11 @@ If output contains "no work to do", the binary is up-to-date — skip build. Oth
 
 ## Lazy Style Loading (Step 3 preamble)
 
-Load `EDGE_DOWNSTREAM_STYLE` only when proceeding to fix (not on `not_repro` early exit):
+Load `DOWNSTREAM_STYLE` only when proceeding to fix (not on `not_repro` early exit):
 
-    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
+    DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/downstream-style-skill.md
 
-Follow the coding standards in EDGE_DOWNSTREAM_STYLE.
+Follow the coding standards in DOWNSTREAM_STYLE.
 
 ## Path Safety Validation
 

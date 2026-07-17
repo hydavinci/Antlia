@@ -1,6 +1,6 @@
 # Contributing to Antlia
 
-Antlia is an internal Microsoft Edge Engineering tool. This guide covers how to extend and test the plugin locally.
+Antlia is an internal tool for the downstream Chromium pump process. This guide covers how to extend and test the plugin locally.
 
 ## Testing Changes Locally
 
@@ -23,7 +23,7 @@ Skills are auto-discovered from `skills/*/SKILL.md` — no registration in `plug
 ## Naming Conventions
 
 - **Skill prefix**: All skills use `antlia-*` (e.g., `antlia-builder`, `antlia-tester`)
-- **Domain terms**: Preserve existing Edge/Chromium terminology (e.g., "pump", "PumpUI", "depot_tools")
+- **Domain terms**: Preserve existing downstream/Chromium terminology (e.g., "pump", "PumpUI", "depot_tools")
 - **Agent files**: Match skill names (`agents/antlia-builder.md` for `/antlia-builder`)
 
 ## Shared Resources
@@ -65,8 +65,8 @@ Users can place runtime knowledge bases in `.antlia/wikis/` to provide project-s
 | `deputy.md` | Tester | Test-specific guidance, known flaky tests |
 | `reviewer.md` | Reviewer | Review standards, project-specific rules |
 
-These files are **not** shipped with the plugin. Create them in your Edge repo's `.antlia/wikis/` directory as needed.
+These files are **not** shipped with the plugin. Create them in your downstream repo's `.antlia/wikis/` directory as needed.
 
 ## Questions?
 
-Contact the Edge Build Infrastructure team or file an issue in the internal repository.
+Contact the downstream build infrastructure team or file an issue in the internal repository.

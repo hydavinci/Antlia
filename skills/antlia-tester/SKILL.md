@@ -1,7 +1,7 @@
 ---
 name: antlia-tester
 description: >-
-  Fix one specific test failure in the Edge pump process. Reads investigation
+  Fix one specific test failure in the downstream Chromium pump process. Reads investigation
   findings, applies a minimal fix, writes notes. Never commits or pushes.
   Usage: /antlia-tester <issue_key> [--pr-id <id>] [--branch <branch>] [--attempt <N>]
 ---
@@ -25,7 +25,7 @@ Set `ISSUE_TYPE = "test_failure"`. Extract `TEST_NAME` from issue details.
 ## Step 1: Load Reference Materials
 
 Only load if needed:
-- `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
+- `GNCHECK_SKILL` + `BUILD_GN_DOWNSTREAM_WIKI` — only if fixing `.gn`/`.gni` files
 - `DEPUTY_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/deputy.md` exists
 
 ## Step 2: Reproduce
@@ -66,7 +66,7 @@ Then run the failing test using the binary you just built:
 
 Diagnose why the test fails. Common causes during a pump:
 - Upstream API rename: update the call site to use the new API name
-- Upstream behaviour change: update test expectations or fix the Edge code
+- Upstream behaviour change: update test expectations or fix the downstream code
 - Missing policy coverage: add the required test entry
 - Flaky test: disable with a comment explaining why and a tracking reference
 
@@ -105,7 +105,7 @@ git pump-sheriff disable-tests \
   --disable-platform ${PLATFORM}
 ```
 
-This command auto-disables the test and creates a tracking bug in ADO. If the command is not available (Edge tooling missing), fall back to marking the test as `"blocked"`.
+This command auto-disables the test and creates a tracking bug in ADO. If the command is not available (downstream tooling missing), fall back to marking the test as `"blocked"`.
 
 **After successful disable:** Write notes with `"status": "disabled_test"` and `"disable_reason"` explaining why. Return:
 

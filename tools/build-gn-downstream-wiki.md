@@ -1,10 +1,10 @@
-# Working with BUILD.gn the Microsoft Edge Way
+# Working with BUILD.gn the Downstream Way
 
 ## Overview
 
-In Edge, we overlay upstream `BUILD.gn` files by introducing a sibling `BUILD_edge.gni`. This reduces pump conflicts, separates upstream from downstream code, and enables build/test performance improvements.
+In the downstream fork, we overlay upstream `BUILD.gn` files by introducing a sibling `BUILD_edge.gni`. This reduces pump conflicts, separates upstream from downstream code, and enables build/test performance improvements.
 
-**Rule: Never modify `BUILD.gn` directly for Edge-specific changes. All Edge changes go in `BUILD_edge.gni`.**
+**Rule: Never modify `BUILD.gn` directly for downstream-specific changes. All downstream changes go in `BUILD_edge.gni`.**
 
 ## What is BUILD.gn?
 
@@ -12,7 +12,7 @@ In Edge, we overlay upstream `BUILD.gn` files by introducing a sibling `BUILD_ed
 
 ## How Overlays Work
 
-Overlays use GN templates. Upstream `BUILD.gn` calls an overlay template; the template runs upstream logic then applies Edge additions.
+Overlays use GN templates. Upstream `BUILD.gn` calls an overlay template; the template runs upstream logic then applies downstream additions.
 
 **Upstream `//chrome/browser/BUILD.gn`:**
 ```gn
@@ -27,7 +27,7 @@ template("edge_overlay_group_all") {
   group(target_name) {
     forward_variables_from(invoker, "*", [])
   }
-  # Edge global targets for this BUILD.gn:
+  # Downstream global targets for this BUILD.gn:
 }
 
 set_defaults("edge_overlay_test_unit_tests") {
@@ -38,7 +38,7 @@ template("edge_overlay_test_unit_tests") {
     forward_variables_from(invoker, "*", [ "configs" ])
     configs += invoker.configs
 
-    # Edge overlays:
+    # Downstream overlays:
     sources += [ "//chrome/browser/edge/copilot_frame_unittest.cc" ]
   }
 }
@@ -110,7 +110,7 @@ D:\a\_work\e\src\chrome\browser\extensions\BUILD.gn:24
 
 **Fix process:**
 1. Diff upstream `BUILD.gn` vs downstream `BUILD.gn`
-2. Move all Edge-specific changes to `BUILD_edge.gni` using `+=` / `-=` patterns
+2. Move all downstream-specific changes to `BUILD_edge.gni` using `+=` / `-=` patterns
 3. Or mark/fix lines in `BUILD.gn` itself using `# buildgn-check-disable:` for `import`/`assert` only
 
 ## PRESUBMIT Error: "can only be modified in overlay function"

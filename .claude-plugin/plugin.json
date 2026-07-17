@@ -1,9 +1,9 @@
 {
   "name": "antlia",
-  "version": "1.0.143",
+  "version": "1.0.146",
   "author": {
     "name": "yhe_microsoft",
     "url": "https://github.com/yhe_microsoft"
   },
-  "description": "Orchestrate the Edge pump process with a multi-agent architecture. Main conductor (/antlia-sheriff) polls PumpUI for failures and dispatches specialized sub-agents: /antlia-puller (fetch data), /antlia-investigator (root cause), /antlia-builder (fix build breaks), /antlia-tester (fix test failures), /antlia-reviewer (review fixes), /antlia-gn (fix GN deps). Each sub-agent can also be invoked standalone."
+  "description": "Orchestrate the downstream Chromium pump process with a multi-agent architecture. Main conductor (/antlia-sheriff) polls PumpUI for failures and dispatches specialized sub-agents: /antlia-puller (fetch data), /antlia-investigator (root cause), /antlia-builder (fix build breaks), /antlia-tester (fix test failures), /antlia-reviewer (review fixes), /antlia-gn (fix GN deps). Each sub-agent can also be invoked standalone."
 }

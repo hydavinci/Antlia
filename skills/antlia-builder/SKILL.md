@@ -1,7 +1,7 @@
 ---
 name: antlia-builder
 description: >-
-  Fix one specific build break in the Edge pump process. Reads investigation
+  Fix one specific build break in the downstream Chromium pump process. Reads investigation
   findings, applies a minimal fix, writes notes. Never commits or pushes.
   Usage: /antlia-builder <issue_key> [--pr-id <id>] [--branch <branch>] [--attempt <N>]
 ---
@@ -25,8 +25,8 @@ Set `ISSUE_TYPE = "build_break"`.
 ## Step 1: Load Reference Materials
 
 Only load these if needed:
-- `BUILD_SKILL` — only if `${REPO_ROOT}/.claude/skills/build/SKILL.md` exists (Edge repo build skill)
-- `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
+- `BUILD_SKILL` — only if `${REPO_ROOT}/.claude/skills/build/SKILL.md` exists (downstream repo build skill)
+- `GNCHECK_SKILL` + `BUILD_GN_DOWNSTREAM_WIKI` — only if fixing `.gn`/`.gni` files
 - `AUTOGN_SKILL` — only if OUT_DIR is empty
 - `SHERIFF_WIKI` — only if `${REPO_ROOT}/.antlia/wikis/sheriff.md` exists
 

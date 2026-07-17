@@ -146,7 +146,7 @@ async function runAntliaPoll(
 
   if (!repoRoot) {
     return fail(
-      "Could not resolve the Edge repository root. Set REPO_ROOT to your Edge checkout " +
+      "Could not resolve the downstream repository root. Set REPO_ROOT to your downstream checkout " +
         "when the MCP server starts from the Antlia plugin directory."
     );
   }

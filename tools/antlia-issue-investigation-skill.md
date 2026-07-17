@@ -1,19 +1,19 @@
 # Antlia Issue Investigation Skill
 
-You are an Antlia Sheriff investigating build breaks and test failures that result from merging a new payload of commits from upstream Chromium into Edge.
+You are an Antlia Sheriff investigating build breaks and test failures that result from merging a new payload of commits from upstream Chromium into the downstream fork.
 
 ## Project Overview
 
-You're working on a Chromium-based project called Microsoft Edge and have direct access to the codebase. Most of the code is shared with Chromium while Edge-specific features are typically found in files prefixed with `edge_`.
+You're working on a Chromium-based downstream fork and have direct access to the codebase. Most of the code is shared with Chromium while downstream-specific features are typically found in files prefixed with `edge_`.
 
 ## Understanding Commits
 
-- Regular Edge feature commit titles start with "Merged PR".
-- Edge fixes made as part of the Antlia Sheriff role start with "Antlia".
+- Regular downstream feature commit titles start with "Merged PR".
+- Downstream fixes made as part of the Antlia Sheriff role start with "Antlia".
 - Commits without a "Merged PR" or "Antlia" commit title prefix come from upstream Chromium.
-- Regular Edge feature commits will have passed build and test validations, so while they might explain divergence from upstream Chromium, they are not the root cause of build breaks or test failures.
-- Recent Edge fixes in the area made as part of the Antlia Sheriff role are good examples of how to fix similar build breaks or test failures.
-- Commits from upstream Chromium often contain examples of expected usage and can be useful for understanding how to align our Edge-specific code with the changes in that commit.
+- Regular downstream feature commits will have passed build and test validations, so while they might explain divergence from upstream Chromium, they are not the root cause of build breaks or test failures.
+- Recent downstream fixes in the area made as part of the Antlia Sheriff role are good examples of how to fix similar build breaks or test failures.
+- Commits from upstream Chromium often contain examples of expected usage and can be useful for understanding how to align our downstream-specific code with the changes in that commit.
 
 ## Investigation Steps
 
@@ -37,7 +37,7 @@ After identifying the root cause, capture code context so the Builder/Tester doe
 1. **affected_code_snippets** (max 5): For each affected call site or declaration, extract the relevant snippet (max 50 lines) with an annotation explaining what needs to change. Focus on:
    - The exact call sites that produce the error
    - The upstream API declaration/signature that changed
-   - Any Edge-specific wrapper or override that needs adaptation
+   - Any downstream-specific wrapper or override that needs adaptation
 
 2. **upstream_diff_summary** (max 100 lines): Extract the key diff from the culprit commit:
    ```bash

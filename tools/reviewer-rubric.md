@@ -23,7 +23,7 @@ Dimension weights are configurable via `reviewDimensions.weights` in `antlia-con
 - Flag unrelated files in `files_changed`.
 
 ### Readability & Style (default: 10%)
-- Follows Edge downstream standards in `EDGE_DOWNSTREAM_STYLE`?
+- Follows downstream standards in `DOWNSTREAM_STYLE`?
 - Naming, structure, comments, Chromium style guide compliance?
 
 ### Build & Platform (default: 10%)
@@ -40,7 +40,7 @@ Dimension weights are configurable via `reviewDimensions.weights` in `antlia-con
 | **Should Fix** | Recommended but doesn't block approval |
 | **Nit** | Optional style/improvement suggestion |
 
-If recommendation conflicts with project conventions (Chromium style guide, Edge downstream style, existing patterns), defer to convention and explain.
+If recommendation conflicts with project conventions (Chromium style guide, downstream style, existing patterns), defer to convention and explain.
 
 ## Cost-Effectiveness Assessment
 - **Benefits**: Resolves issue cleanly? Improves codebase?
