@@ -1,7 +1,7 @@
 ---
 name: antlia-sheriff
 description: >-
-  Orchestrate the downstream Chromium pump process. Pulls PumpUI data, lets the user choose
+  Orchestrate the Edge pump process. Pulls PumpUI data, lets the user choose
   build break targets one by one, dispatches subagents, and stages approved
   fixes as local commits. Pauses after each build break target so the user can
   decide whether to continue.
@@ -160,7 +160,7 @@ Selected -> enter fix pipeline. Unselected -> stay `"pending"` for the next roun
 
 Format per group:
 - If binary has only 1 suite: label = `"browser_tests (5 failures)"`, description = suite + error type
-- If binary has multiple suites: label = `"browser_tests::ToolbarViewTest (12 failures)"`, description = error type (strip paths)
+- If binary has multiple suites: label = `"browser_tests::EdgeToolbarViewTest (12 failures)"`, description = error type (strip paths)
 
 **Re-pull on time-based trigger:** Same as build break phase — re-pull when time since last pull exceeds `polling.pullResultFreshnessMinutes`, not on batch completion.
 

@@ -41,7 +41,7 @@ Wiki files are optional runtime knowledge bases placed by the user. They are not
 
 **Apply smart truncation** to `INVESTIGATION` using `truncate_error_output` from `${PLUGIN_TOOLS}/common-init-utils.md`. If `error_output` exceeds 200 lines, keeps first 50 + last 150 lines.
 
-**Defer DOWNSTREAM_STYLE:** Do NOT load the style guide yet. It will be loaded on-demand in Step 2 only if needed (skip for `format_check`/`source_scan` error categories).
+**Defer EDGE_DOWNSTREAM_STYLE:** Do NOT load the style guide yet. It will be loaded on-demand in Step 2 only if needed (skip for `format_check`/`source_scan` error categories).
 
 **Conductor early-rejection (before generating diff):** If `${DIFF_LINES}` and `${FILE_COUNT}` are provided by conductor, check size limits FIRST — do NOT run `git diff HEAD` until this check passes:
 - If `DIFF_LINES > 1000`: return `{"verdict": "rejected", "feedback": "Diff too large (${DIFF_LINES} lines) for reliable automated review. Please review manually or split the fix.", "confidence": "high", "score": 0}` immediately.
@@ -61,9 +61,9 @@ If `GIT_DIFF` is empty, tell the user: "No uncommitted changes found. If the fix
 
 ## Step 2: Multi-Dimensional Review
 
-**Load DOWNSTREAM_STYLE on demand:** If error category is NOT `format_check` or `source_scan`, load now:
+**Load EDGE_DOWNSTREAM_STYLE on demand:** If error category is NOT `format_check` or `source_scan`, load now:
 
-    DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/downstream-style-skill.md
+    EDGE_DOWNSTREAM_STYLE = contents of ${PLUGIN_TOOLS}/edge-downstream-style-skill.md
 
 For `format_check`/`source_scan`, skip — Readability & Style auto-passes.
 

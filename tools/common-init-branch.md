@@ -68,8 +68,8 @@ Timeout 124 → `{"status": "failed", "reason": "gclient_sync_timeout"}`. Failur
 
 ```bash
 OUT_DIR="${CONFIG_OUT_DIR:-}"
-if [ -z "$OUT_DIR" ] && [ -f "${REPO_ROOT}/.github/.downstream-agent-state" ]; then
-  OUT_DIR=$(vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" < "${REPO_ROOT}/.github/.downstream-agent-state" 2>/dev/null)
+if [ -z "$OUT_DIR" ] && [ -f "${REPO_ROOT}/.github/.edge-agent-state" ]; then
+  OUT_DIR=$(vpython3 -c "import json,sys; print(json.load(sys.stdin).get('out_dir',''))" < "${REPO_ROOT}/.github/.edge-agent-state" 2>/dev/null)
 fi
 OUT_DIR=${OUT_DIR:-Release}
 ```

@@ -70,7 +70,7 @@ class TestProfileOutput(unittest.TestCase):
             'api': {
                 'endpoints': {
                     'ado': {
-                        'baseUrl': 'https://dev.azure.com/organization/project',
+                        'baseUrl': 'https://dev.azure.com/microsoft/Edge',
                         'apiVersion': '7.1',
                     },
                     'pumpui': {
@@ -152,7 +152,7 @@ class TestProfileOutput(unittest.TestCase):
     def test_puller_profile_exports_pump_and_ado_endpoints(self):
         output = self._run_profile('puller')
         self.assertIn("PUMPUI_BASE='https://pumpui.azurewebsites.net'", output)
-        self.assertIn("ADO_BASE='https://dev.azure.com/organization/project'", output)
+        self.assertIn("ADO_BASE='https://dev.azure.com/microsoft/Edge'", output)
         self.assertIn("ADO_API_VER='7.1'", output)
 
     def test_control_characters_rejected(self):

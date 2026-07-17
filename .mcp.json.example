@@ -5,7 +5,7 @@
       "args": ["${CLAUDE_PLUGIN_ROOT}/mcp-server/antlia-tools.js"],
       "cwd": "${CLAUDE_PLUGIN_ROOT}",
       "env": {
-        "REPO_ROOT": "D:\\\\path\\\\to\\\\downstream\\\\src"
+        "REPO_ROOT": "D:\\\\path\\\\to\\\\edge\\\\src"
       }
     }
   }

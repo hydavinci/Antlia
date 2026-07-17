@@ -24,7 +24,7 @@ Fixes GN dependency check errors. Use when asked to "fix gn check", "fix depende
 
 ## Post-Fix Validation Loop
 
-**Skip this step** if none of the files changed are `BUILD.gn`, `BUILD_downstream.gni`, or other `.gn`/`.gni` files.
+**Skip this step** if none of the files changed are `BUILD.gn`, `BUILD_edge.gni`, or other `.gn`/`.gni` files.
 
 If any GN files were changed:
 

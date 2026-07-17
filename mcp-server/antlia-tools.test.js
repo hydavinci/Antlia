@@ -186,13 +186,13 @@ describe("getConfigValue", () => {
 
 describe("URL helpers", () => {
   it("preserves path components from the base URL", () => {
-    const url = buildUrl("https://dev.azure.com/organization/project", "/_apis/build/builds", {
+    const url = buildUrl("https://dev.azure.com/microsoft/Edge", "/_apis/build/builds", {
       buildIds: "1,2",
       "api-version": "7.1",
     });
     assert.equal(
       url,
-      "https://dev.azure.com/organization/project/_apis/build/builds?buildIds=1%2C2&api-version=7.1"
+      "https://dev.azure.com/microsoft/Edge/_apis/build/builds?buildIds=1%2C2&api-version=7.1"
     );
   });
 

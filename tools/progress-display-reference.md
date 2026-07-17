@@ -19,7 +19,7 @@ Match Claude Code's native output style — clean, minimal, no decorative elemen
   🔔 Committed: TestFailure_2 — "Pump Sheriff: added missing include" (3 files)
   ✔ Build complete (42s)
   ⚠ Blocked: BuildBreak_3 (3/3 attempts) — type conversion error
-  ⚠ Flaky: ToolbarViewTest.VerifyLayout (1/3 pass) — skipped
+  ⚠ Flaky: EdgeToolbarViewTest.VerifyLayout (1/3 pass) — skipped
   🔄 Re-pulling PumpUI (batch complete)...
 ```
 

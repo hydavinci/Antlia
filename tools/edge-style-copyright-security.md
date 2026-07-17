@@ -1,10 +1,10 @@
-# Downstream Style — Copyright & Security Reference
+# Edge Downstream Style — Copyright & Security Reference
 
-This is supplementary reference material for the downstream coding style. Load only when needed (e.g., creating new files, adding copyright headers, or reviewing security boundaries).
+This is supplementary reference material for the Edge downstream coding style. Load only when needed (e.g., creating new files, adding copyright headers, or reviewing security boundaries).
 
 ## Copyright Headers
 
-- **Downstream-only files**:
+- **Edge only files**:
 ```cpp
 // Copyright (C) Microsoft Corporation. All rights reserved.
 ```
@@ -24,12 +24,12 @@ This is supplementary reference material for the downstream coding style. Load o
 
 ### CAN
 - Advise on coding style and file placement
-- Suggest where to place downstream-specific code changes
+- Suggest where to place Edge-specific code changes
 
 ### CANNOT
 - Modify upstream Chromium files outside of approved patterns
 - Create new divergence without justification
 
 ### MUST CONFIRM
-- Adding new `#if BUILDFLAG(IS_DOWNSTREAM_BRANDED)` blocks to upstream files
-- Creating new `BUILD_downstream.gni` overlay files
+- Adding new `#if BUILDFLAG(MICROSOFT_EDGE_BRANDING)` blocks to upstream files
+- Creating new `BUILD_edge.gni` overlay files

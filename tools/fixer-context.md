@@ -15,7 +15,7 @@ This file consolidates the common initialization sequence for both Builder and T
 ## Reference Material Loading
 
 Only load these if needed:
-- `GNCHECK_SKILL` + `BUILD_GN_DOWNSTREAM_WIKI` — only if fixing `.gn`/`.gni` files
+- `GNCHECK_SKILL` + `BUILD_GN_EDGE_WIKI` — only if fixing `.gn`/`.gni` files
 - `AUTOGN_SKILL` — only if OUT_DIR is empty
 
-**Note:** `DOWNSTREAM_STYLE` (`${PLUGIN_TOOLS}/downstream-style-skill.md`) is loaded lazily — only read it at the start of Step 3 (Fix) if the issue is reproduced. Skip loading if returning `not_repro` in Step 2.
+**Note:** `EDGE_DOWNSTREAM_STYLE` (`${PLUGIN_TOOLS}/edge-downstream-style-skill.md`) is loaded lazily — only read it at the start of Step 3 (Fix) if the issue is reproduced. Skip loading if returning `not_repro` in Step 2.
