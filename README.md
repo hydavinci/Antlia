@@ -6,7 +6,7 @@ Orchestrate the downstream Chromium pump process with a multi-agent architecture
 
 ```bash
 # Install from GitHub
-claude plugin marketplace add https://github.com/yhe_microsoft/Antlia
+claude plugin marketplace add https://github.com/hydavinci/Antlia
 claude plugin install antlia
 
 # Run — automatically fixes everything, only asks when it needs help
@@ -54,7 +54,7 @@ Loads for current session only. Recommended during development.
 
 ```bash
 # Add marketplace
-claude plugin marketplace add https://github.com/yhe_microsoft/Antlia
+claude plugin marketplace add https://github.com/hydavinci/Antlia
 
 # Install plugin
 claude plugin install antlia
